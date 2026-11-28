@@ -13,7 +13,11 @@ export type Plan = {
   ngn: number | null;
   brands: number;
   posts: number;   // new posts created per calendar month, across the workspace
-  videos: number;  // AI video clips per calendar month
+  videos: number;  // AI video clips per calendar month (a reel counts once)
+  reels: number;   // reels per calendar month (also counted as videos)
+  photos: number;  // photos made on demand on the media page per calendar month
+  /** Monthly AI spending ceiling in US dollars; null means 40% of the plan's price. */
+  ceilingUsd: number | null;
   blurb: string;
   features: string[];
 };
@@ -21,25 +25,38 @@ export type Plan = {
 const UNLIMITED = 1_000_000;
 
 export const PLANS: Record<PlanId, Plan> = {
-  internal: { name: "Internal", usd: null, gbp: null, ngn: null, brands: UNLIMITED, posts: UNLIMITED, videos: UNLIMITED, blurb: "Buzzbite's own workspace.", features: [] },
-  free: { name: "Complimentary", usd: null, gbp: null, ngn: null, brands: UNLIMITED, posts: UNLIMITED, videos: UNLIMITED, blurb: "No limits, never billed.", features: [] },
-  trial: { name: "Free trial", usd: null, gbp: null, ngn: null, brands: 1, posts: 12, videos: 4, blurb: "14 days to try Buzzbite with one brand.", features: [] },
+  internal: { name: "Internal", usd: null, gbp: null, ngn: null, brands: UNLIMITED, posts: UNLIMITED, videos: UNLIMITED, reels: UNLIMITED, photos: UNLIMITED, ceilingUsd: null, blurb: "Buzzbite's own workspace.", features: [] },
+  free: { name: "Complimentary", usd: null, gbp: null, ngn: null, brands: UNLIMITED, posts: UNLIMITED, videos: UNLIMITED, reels: UNLIMITED, photos: UNLIMITED, ceilingUsd: null, blurb: "No limits, never billed.", features: [] },
+  trial: { name: "Free trial", usd: null, gbp: null, ngn: null, brands: 1, posts: 12, videos: 4, reels: 1, photos: 10, ceilingUsd: 8, blurb: "14 days to try Buzzbite with one brand.", features: [] },
   starter: {
-    name: "Starter", usd: 49, gbp: 39, ngn: 35_000, brands: 1, posts: 12, videos: 4,
+    name: "Starter", usd: 49, gbp: 39, ngn: 35_000, brands: 1, posts: 12, videos: 4, reels: 1, photos: 20, ceilingUsd: null,
     blurb: "For a business that posts a few times a week.",
-    features: ["1 brand", "12 posts a month", "4 videos a month", "Instagram and LinkedIn", "Photos, graphics and carousels"],
+    features: ["1 brand", "12 posts a month", "4 videos a month, 1 a reel", "Instagram and LinkedIn", "Photos, graphics and carousels"],
   },
   growth: {
-    name: "Growth", usd: 99, gbp: 79, ngn: 75_000, brands: 1, posts: 30, videos: 12,
+    name: "Growth", usd: 99, gbp: 79, ngn: 75_000, brands: 1, posts: 30, videos: 12, reels: 3, photos: 50, ceilingUsd: null,
     blurb: "Daily posting, with more video.",
-    features: ["1 brand", "30 posts a month", "12 videos a month", "Every platform as it's added", "Weekly trend ideas"],
+    features: ["1 brand", "30 posts a month", "12 videos a month, up to 3 reels", "Every platform as it's added", "Weekly trend ideas"],
   },
   agency: {
-    name: "Agency", usd: 249, gbp: 199, ngn: 190_000, brands: 5, posts: 150, videos: 40,
+    name: "Agency", usd: 249, gbp: 199, ngn: 250_000, brands: 5, posts: 150, videos: 40, reels: 8, photos: 200, ceilingUsd: null,
     blurb: "For freelancers and agencies running several brands.",
-    features: ["5 brands", "150 posts a month", "40 videos a month", "Team members", "Everything in Growth"],
+    features: ["5 brands", "150 posts a month", "40 videos a month, up to 8 reels", "Team members", "Everything in Growth"],
   },
 };
+
+// Dollar value of the other currencies, for the spending ceiling. Override when the rates move.
+const NGN_PER_USD = Number(process.env.NGN_PER_USD) || 1550;
+const USD_PER_GBP = Number(process.env.USD_PER_GBP) || 1.27;
+export const CEILING_SHARE = 0.4;
+
+/** The most AI work may cost us in a month for a workspace on this plan, in US dollars; null = no ceiling. */
+export function spendCeilingUsd(plan: Plan, currency: Currency): number | null {
+  if (plan.ceilingUsd !== null) return plan.ceilingUsd;
+  if (plan.usd === null) return null;
+  const paid = currency === "ngn" && plan.ngn ? plan.ngn / NGN_PER_USD : currency === "gbp" && plan.gbp ? plan.gbp * USD_PER_GBP : plan.usd;
+  return Math.round(paid * CEILING_SHARE * 100) / 100;
+}
 
 export const PAID_PLANS: PaidPlanId[] = ["starter", "growth", "agency"];
 export const TRIAL_DAYS = 14;

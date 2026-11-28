@@ -114,6 +114,12 @@ export type PostDraft = z.infer<typeof PostDraftSchema> & { useUpload?: string }
 /** The owner's own photos and clips that no post uses yet, offered to the planner. */
 export type UploadOption = { id: string; kind: "image" | "video"; description: string };
 const useUploadField = z.string().describe("The id of one of the owner's uploads this post is built around, or empty. A photo upload needs a photo template; a video upload needs the video template.");
+/** What the plan still allows this month. */
+export type Allowance = { reelsLeft: number; media: boolean };
+const allowanceBlock = (a?: Allowance, posts = 1) => !a ? "" : !a.media
+  ? "\n\nThis month's photo and video allowance is used up: use only graphic templates (statement, stat, list, chat, poster, quote, versus, note, social, carousel without photos), or the owner's uploads. No photo, video or reel templates."
+  : a.reelsLeft <= 0 ? "\n\nNo reels are left on the plan this month: do not use the reel template."
+  : a.reelsLeft < posts ? `\n\nAt most ${a.reelsLeft} reel${a.reelsLeft === 1 ? "" : "s"} ${a.reelsLeft === 1 ? "is" : "are"} left on the plan this month.` : "";
 const uploadsBlock = (uploads: UploadOption[]) => uploads.length
   ? `\n\nThe owner's own photos and clips (no post uses them yet). Real photos of the business beat AI photos: build posts around the ones that fit, each at most once, and set useUpload to its id. When a post uses an upload, its imagePrompt is ignored, so write the headline and caption about what the upload shows. A photo needs a photo template (photo, photo_band, photo_frame, photo_stat, split); a video clip needs the video template.\n${uploads.map((u) => `  - ${u.id} (${u.kind === "video" ? "video clip" : "photo"}): ${u.description || "no description"}`).join("\n")}`
   : "";
@@ -183,7 +189,7 @@ export async function suggestLook(brand: BrandProfile, avoid?: Look): Promise<Lo
 export async function planPosts(
   brand: BrandProfile,
   dates: string[],
-  context: { recentTitles: string[]; trends: string; today: string; results?: string; uploads?: UploadOption[] },
+  context: { recentTitles: string[]; trends: string; today: string; results?: string; uploads?: UploadOption[]; allowance?: Allowance },
 ): Promise<(PostDraft & { date: string })[]> {
   const Schema = z.object({ posts: z.array(PostDraftSchema.extend({ date: z.string().describe("One of the given dates, YYYY-MM-DD."), useUpload: useUploadField })) });
   const out = await structured({
@@ -204,7 +210,7 @@ Planning rules:
 - Topics: every post in this batch has its own topic and angle. At most one post per occasion (one Christmas post, one end-of-year post, one planning post), however big the season.
 - Each post must say something different. Do not repeat these recent posts:
 ${context.recentTitles.slice(0, 40).map((t) => `  - ${t}`).join("\n") || "  (none yet)"}
-${context.trends ? `\nWhat is happening now (from today's trend research):\n${context.trends}` : ""}${context.results ? `\n\n${context.results}` : ""}${uploadsBlock(context.uploads ?? [])}`,
+${context.trends ? `\nWhat is happening now (from today's trend research):\n${context.trends}` : ""}${context.results ? `\n\n${context.results}` : ""}${uploadsBlock(context.uploads ?? [])}${allowanceBlock(context.allowance, dates.length)}`,
     schema: Schema,
     effort: "medium",
     maxTokens: 64000,
@@ -214,11 +220,11 @@ ${context.trends ? `\nWhat is happening now (from today's trend research):\n${co
 }
 
 /** Writes one finished post from a brief (a trend idea or the owner's request). */
-export async function draftOne(brand: BrandProfile, brief: string, date: string, avoidTemplate?: string, uploads: UploadOption[] = []): Promise<PostDraft> {
+export async function draftOne(brand: BrandProfile, brief: string, date: string, avoidTemplate?: string, uploads: UploadOption[] = [], allowance?: Allowance): Promise<PostDraft> {
   return structured({
     action: "draft post",
     system: "You are the social media lead for a brand. Turn the brief into one finished post.\n\n" + VOICE_RULES + "\n\n" + DESIGN_GUIDE + "\n\n" + CAPTION_RULES + "\n\n" + brandStyle(brand),
-    prompt: `Brand profile:\n${brandBrief(brand)}\n\nPublish date: ${date}\nBrief: ${brief}${avoidTemplate ? `\nUse a different template from "${avoidTemplate}".` : ""}${uploadsBlock(uploads)}`,
+    prompt: `Brand profile:\n${brandBrief(brand)}\n\nPublish date: ${date}\nBrief: ${brief}${avoidTemplate ? `\nUse a different template from "${avoidTemplate}".` : ""}${uploadsBlock(uploads)}${allowanceBlock(allowance)}`,
     schema: PostDraftSchema.extend({ useUpload: useUploadField }),
   });
 }

@@ -4,7 +4,7 @@ import { draftOne } from "@/lib/ai";
 import { postAllowance } from "@/lib/limits";
 import { getBrand, getMediaRow, listPostsBetween } from "@/lib/db";
 import { handle, notFound } from "@/lib/http";
-import { emptyDates, savePost, uploadOptions } from "@/lib/pipeline";
+import { emptyDates, planningAllowance, savePost, uploadOptions } from "@/lib/pipeline";
 
 export const maxDuration = 120;
 
@@ -36,16 +36,17 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const ask = (brief || "Choose the best topic for this date from the brand's pillars and the season.") + formatNote +
     (sameDay.length ? ` There is already a post that day: "${sameDay.map((p) => p.title).join('", "')}". Make this one different.` : "");
   await postAllowance(); // plan limit: posts per month
+  const allowance = await planningAllowance();
   if (chosen) {
     const note = chosen.kind === "video"
       ? ` Build the post around the owner's own video clip (id ${chosen.id}): use the video template and set useUpload to its id.`
       : ` Build the post around the owner's own photo (id ${chosen.id}): use a photo template and set useUpload to its id.`;
-    const draft = await draftOne(brand.profile, ask + note, date, undefined, [{ id: chosen.id, kind: chosen.kind as "image" | "video", description: chosen.description }]);
+    const draft = await draftOne(brand.profile, ask + note, date, undefined, [{ id: chosen.id, kind: chosen.kind as "image" | "video", description: chosen.description }], allowance);
     const post = await savePost(brand, draft, date, undefined, chosen);
     return NextResponse.json({ id: post.id, date });
   }
   const uploads = await uploadOptions(id);
-  const draft = await draftOne(brand.profile, ask, date, undefined, uploads.options);
+  const draft = await draftOne(brand.profile, ask, date, undefined, uploads.options, allowance);
   const post = await savePost(brand, draft, date, undefined, draft.useUpload ? uploads.byId.get(draft.useUpload) : undefined);
   return NextResponse.json({ id: post.id, date });
 });

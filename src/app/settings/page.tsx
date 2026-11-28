@@ -255,6 +255,8 @@ export default async function Settings({ searchParams }: {
         <div className="meters">
           {meter("Posts this month", usage.posts, plan.posts)}
           {meter("Videos this month", usage.videos, plan.videos)}
+          {meter("Reels this month", usage.reels, plan.reels)}
+          {meter("Photos made on the Media page", usage.photos, plan.photos)}
           {meter("Brands", usage.brands, plan.brands)}
         </div>
         {!complimentary && (

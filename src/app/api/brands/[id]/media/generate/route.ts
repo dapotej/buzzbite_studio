@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getBrand, getMediaRow, insertMedia } from "@/lib/db";
 import { handle, notFound } from "@/lib/http";
+import { assertPhotoAllowed } from "@/lib/limits";
 import { MediaError, queueImage, queueVideo } from "@/lib/media";
 
 export const maxDuration = 60;
@@ -21,6 +22,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   try {
     if (b.kind === "image") {
       if (b.brief.length < 3) return NextResponse.json({ error: "Describe the photo you want." }, { status: 400 });
+      await assertPhotoAllowed(); // plan limit: photos made on demand per month
       const prompt = `${b.brief}. Art direction: ${brand.profile.imageStyle || "natural, modern, premium photography"}. Portrait 4:5 framing. No text, letters, logos or signage.`;
       const job = await queueImage(prompt);
       return NextResponse.json(await insertMedia({ brand_id: id, kind: "image", status: "pending", source: "ai", url: null, description: b.brief, fal_endpoint: job.endpoint, fal_request_id: job.requestId }));
@@ -35,6 +37,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
       fal_endpoint: job.endpoint, fal_request_id: job.requestId,
     }));
   } catch (e) {
+    if (e instanceof Error && e.name === "LimitError") throw e;
     if (e instanceof MediaError) return NextResponse.json({ error: e.message }, { status: 400 });
     if (e instanceof Error) return NextResponse.json({ error: `fal.ai refused the request: ${e.message}` }, { status: 502 });
     throw e;

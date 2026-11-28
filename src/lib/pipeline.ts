@@ -6,8 +6,14 @@ import {
 import { checkJob, describeFalError, queueImage, queueReferenceImage, queueVideo } from "./media";
 import { advanceReelMedia, startReelMedia } from "./reels";
 import { notify } from "./notify";
+import { LimitError, assertRemakeAllowed, countRemake, reelsLeft, underSpendCeiling } from "./limits";
 import { performanceNotes } from "./results";
 import { TEMPLATES, type Brand, type Media, type Post, type PostSpec } from "./types";
+
+/** What the plan still allows this month, so the planner doesn't plan posts that would be held back. */
+export async function planningAllowance(): Promise<{ reelsLeft: number; media: boolean }> {
+  return { reelsLeft: await reelsLeft(), media: await underSpendCeiling() };
+}
 
 /** The owner's unused uploads, as the planner sees them. */
 export async function uploadOptions(brandId: string): Promise<{ options: UploadOption[]; byId: Map<string, Media> }> {
@@ -46,6 +52,7 @@ export async function fillDates(brand: Brand, from: string, to: string, limit = 
   const uploads = await uploadOptions(brand.id);
   const drafts = await planPosts(brand.profile, batch, {
     uploads: uploads.options,
+    allowance: await planningAllowance(),
     recentTitles: await recentPostTitles(brand.id),
     trends: trends ? `${trends.summary}\n${trends.items.slice(0, 8).map((i) => `- ${i.title}: ${i.whyNow}`).join("\n")}` : "",
     today: todayLong(),
@@ -195,6 +202,16 @@ export async function retryMedia(brand: Brand, post: Post): Promise<Post> {
     } catch (e) {
       return (await updatePost(post.id, { issue: `The video could not be started. ${describeFalError(e)}` }))!;
     }
+  }
+  // Replacing a finished photo is a re-make (fair-use limit); filling in a missing one is not.
+  if (post.spec.media?.url) {
+    try {
+      await assertRemakeAllowed(post.id);
+    } catch (e) {
+      if (e instanceof LimitError) return (await updatePost(post.id, { issue: e.message }))!;
+      throw e;
+    }
+    await countRemake(post.id);
   }
   const fresh = await updatePost(post.id, { spec: { ...post.spec, media: null, clip: null }, issue: null });
   return startMedia(brand, fresh!);

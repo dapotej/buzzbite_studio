@@ -226,3 +226,6 @@ alter table workspaces add column if not exists country text;
 
 -- v12: a still frame for uploaded videos (thumbnails, and what Claude looks at to describe the clip).
 alter table media add column if not exists poster_url text;
+
+-- v13: how many times a post's finished photo or clip has been made again (fair-use limit).
+alter table posts add column if not exists remakes int not null default 0;

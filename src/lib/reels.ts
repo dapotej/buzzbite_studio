@@ -1,5 +1,6 @@
 import "server-only";
 import { countPendingMedia, getPost, insertMedia, setReelPart, updatePost } from "./db";
+import { LimitError, assertReelAllowed } from "./limits";
 import { describeFalError, queueMusic, queueVideo, queueVoice } from "./media";
 import { queuePhoto } from "./pipeline";
 import { reelReady, type Brand, type Post, type PostSpec, type ReelAssets } from "./types";
@@ -32,6 +33,16 @@ export async function startReelMedia(brand: Brand, post: Post, previous?: PostSp
     }),
     music: previous && previous.music !== post.spec.music ? null : old?.music ?? null,
   };
+
+  // A reel that still needs clips counts against the plan's reels for the month (once per reel).
+  if (assets.scenes.some((a) => !a.clip)) {
+    try {
+      await assertReelAllowed(post.id);
+    } catch (e) {
+      if (e instanceof LimitError) return (await updatePost(post.id, { spec: { ...post.spec, reel: assets }, status: "review", issue: e.message }))!;
+      throw e;
+    }
+  }
 
   const problems: string[] = [];
   let queued = 0;

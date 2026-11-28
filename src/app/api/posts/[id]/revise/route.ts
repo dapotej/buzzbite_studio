@@ -3,6 +3,7 @@ import { z } from "zod";
 import { revisePost } from "@/lib/ai";
 import { getBrand, getPost, insertMedia, updatePost } from "@/lib/db";
 import { handle, notFound } from "@/lib/http";
+import { LimitError, assertRemakeAllowed, countRemake } from "@/lib/limits";
 import { describeFalError, queueVideo } from "@/lib/media";
 import { startMedia } from "@/lib/pipeline";
 import { unschedulePost } from "@/lib/publish";
@@ -33,13 +34,18 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     post.status = "review";
   }
 
+  // Asking for a new photo when the post has one is a re-make: check before writing anything.
+  if (action === "new_photo" && (post.spec.media?.url || post.spec.reel)) await assertRemakeAllowed(id);
+
   // Turning a photo post into a video needs no rewrite: animate the photo it already has.
   if (action === "make_video") {
+    if (post.spec.clip?.url) await assertRemakeAllowed(id);
     const lines = post.spec.lines.length ? post.spec.lines : [post.spec.headline];
     if (post.spec.media?.url) {
       try {
         const job = await queueVideo(post.spec.motionPrompt || "Slow, subtle camera push-in with natural movement in the scene.", post.spec.media.url);
         await insertMedia({ brand_id: brand.id, post_id: post.id, role: "video", kind: "video", status: "pending", source: "ai", url: null, description: "Animated photo", fal_endpoint: job.endpoint, fal_request_id: job.requestId });
+        if (post.spec.clip?.url) await countRemake(id);
         return NextResponse.json(await updatePost(id, { status: "making", issue: null, spec: { ...post.spec, template: "video", lines, clip: null } }));
       } catch (e) {
         return NextResponse.json(await updatePost(id, { issue: `The video could not be started. ${describeFalError(e)}` }));
@@ -52,12 +58,30 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const ask = action ? QUICK[action] : instruction;
   if (!ask || ask.length < 3) return NextResponse.json({ error: "Say what to change." }, { status: 400 });
   const r = await revisePost(brand.profile, post, ask);
-  const keepMedia = !r.newPhoto && TEMPLATES[r.spec.template].usesPhoto;
+  let keepMedia = !r.newPhoto && TEMPLATES[r.spec.template].usesPhoto;
+  // Throwing away a finished photo, or remaking a reel's scenes, is a re-make. Past the limit, the
+  // words and design still change and the post keeps the photo it has.
+  const replacesPhoto = !!post.spec.media?.url && !keepMedia && TEMPLATES[r.spec.template].usesPhoto;
+  const remakesReel = post.spec.template === "reel" && r.spec.template === "reel" && !!post.spec.reel &&
+    r.spec.scenes.some((s, i) => post.spec.scenes[i]?.imagePrompt !== s.imagePrompt || post.spec.scenes[i]?.motionPrompt !== s.motionPrompt);
+  let limitNote: string | null = null;
+  if (replacesPhoto || remakesReel) {
+    try {
+      await assertRemakeAllowed(id);
+      await countRemake(id);
+    } catch (e) {
+      if (!(e instanceof LimitError)) throw e;
+      limitNote = e.message;
+      if (replacesPhoto) keepMedia = true;
+      if (remakesReel) r.spec.scenes = r.spec.scenes.map((s, i) => post.spec.scenes[i] ? { ...s, imagePrompt: post.spec.scenes[i].imagePrompt, motionPrompt: post.spec.scenes[i].motionPrompt } : s);
+    }
+  }
   const updated = await updatePost(id, {
     title: r.title, pillar: r.pillar, linkedin: r.linkedin, instagram: r.instagram,
     spec: { ...r.spec, media: keepMedia ? post.spec.media : null, clip: keepMedia && r.spec.template === "video" ? post.spec.clip : null, reel: r.spec.template === "reel" ? post.spec.reel ?? null : null },
   });
   // A new photo (or a photo design that has none yet) starts generating now.
   // A revised reel keeps the scenes, voices and music that didn't change.
-  return NextResponse.json(await startMedia(brand, updated!, post.spec.template === "reel" ? post.spec : undefined));
+  const started = await startMedia(brand, updated!, post.spec.template === "reel" ? post.spec : undefined);
+  return NextResponse.json(limitNote && !started.issue ? await updatePost(id, { issue: limitNote }) : started);
 });
