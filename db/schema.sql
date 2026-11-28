@@ -223,3 +223,6 @@ create index if not exists notifications_ws_time on notifications (workspace_id,
 
 -- v11: the workspace's country decides how it pays (Paystack in NGN for Nigeria, Stripe in USD elsewhere).
 alter table workspaces add column if not exists country text;
+
+-- v12: a still frame for uploaded videos (thumbnails, and what Claude looks at to describe the clip).
+alter table media add column if not exists poster_url text;

@@ -1,13 +1,22 @@
 import "server-only";
-import { planPosts, type PostDraft } from "./ai";
+import { planPosts, type PostDraft, type UploadOption } from "./ai";
 import {
-  createPost, finishMedia, getPost, insertMedia, latestTrendReport, listPendingMedia, listPostsBetween, recentPostTitles, updatePost,
+  createPost, unusedUploads, finishMedia, getPost, insertMedia, latestTrendReport, listPendingMedia, listPostsBetween, recentPostTitles, updatePost,
 } from "./db";
 import { checkJob, describeFalError, queueImage, queueReferenceImage, queueVideo } from "./media";
 import { advanceReelMedia, startReelMedia } from "./reels";
 import { notify } from "./notify";
 import { performanceNotes } from "./results";
-import { TEMPLATES, type Brand, type Post, type PostSpec } from "./types";
+import { TEMPLATES, type Brand, type Media, type Post, type PostSpec } from "./types";
+
+/** The owner's unused uploads, as the planner sees them. */
+export async function uploadOptions(brandId: string): Promise<{ options: UploadOption[]; byId: Map<string, Media> }> {
+  const uploads = await unusedUploads(brandId);
+  return {
+    options: uploads.slice(0, 25).map((m) => ({ id: m.id, kind: m.kind as "image" | "video", description: m.description })),
+    byId: new Map(uploads.map((m) => [m.id, m])),
+  };
+}
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -34,24 +43,51 @@ export async function fillDates(brand: Brand, from: string, to: string, limit = 
   const batch = empty.slice(0, limit);
   if (!batch.length) return { made: 0, remaining: 0 };
   const trends = await latestTrendReport(brand.id);
+  const uploads = await uploadOptions(brand.id);
   const drafts = await planPosts(brand.profile, batch, {
+    uploads: uploads.options,
     recentTitles: await recentPostTitles(brand.id),
     trends: trends ? `${trends.summary}\n${trends.items.slice(0, 8).map((i) => `- ${i.title}: ${i.whyNow}`).join("\n")}` : "",
     today: todayLong(),
     results: await performanceNotes(brand.id),
   });
-  for (const d of drafts) await savePost(brand, d, d.date);
+  const taken = new Set<string>();
+  for (const d of drafts) {
+    const pick = d.useUpload && !taken.has(d.useUpload) ? uploads.byId.get(d.useUpload) : undefined;
+    if (pick) taken.add(pick.id);
+    await savePost(brand, d, d.date, undefined, pick);
+  }
   if (drafts.length) await notify(brand.id, { kind: "review", title: `${drafts.length} new post${drafts.length === 1 ? "" : "s"} to review`, body: `Planned for ${drafts.map((d) => d.date).sort()[0]} onwards. Photos and videos are being made now.`, link: `/b/${brand.id}/review` });
   return { made: drafts.length, remaining: Math.max(0, empty.length - drafts.length) };
 }
 
-/** Saves a drafted post and starts making its photo (and video) if the design needs one. */
-export async function savePost(brand: Brand, draft: PostDraft, date: string | null, ideaId?: string): Promise<Post> {
-  const spec: PostSpec = { ...draft.spec, media: null, clip: null };
+/**
+ * Saves a drafted post and starts making its photo (and video) if the design needs one. With `upload`
+ * (the owner's own photo or clip), the post uses it instead: a photo fills a photo design, and a clip
+ * becomes a video post with its still as the cover.
+ */
+export async function savePost(brand: Brand, draft: PostDraft, date: string | null, ideaId?: string, upload?: Media): Promise<Post> {
+  const { useUpload: _ignored, ...clean } = draft;
+  void _ignored;
+  let spec: PostSpec = { ...clean.spec, media: null, clip: null };
+  if (upload?.url) {
+    if (upload.kind === "video") {
+      spec = {
+        ...spec, template: "video",
+        clip: { id: upload.id, url: upload.url, kind: "video" },
+        media: upload.poster_url ? { id: upload.id, url: upload.poster_url, kind: "image" } : null,
+      };
+    } else if (upload.kind === "image") {
+      const photoTemplate = TEMPLATES[spec.template]?.usesPhoto && spec.template !== "video" && spec.template !== "reel";
+      spec = { ...spec, template: photoTemplate ? spec.template : "photo", media: { id: upload.id, url: upload.url, kind: "image" } };
+    }
+  }
   const post = await createPost({
     brand_id: brand.id, idea_id: ideaId ?? null, publish_on: date, status: "review",
-    title: draft.title, pillar: draft.pillar, spec, linkedin: draft.linkedin, instagram: draft.instagram,
+    title: clean.title, pillar: clean.pillar, spec, linkedin: clean.linkedin, instagram: clean.instagram,
   });
+  // An uploaded clip without a cover still is complete: it needs nothing made.
+  if (spec.clip) return (await updatePost(post.id, { status: "review", issue: null }))!;
   return startMedia(brand, post);
 }
 
@@ -103,9 +139,11 @@ export async function advance(brand: Brand): Promise<{ pending: number }> {
     if (!m.fal_endpoint || !m.fal_request_id) continue;
     const out = await checkJob(m.fal_endpoint, m.fal_request_id, m.kind, brand.id, { vertical: m.role?.startsWith("scene:") ?? false }).catch((e) => ({ state: "failed" as const, error: String(e) }));
     if (out.state === "pending") { still++; continue; }
-    if (out.state === "failed") await finishMedia(m.id, { status: "failed", error: out.error });
-    else await finishMedia(m.id, { status: "ready", url: out.url });
-    if (!m.post_id) continue;
+    // Only the checker that finishes the job acts on it; another one running at the same time stops here.
+    const claimed = out.state === "failed"
+      ? await finishMedia(m.id, { status: "failed", error: out.error })
+      : await finishMedia(m.id, { status: "ready", url: out.url });
+    if (!claimed || !m.post_id) continue;
     const post = await getPost(m.post_id);
     if (!post) continue;
     if (m.role?.startsWith("scene:") || m.role === "music") {

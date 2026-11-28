@@ -2,14 +2,17 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { draftOne } from "@/lib/ai";
 import { postAllowance } from "@/lib/limits";
-import { getBrand, listPostsBetween } from "@/lib/db";
+import { getBrand, getMediaRow, listPostsBetween } from "@/lib/db";
 import { handle, notFound } from "@/lib/http";
-import { savePost } from "@/lib/pipeline";
+import { emptyDates, savePost, uploadOptions } from "@/lib/pipeline";
 
 export const maxDuration = 120;
 
 const Body = z.object({
-  date: z.iso.date(),
+  /** Without a date, the next posting day that has no post yet. */
+  date: z.iso.date().optional(),
+  /** Build the post around this photo or clip from the media library. */
+  mediaId: z.uuid().optional(),
   brief: z.string().trim().max(1000).default(""),
   format: z.enum(["any", "photo", "video", "reel", "carousel", "graphic"]).default("any"),
 });
@@ -19,13 +22,30 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const { id } = await ctx.params;
   const brand = await getBrand(id);
   if (!brand) return notFound();
-  const { date, brief, format } = Body.parse(await req.json());
+  const body = Body.parse(await req.json());
+  const { brief, format } = body;
+  const chosen = body.mediaId ? await getMediaRow(body.mediaId) : null;
+  if (body.mediaId && (!chosen || chosen.brand_id !== id || chosen.status !== "ready" || !chosen.url || (chosen.kind !== "image" && chosen.kind !== "video"))) {
+    return NextResponse.json({ error: "That photo or clip can't be used for a post." }, { status: 400 });
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  const until = new Date(Date.now() + 60 * 86400_000).toISOString().slice(0, 10);
+  const date = body.date ?? (await emptyDates(brand, today, until))[0] ?? today;
   const sameDay = await listPostsBetween(id, date, date);
   const formatNote = format === "photo" ? " Use a photo template." : format === "video" ? " Use the video template." : format === "reel" ? " Use the reel template: 3-4 scenes with voice-over and a music brief." : format === "carousel" ? " Use the carousel template with 5-8 slides." : format === "graphic" ? " Use a graphic template (no photo)." : "";
   const ask = (brief || "Choose the best topic for this date from the brand's pillars and the season.") + formatNote +
     (sameDay.length ? ` There is already a post that day: "${sameDay.map((p) => p.title).join('", "')}". Make this one different.` : "");
   await postAllowance(); // plan limit: posts per month
-  const draft = await draftOne(brand.profile, ask, date);
-  const post = await savePost(brand, draft, date);
-  return NextResponse.json({ id: post.id });
+  if (chosen) {
+    const note = chosen.kind === "video"
+      ? ` Build the post around the owner's own video clip (id ${chosen.id}): use the video template and set useUpload to its id.`
+      : ` Build the post around the owner's own photo (id ${chosen.id}): use a photo template and set useUpload to its id.`;
+    const draft = await draftOne(brand.profile, ask + note, date, undefined, [{ id: chosen.id, kind: chosen.kind as "image" | "video", description: chosen.description }]);
+    const post = await savePost(brand, draft, date, undefined, chosen);
+    return NextResponse.json({ id: post.id, date });
+  }
+  const uploads = await uploadOptions(id);
+  const draft = await draftOne(brand.profile, ask, date, undefined, uploads.options);
+  const post = await savePost(brand, draft, date, undefined, draft.useUpload ? uploads.byId.get(draft.useUpload) : undefined);
+  return NextResponse.json({ id: post.id, date });
 });

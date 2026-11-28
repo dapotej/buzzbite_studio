@@ -1,5 +1,5 @@
 import "server-only";
-import { countPendingMedia, getPost, insertMedia, updatePost } from "./db";
+import { countPendingMedia, getPost, insertMedia, setReelPart, updatePost } from "./db";
 import { describeFalError, queueMusic, queueVideo, queueVoice } from "./media";
 import { queuePhoto } from "./pipeline";
 import { reelReady, type Brand, type Post, type PostSpec, type ReelAssets } from "./types";
@@ -87,13 +87,23 @@ export async function advanceReelMedia(brand: Brand, post: Post, role: string, o
     else if (part === "voice") scene.voice = out.url;
   }
 
-  const spec = { ...fresh.spec, reel: assets };
+  // Save just this part, then read the reel back: two parts finishing together can't overwrite each other.
+  if (out.state === "done") {
+    if (role === "music") await setReelPart(post.id, "music", out.url);
+    else {
+      const [, n, part] = role.split(":");
+      await setReelPart(post.id, { scene: Number(n), key: part === "video" ? "clip" : (part as "image" | "voice") }, out.url);
+    }
+  }
+  const latest = (await getPost(post.id)) ?? fresh;
+  const spec = latest.spec.reel ? latest.spec : { ...fresh.spec, reel: assets };
   const ready = reelReady(spec); // every scene has its clip and voice; only music can still be pending
   const pending = await countPendingMedia(post.id);
   const finished = ready || pending === 0;
   await updatePost(post.id, {
-    spec,
+    // The reel's parts are already saved one by one above; only write the whole spec for an old reel without them.
+    ...(latest.spec.reel ? {} : { spec }),
     issue: ready ? (issue?.startsWith("The music") ? issue : null) : issue,
-    status: fresh.status === "making" && finished ? "review" : fresh.status,
+    status: latest.status === "making" && finished ? "review" : latest.status,
   });
 }

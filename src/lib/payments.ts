@@ -54,7 +54,7 @@ async function stripeCustomer(ws: Workspace, email: string): Promise<string> {
 /** True when the workspace already pays by card: plan changes then go through the portal. */
 const hasStripeSubscription = (ws: Workspace) => ws.billing.provider === "stripe" && !!ws.billing.subscriptionId && ws.plan_status !== "canceled";
 
-export async function stripeCheckout(ws: Workspace, plan: PaidPlanId, email: string, origin: string): Promise<string> {
+export async function stripeCheckout(ws: Workspace, plan: PaidPlanId, email: string, origin: string, currency: "usd" | "gbp" = "usd"): Promise<string> {
   const price = stripePrice(plan);
   if (!stripeReady() || !price) throw new PaymentError("Card payments aren't switched on yet.");
   // Already subscribed: switch plans in the portal instead of starting a second subscription.
@@ -63,6 +63,8 @@ export async function stripeCheckout(ws: Workspace, plan: PaidPlanId, email: str
   const form: Record<string, string> = {
     mode: "subscription",
     customer,
+    // Each plan's price holds US dollars and pounds; charge in the workspace's currency.
+    currency,
     "line_items[0][price]": price, "line_items[0][quantity]": "1",
     success_url: `${origin}/settings?billing=success#billing`, cancel_url: `${origin}/settings#billing`,
     client_reference_id: ws.id, "metadata[workspace_id]": ws.id, "metadata[plan]": plan,

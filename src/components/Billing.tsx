@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import type { Plan, PlanId, PlanStatus } from "@/lib/plans";
+import { formatPrice, type Currency, type Plan, type PlanId, type PlanStatus } from "@/lib/plans";
 
 export function CopyLink({ label, url }: { label: string; url: string }) {
   const [copied, setCopied] = useState(false);
@@ -15,12 +15,11 @@ export function CopyLink({ label, url }: { label: string; url: string }) {
   );
 }
 
-/** Plan cards in the workspace's currency: naira through Paystack, or US dollars by card through Stripe. */
-export function BillingPlans({ current, status, owner, provider, plans, ready, countryName }: {
-  current: PlanId; status: PlanStatus; owner: boolean; provider: "stripe" | "paystack";
+/** Plan cards in the workspace's currency: naira through Paystack, pounds or US dollars by card through Stripe. */
+export function BillingPlans({ current, status, owner, currency, plans, ready, countryName }: {
+  current: PlanId; status: PlanStatus; owner: boolean; currency: Currency;
   plans: (Plan & { id: "starter" | "growth" | "agency" })[]; ready: boolean; countryName: string;
 }) {
-  const currency = provider === "paystack" ? "ngn" : "usd";
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const paid = current !== "trial" && current !== "internal" && current !== "free" && status !== "canceled";
@@ -37,7 +36,7 @@ export function BillingPlans({ current, status, owner, provider, plans, ready, c
     <div className="stack" style={{ gap: 14 }}>
       <div className="row" style={{ justifyContent: "space-between" }}>
         <span className="small muted">
-          {currency === "ngn" ? "Prices in naira, paid with Paystack (card, bank transfer or USSD)" : "Prices in US dollars, paid by card"}{countryName ? ` · ${countryName}` : ""}
+          {currency === "ngn" ? "Prices in naira, paid with Paystack (card, bank transfer or USSD)" : currency === "gbp" ? "Prices in pounds, paid by card" : "Prices in US dollars, paid by card"}{countryName ? ` · ${countryName}` : ""}
         </span>
         {paid && owner && <button className="btn" type="button" onClick={() => go("/api/billing/manage", undefined, "manage")} disabled={busy !== null}>{busy === "manage" ? "Opening…" : "Manage billing"}</button>}
       </div>
@@ -47,7 +46,7 @@ export function BillingPlans({ current, status, owner, provider, plans, ready, c
           return (
             <div key={p.id} className={`plan ${isCurrent ? "current" : ""}`}>
               <div className="row" style={{ justifyContent: "space-between" }}><strong>{p.name}</strong>{isCurrent && <span className="chip chip-ok">Your plan</span>}</div>
-              <p className="price">{currency === "usd" ? `$${p.usd}` : `₦${(p.ngn ?? 0).toLocaleString("en-NG")}`}<span>/month</span></p>
+              <p className="price">{formatPrice(p, currency)}<span>/month</span></p>
               <p className="small muted">{p.blurb}</p>
               <ul>{p.features.map((f) => <li key={f}>{f}</li>)}</ul>
               {!isCurrent && (

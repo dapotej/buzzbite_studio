@@ -3,7 +3,7 @@ import { neon } from "@neondatabase/serverless";
 import { requireSession } from "./accounts";
 import { noteAlert, resolveAlerts } from "./alerts";
 import { recordFal } from "./usage";
-import { DEFAULT_LOOK, EMPTY_PUBLISHING, type Brand, type BrandProfile, type BrandSettings, type BrandSocial, type Idea, type Media, type Post, type PostSpec, type PostStatus, type Publishing, type TrendItem, type TrendReport } from "./types";
+import { DEFAULT_LOOK, EMPTY_PUBLISHING, type Brand, type BrandProfile, type BrandSettings, type BrandSocial, type Idea, type LibraryItem, type Media, type Post, type PostSpec, type PostStatus, type Publishing, type TrendItem, type TrendReport } from "./types";
 
 function client() {
   const url = process.env.DATABASE_URL;
@@ -77,6 +77,7 @@ function toMedia(r: Row): Media {
     status: r.status as Media["status"],
     source: r.source as Media["source"],
     url: (r.url as string) ?? null,
+    poster_url: (r.poster_url as string) ?? null,
     description: r.description as string,
     error: (r.error as string) ?? null,
     created_at: iso(r.created_at),
@@ -157,7 +158,10 @@ export async function updatePost(
   const cur = await getPost(id);
   if (!cur) return null;
   const n = { ...cur, ...patch };
-  const rows = await client()`update posts set spec = ${JSON.stringify(n.spec)}::jsonb, linkedin = ${n.linkedin}, instagram = ${n.instagram},
+  // The design is only written when the change includes it, so this never undoes a reel part
+  // saved by setReelPart since the post was read.
+  const hasSpec = patch.spec !== undefined;
+  const rows = await client()`update posts set spec = case when ${hasSpec} then ${hasSpec ? JSON.stringify(n.spec) : null}::jsonb else spec end, linkedin = ${n.linkedin}, instagram = ${n.instagram},
     status = ${n.status}, publish_on = ${n.publish_on}, title = ${n.title}, pillar = ${n.pillar}, issue = ${n.issue}, updated_at = now()
     where id = ${id} returning *`;
   const post = toPost(rows[0]);
@@ -220,18 +224,69 @@ export async function insertMedia(m: {
   description: string;
   fal_endpoint?: string | null;
   fal_request_id?: string | null;
+  poster_url?: string | null;
 }): Promise<Media> {
-  const rows = await client()`insert into media (brand_id, post_id, role, kind, status, source, url, description, fal_endpoint, fal_request_id)
-    values (${m.brand_id}, ${m.post_id ?? null}, ${m.role ?? null}, ${m.kind}, ${m.status}, ${m.source}, ${m.url}, ${m.description}, ${m.fal_endpoint ?? null}, ${m.fal_request_id ?? null}) returning *`;
+  const rows = await client()`insert into media (brand_id, post_id, role, kind, status, source, url, description, fal_endpoint, fal_request_id, poster_url)
+    values (${m.brand_id}, ${m.post_id ?? null}, ${m.role ?? null}, ${m.kind}, ${m.status}, ${m.source}, ${m.url}, ${m.description}, ${m.fal_endpoint ?? null}, ${m.fal_request_id ?? null}, ${m.poster_url ?? null}) returning *`;
   return toMedia(rows[0]);
 }
-export async function finishMedia(id: string, patch: { status: "ready"; url: string } | { status: "failed"; error: string }): Promise<void> {
+export async function setMediaDescription(id: string, description: string): Promise<void> {
+  await client()`update media set description = ${description.slice(0, 500)} where id = ${id} and brand_id in (select id from brands where workspace_id = ${await currentWorkspace()})`;
+}
+
+/** Every file a brand's posts use right now (photos, clips, reel parts), to tell used media from old versions. */
+export async function mediaInUse(brandId: string): Promise<Map<string, { postId: string; title: string }>> {
+  const rows = await client()`select id, title, spec from posts where brand_id = ${brandId} and brand_id in (select id from brands where workspace_id = ${await currentWorkspace()})`;
+  const used = new Map<string, { postId: string; title: string }>();
+  for (const r of rows) {
+    const s = r.spec as PostSpec & { reel?: { scenes?: { image?: string; clip?: string; voice?: string }[]; music?: string } | null };
+    const urls = [s.media?.url, s.clip?.url, ...(s.reel?.scenes ?? []).flatMap((x) => [x.image, x.clip, x.voice]), s.reel?.music];
+    for (const u of urls) if (u && !used.has(u)) used.set(u, { postId: r.id as string, title: r.title as string });
+  }
+  return used;
+}
+
+/**
+ * The media page: photos and clips (no sound files), each with the post that uses it. An AI file made
+ * for a post that now uses another file is an older version.
+ */
+export async function mediaLibrary(brandId: string): Promise<LibraryItem[]> {
+  const [items, used] = await Promise.all([listMedia(brandId), mediaInUse(brandId)]);
+  return items
+    .filter((m) => m.kind === "image" || m.kind === "video")
+    .map((m) => {
+      const use = (m.url && used.get(m.url)) || null;
+      return { ...m, usedBy: use, older: !use && m.source === "ai" && !!m.post_id && m.status === "ready" };
+    });
+}
+
+/** The brand's own uploads that no post uses yet: what the planner can build posts around. */
+export async function unusedUploads(brandId: string): Promise<Media[]> {
+  const used = await mediaInUse(brandId);
+  const rows = await client()`select * from media where brand_id = ${brandId} and source = 'upload' and status = 'ready' and kind in ('image', 'video') order by created_at desc limit 40`;
+  return rows.map(toMedia).filter((m) => m.url && !used.has(m.url));
+}
+/**
+ * Marks a pending photo, clip or sound as finished. Returns false when something else (the browser,
+ * a fal webhook, the daily check) already finished it: only the caller that gets true may act on it,
+ * so a finished photo never queues its clip twice.
+ */
+export async function finishMedia(id: string, patch: { status: "ready"; url: string } | { status: "failed"; error: string }): Promise<boolean> {
   if (patch.status === "ready") {
-    const rows = await client()`update media set status = 'ready', url = ${patch.url}, error = null where id = ${id} and status <> 'ready'
+    const rows = await client()`update media set status = 'ready', url = ${patch.url}, error = null where id = ${id} and status = 'pending'
       returning brand_id, post_id, fal_endpoint, role`;
     if (rows[0]) await recordFal(rows[0] as { brand_id: string; post_id: string | null; fal_endpoint: string | null; role: string | null });
+    return rows.length > 0;
   }
-  else await client()`update media set status = 'failed', error = ${patch.error} where id = ${id}`;
+  const rows = await client()`update media set status = 'failed', error = ${patch.error} where id = ${id} and status = 'pending' returning id`;
+  return rows.length > 0;
+}
+
+/** Saves one part of a reel (a scene's photo, clip or voice, or the music) without touching the others. */
+export async function setReelPart(postId: string, part: { scene: number; key: "image" | "clip" | "voice" } | "music", url: string): Promise<void> {
+  const path = part === "music" ? ["reel", "music"] : ["reel", "scenes", String(part.scene), part.key];
+  await client()`update posts set spec = jsonb_set(spec, ${path}::text[], to_jsonb(${url}::text), true), updated_at = now()
+    where id = ${postId} and spec->'reel' is not null and spec->'reel' <> 'null'::jsonb`;
 }
 export async function deleteMedia(id: string): Promise<MediaRow | null> {
   const row = await getMediaRow(id);

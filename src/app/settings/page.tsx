@@ -10,7 +10,7 @@ import {
 } from "@/lib/accounts";
 import { blockedReason, usageFor } from "@/lib/limits";
 import { PASSWORD_RULE, hashPassword, newToken, passwordOk, verifyPassword } from "@/lib/passwords";
-import { PAID_PLANS, PLANS, isComplimentary, isUnlimited } from "@/lib/plans";
+import { PAID_PLANS, PLANS, currencyForCountry, isComplimentary, isUnlimited } from "@/lib/plans";
 import { paymentProviderFor, paystackConfirm, paystackReady, stripeReady } from "@/lib/payments";
 import { countries, countryName, isCountry } from "@/lib/countries";
 import { RESET_LINK_HOURS, createResetToken, startSession } from "@/lib/security";
@@ -259,7 +259,7 @@ export default async function Settings({ searchParams }: {
         </div>
         {!complimentary && (
           <BillingPlans
-            current={s.workspace.plan} status={s.workspace.plan_status} owner={owner} provider={payWith}
+            current={s.workspace.plan} status={s.workspace.plan_status} owner={owner} currency={currencyForCountry(s.workspace.country ?? ipCountry, payWith)}
             plans={PAID_PLANS.map((id) => ({ id, ...PLANS[id] }))} ready={payWith === "stripe" ? stripeReady() : paystackReady()}
             countryName={countryName(s.workspace.country ?? ipCountry)}
           />

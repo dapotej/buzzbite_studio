@@ -261,6 +261,8 @@ export type Media = {
   status: "ready" | "pending" | "failed";
   source: "upload" | "ai";
   url: string | null;
+  /** Uploaded videos: a still frame for thumbnails, and what Claude looks at to describe the clip. */
+  poster_url: string | null;
   description: string;
   error: string | null;
   created_at: string;
@@ -294,3 +296,6 @@ export const TrendReportSchema = z.object({
 export type TrendReport = { id: string; brand_id: string; summary: string; items: TrendItem[]; created_at: string };
 
 export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+/** A photo or clip on the media page: which post uses it, and whether it is an older AI version. */
+export type LibraryItem = Media & { usedBy: { postId: string; title: string } | null; older: boolean };

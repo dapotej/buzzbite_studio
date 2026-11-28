@@ -29,8 +29,13 @@ async function structured<T extends z.ZodType>(opts: {
   effort?: "low" | "medium" | "high";
   maxTokens?: number;
   action: string;
+  /** Public image URLs for Claude to look at, before the prompt. */
+  images?: string[];
 }): Promise<z.infer<T>> {
   const format = betaZodOutputFormat(opts.schema);
+  const content: Anthropic.Beta.Messages.BetaContentBlockParam[] | string = opts.images?.length
+    ? [...opts.images.map((url) => ({ type: "image" as const, source: { type: "url" as const, url } })), { type: "text" as const, text: opts.prompt }]
+    : opts.prompt;
   try {
     const res = await client.beta.messages
       .stream({
@@ -39,7 +44,7 @@ async function structured<T extends z.ZodType>(opts: {
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
         system: opts.system,
-        messages: [{ role: "user", content: opts.prompt }],
+        messages: [{ role: "user", content }],
         output_config: { effort: opts.effort ?? "medium", format: { type: "json_schema", schema: format.schema } },
       })
       .finalMessage();
@@ -104,7 +109,14 @@ const PostDraftSchema = z.object({
   linkedin: z.string(),
   instagram: z.string(),
 });
-export type PostDraft = z.infer<typeof PostDraftSchema>;
+export type PostDraft = z.infer<typeof PostDraftSchema> & { useUpload?: string };
+
+/** The owner's own photos and clips that no post uses yet, offered to the planner. */
+export type UploadOption = { id: string; kind: "image" | "video"; description: string };
+const useUploadField = z.string().describe("The id of one of the owner's uploads this post is built around, or empty. A photo upload needs a photo template; a video upload needs the video template.");
+const uploadsBlock = (uploads: UploadOption[]) => uploads.length
+  ? `\n\nThe owner's own photos and clips (no post uses them yet). Real photos of the business beat AI photos: build posts around the ones that fit, each at most once, and set useUpload to its id. When a post uses an upload, its imagePrompt is ignored, so write the headline and caption about what the upload shows. A photo needs a photo template (photo, photo_band, photo_frame, photo_stat, split); a video clip needs the video template.\n${uploads.map((u) => `  - ${u.id} (${u.kind === "video" ? "video clip" : "photo"}): ${u.description || "no description"}`).join("\n")}`
+  : "";
 
 // ---------------------------------------------------------------------------
 
@@ -137,6 +149,23 @@ const LOOK_GUIDE =
   "headlines: the brand's own headline habit in one or two sentences, e.g. 'Plain, factual statements with one number; no questions or puns' or " +
   "'Warm, conversational questions to the reader; no highlighted phrase'.";
 
+/**
+ * Describes a photo the owner uploaded (or a still from their video), so the planner knows what's
+ * in it and can build posts around it.
+ */
+export async function describeUpload(brand: BrandProfile, imageUrl: string, kind: "image" | "video", note: string): Promise<string> {
+  const out = await structured({
+    action: "describe upload",
+    system: "You catalogue a business's own photos and video clips so a social media planner can choose the right one for a post. Describe only what is visible; never guess names, places or facts you can't see.",
+    prompt: `Business: ${brand.name}: ${brand.oneLiner}\n${kind === "video" ? "This is a still frame from a video clip the business uploaded." : "This is a photo the business uploaded."}${note ? `\nThe owner's note: ${note}` : ""}\n\nDescribe it in one sentence of at most 25 words: the subject, the setting and the mood, and whether it shows the business's own product, people, place or work.`,
+    schema: z.object({ description: z.string() }),
+    images: [imageUrl],
+    effort: "low",
+    maxTokens: 2000,
+  });
+  return out.description.trim().slice(0, 300);
+}
+
 /** Picks a look for an existing brand: its visual system and headline habits. */
 export async function suggestLook(brand: BrandProfile, avoid?: Look): Promise<Look> {
   return structured({
@@ -154,9 +183,9 @@ export async function suggestLook(brand: BrandProfile, avoid?: Look): Promise<Lo
 export async function planPosts(
   brand: BrandProfile,
   dates: string[],
-  context: { recentTitles: string[]; trends: string; today: string; results?: string },
+  context: { recentTitles: string[]; trends: string; today: string; results?: string; uploads?: UploadOption[] },
 ): Promise<(PostDraft & { date: string })[]> {
-  const Schema = z.object({ posts: z.array(PostDraftSchema.extend({ date: z.string().describe("One of the given dates, YYYY-MM-DD.") })) });
+  const Schema = z.object({ posts: z.array(PostDraftSchema.extend({ date: z.string().describe("One of the given dates, YYYY-MM-DD."), useUpload: useUploadField })) });
   const out = await structured({
     action: "plan posts",
     system:
@@ -175,7 +204,7 @@ Planning rules:
 - Topics: every post in this batch has its own topic and angle. At most one post per occasion (one Christmas post, one end-of-year post, one planning post), however big the season.
 - Each post must say something different. Do not repeat these recent posts:
 ${context.recentTitles.slice(0, 40).map((t) => `  - ${t}`).join("\n") || "  (none yet)"}
-${context.trends ? `\nWhat is happening now (from today's trend research):\n${context.trends}` : ""}${context.results ? `\n\n${context.results}` : ""}`,
+${context.trends ? `\nWhat is happening now (from today's trend research):\n${context.trends}` : ""}${context.results ? `\n\n${context.results}` : ""}${uploadsBlock(context.uploads ?? [])}`,
     schema: Schema,
     effort: "medium",
     maxTokens: 64000,
@@ -185,12 +214,12 @@ ${context.trends ? `\nWhat is happening now (from today's trend research):\n${co
 }
 
 /** Writes one finished post from a brief (a trend idea or the owner's request). */
-export async function draftOne(brand: BrandProfile, brief: string, date: string, avoidTemplate?: string): Promise<PostDraft> {
+export async function draftOne(brand: BrandProfile, brief: string, date: string, avoidTemplate?: string, uploads: UploadOption[] = []): Promise<PostDraft> {
   return structured({
     action: "draft post",
     system: "You are the social media lead for a brand. Turn the brief into one finished post.\n\n" + VOICE_RULES + "\n\n" + DESIGN_GUIDE + "\n\n" + CAPTION_RULES + "\n\n" + brandStyle(brand),
-    prompt: `Brand profile:\n${brandBrief(brand)}\n\nPublish date: ${date}\nBrief: ${brief}${avoidTemplate ? `\nUse a different template from "${avoidTemplate}".` : ""}`,
-    schema: PostDraftSchema,
+    prompt: `Brand profile:\n${brandBrief(brand)}\n\nPublish date: ${date}\nBrief: ${brief}${avoidTemplate ? `\nUse a different template from "${avoidTemplate}".` : ""}${uploadsBlock(uploads)}`,
+    schema: PostDraftSchema.extend({ useUpload: useUploadField }),
   });
 }
 

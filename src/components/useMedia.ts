@@ -1,11 +1,39 @@
 "use client";
 import { upload } from "@vercel/blob/client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Media } from "@/lib/types";
+import type { LibraryItem, Media } from "@/lib/types";
+
+const asItem = (m: Media | LibraryItem): LibraryItem => ({ usedBy: null, older: false, ...m });
+
+/** Takes a still from a video file in the browser (about a second in) as a JPEG, for its cover. */
+async function videoStill(file: File): Promise<Blob | null> {
+  const url = URL.createObjectURL(file);
+  try {
+    const video = document.createElement("video");
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = "auto";
+    video.src = url;
+    await new Promise<void>((ok, fail) => { video.onloadeddata = () => ok(); video.onerror = () => fail(new Error("unreadable")); });
+    video.currentTime = Math.min(1, (video.duration || 2) / 4);
+    await new Promise<void>((ok) => { video.onseeked = () => ok(); setTimeout(ok, 3000); });
+    const scale = Math.min(1, 1440 / Math.max(video.videoWidth, video.videoHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    if (!canvas.width || !canvas.height) return null;
+    canvas.getContext("2d")!.drawImage(video, 0, 0, canvas.width, canvas.height);
+    return await new Promise((ok) => canvas.toBlob(ok, "image/jpeg", 0.88));
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 /** The brand's media library, with uploads, AI generation and polling of pending jobs. */
-export function useMedia(brandId: string, initial: Media[] = []) {
-  const [items, setItems] = useState<Media[]>(initial);
+export function useMedia(brandId: string, initial: LibraryItem[] = []) {
+  const [items, setItems] = useState<LibraryItem[]>(initial);
   const [error, setError] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -19,10 +47,10 @@ export function useMedia(brandId: string, initial: Media[] = []) {
     const pending = items.filter((m) => m.status === "pending");
     if (!pending.length) return;
     timer.current = setTimeout(async () => {
-      const updated = await Promise.all(pending.map((m) => fetch(`/api/media/${m.id}`).then((r) => (r.ok ? r.json() : m)).catch(() => m)));
+      const updated: Media[] = await Promise.all(pending.map((m) => fetch(`/api/media/${m.id}`).then((r) => (r.ok ? r.json() : m)).catch(() => m)));
       setItems((cur) =>
         cur
-          .map((m) => updated.find((u: Media) => u.id === m.id) ?? m)
+          .map((m) => { const u = updated.find((x) => x.id === m.id); return u ? { ...m, ...u } : m; })
           .filter((m) => {
             if (m.status === "failed") setError(m.error ?? "A generation failed.");
             return m.status !== "failed";
@@ -38,23 +66,33 @@ export function useMedia(brandId: string, initial: Media[] = []) {
       const kind = file.type.startsWith("video/") ? "video" : file.type.startsWith("image/") ? "image" : null;
       if (!kind) { setError(`${file.name} is not an image or video.`); continue; }
       try {
-        const blob = await upload(`brands/${brandId}/${file.name.replace(/[^\w.-]+/g, "-")}`, file, {
+        const safe = file.name.replace(/[^\w.-]+/g, "-");
+        const blob = await upload(`brands/${brandId}/${safe}`, file, {
           access: "public",
           handleUploadUrl: "/api/media/upload",
           onUploadProgress: (p) => onProgress?.(file.name, p.percentage),
         });
+        let poster_url: string | undefined;
+        if (kind === "video") {
+          const still = await videoStill(file);
+          if (still) {
+            poster_url = (await upload(`brands/${brandId}/${safe.replace(/\.[^.]+$/, "")}-cover.jpg`, still, { access: "public", handleUploadUrl: "/api/media/upload", contentType: "image/jpeg" })).url;
+          }
+        }
         const res = await fetch(`/api/brands/${brandId}/media`, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ url: blob.url, kind, description: file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ") }),
+          body: JSON.stringify({ url: blob.url, kind, poster_url, description: file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ") }),
         });
         if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Could not save the upload.");
         const m = await res.json();
-        setItems((cur) => [m, ...cur]);
+        setItems((cur) => [asItem(m), ...cur]);
       } catch (e) {
         setError(`${file.name}: ${e instanceof Error ? e.message : "upload failed"}`);
       }
     }
+    // Claude describes each upload a few seconds later; pick up the descriptions.
+    setTimeout(() => void reload(), 8000);
   }
 
   async function generate(body: { kind: "image" | "video"; brief: string; sourceId?: string }): Promise<Media | null> {
@@ -62,14 +100,24 @@ export function useMedia(brandId: string, initial: Media[] = []) {
     const res = await fetch(`/api/brands/${brandId}/media/generate`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { setError(data.error ?? "Could not start the generation."); return null; }
-    setItems((cur) => [data, ...cur]);
+    setItems((cur) => [asItem(data), ...cur]);
     return data;
   }
 
-  async function remove(id: string) {
-    await fetch(`/api/media/${id}`, { method: "DELETE" });
+  async function remove(id: string): Promise<boolean> {
+    setError("");
+    const res = await fetch(`/api/media/${id}`, { method: "DELETE" });
+    if (!res.ok) { setError((await res.json().catch(() => ({}))).error ?? "Could not delete it."); return false; }
     setItems((cur) => cur.filter((m) => m.id !== id));
+    return true;
   }
 
-  return { items, error, setError, reload, uploadFiles, generate, remove };
+  async function removeOlder(ids: string[]): Promise<void> {
+    setError("");
+    const res = await fetch(`/api/brands/${brandId}/media`, { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids }) });
+    if (!res.ok) { setError("Could not delete the older versions."); return; }
+    await reload();
+  }
+
+  return { items, error, setError, reload, uploadFiles, generate, remove, removeOlder };
 }
