@@ -29,7 +29,7 @@ export const PLANS: Record<PlanId, Plan> = {
   free: { name: "Complimentary", usd: null, gbp: null, ngn: null, brands: UNLIMITED, posts: UNLIMITED, videos: UNLIMITED, reels: UNLIMITED, photos: UNLIMITED, budgetUsd: null, blurb: "No limits, never billed.", features: [] },
   trial: { name: "Free trial", usd: null, gbp: null, ngn: null, brands: 1, posts: 12, videos: 4, reels: 1, photos: 10, budgetUsd: 20, blurb: "14 days to try Buzzbite with one brand.", features: [] },
   starter: {
-    name: "Starter", usd: 49, gbp: 39, ngn: 35_000, brands: 1, posts: 12, videos: 4, reels: 1, photos: 20, budgetUsd: null,
+    name: "Starter", usd: 49, gbp: 39, ngn: 45_000, brands: 1, posts: 12, videos: 4, reels: 1, photos: 20, budgetUsd: null,
     blurb: "For a business that posts a few times a week.",
     features: ["1 brand", "12 posts a month", "4 videos a month, 1 a reel", "Instagram and LinkedIn", "Photos, graphics and carousels"],
   },
