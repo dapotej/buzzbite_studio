@@ -230,6 +230,9 @@ export async function insertMedia(m: {
     values (${m.brand_id}, ${m.post_id ?? null}, ${m.role ?? null}, ${m.kind}, ${m.status}, ${m.source}, ${m.url}, ${m.description}, ${m.fal_endpoint ?? null}, ${m.fal_request_id ?? null}, ${m.poster_url ?? null}) returning *`;
   return toMedia(rows[0]);
 }
+export async function setMediaPoster(id: string, posterUrl: string): Promise<void> {
+  await client()`update media set poster_url = ${posterUrl} where id = ${id} and brand_id in (select id from brands where workspace_id = ${await currentWorkspace()})`;
+}
 export async function setMediaDescription(id: string, description: string): Promise<void> {
   await client()`update media set description = ${description.slice(0, 500)} where id = ${id} and brand_id in (select id from brands where workspace_id = ${await currentWorkspace()})`;
 }

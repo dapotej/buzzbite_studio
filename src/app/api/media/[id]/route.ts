@@ -1,6 +1,9 @@
 import { del } from "@vercel/blob";
 import { NextResponse } from "next/server";
-import { deleteMedia, finishMedia, getBrand, getMediaRow, mediaInUse } from "@/lib/db";
+import { after } from "next/server";
+import { z } from "zod";
+import { describeUpload } from "@/lib/ai";
+import { deleteMedia, finishMedia, getBrand, getMediaRow, mediaInUse, setMediaDescription, setMediaPoster } from "@/lib/db";
 import { advance } from "@/lib/pipeline";
 import { handle, notFound } from "@/lib/http";
 import { checkJob } from "@/lib/media";
@@ -36,5 +39,27 @@ export const DELETE = handle(async (_req: Request, ctx: { params: Promise<{ id: 
   const row = await deleteMedia(id);
   if (row?.url) await del(row.url).catch(() => undefined);
   if (row?.poster_url) await del(row.poster_url).catch(() => undefined);
+  return NextResponse.json({ ok: true });
+});
+
+/** Adds the cover still the browser took from an uploaded clip, then has Claude describe the clip from it. */
+export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
+  const { id } = await ctx.params;
+  const row = await getMediaRow(id);
+  if (!row || row.kind !== "video" || row.source !== "upload") return notFound();
+  const { poster_url } = z.object({
+    poster_url: z.url().refine((u) => new URL(u).hostname.endsWith(".public.blob.vercel-storage.com"), "Not a Buzzbite upload."),
+  }).parse(await req.json());
+  await setMediaPoster(id, poster_url);
+  const brand = await getBrand(row.brand_id);
+  if (brand) {
+    after(async () => {
+      try {
+        await setMediaDescription(id, await describeUpload(brand.profile, poster_url, "video", row.description));
+      } catch (e) {
+        console.error("describe clip failed:", e instanceof Error ? e.message : e);
+      }
+    });
+  }
   return NextResponse.json({ ok: true });
 });

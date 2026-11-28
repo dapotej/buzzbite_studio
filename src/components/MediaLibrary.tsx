@@ -78,7 +78,7 @@ export function MediaLibrary({ brand, initial }: { brand: Brand; initial: Librar
           <p className="sub">Your own photos and clips make the strongest posts. Buzzbite builds posts around the ones you upload, and you can start a post from any of them.</p>
         </div>
         <label className="btn" htmlFor="media-files">{busy === "upload" ? "Uploading…" : "Upload photos or clips"}</label>
-        <input id="media-files" type="file" multiple hidden accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime,video/webm" onChange={(e) => onFiles(e.target.files)} disabled={busy === "upload"} />
+        <input id="media-files" type="file" multiple hidden accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime,video/x-m4v,video/webm,.mov,.mp4,.m4v" onChange={(e) => onFiles(e.target.files)} disabled={busy === "upload"} />
       </div>
       <form className="card gen" onSubmit={makePhoto}>
         <input type="text" aria-label="Describe a photo" value={brief} maxLength={1000} onChange={(e) => setBrief(e.target.value)} placeholder="Describe a photo, e.g. a busy airport arrivals hall at dusk" />

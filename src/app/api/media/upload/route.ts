@@ -14,7 +14,7 @@ export async function POST(req: Request) {
         const m = /^brands\/([0-9a-f-]{36})\//.exec(pathname);
         if (!m || !(await getBrand(m[1]))) throw new Error("Invalid upload path.");
         return {
-          allowedContentTypes: ["image/png", "image/jpeg", "image/webp", "video/mp4", "video/quicktime", "video/webm", "application/pdf"],
+          allowedContentTypes: ["image/png", "image/jpeg", "image/webp", "video/mp4", "video/quicktime", "video/x-m4v", "video/webm", "application/pdf"],
           maximumSizeInBytes: 200 * 1024 * 1024,
           addRandomSuffix: true,
         };
