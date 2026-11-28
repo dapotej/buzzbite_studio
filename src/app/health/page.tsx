@@ -2,9 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getSession } from "@/lib/accounts";
 import { emailConfigured } from "@/lib/email";
-import { PLANS, type PlanId } from "@/lib/plans";
+import { PLANS, SPEND, currencyForCountry, isComplimentary, monthlyBudgetUsd, providerForCountry, zernioMonthlyUsd, type PlanId } from "@/lib/plans";
 import { health } from "@/lib/system";
-import { costliestPosts, costsThisMonth } from "@/lib/usage";
+import { costliestPosts, economicsThisMonth } from "@/lib/usage";
 import { postingConfigured } from "@/lib/zernio";
 import { ConnectWebhooks } from "./ConnectWebhooks";
 import { TestEmail } from "./TestEmail";
@@ -18,8 +18,10 @@ const when = (d: string) => new Date(d).toLocaleString("en-GB", { day: "numeric"
 export default async function HealthPage() {
   const s = await getSession();
   if (s?.workspace.plan !== "internal") notFound();
-  const [h, costs, posts] = await Promise.all([health(), costsThisMonth(), costliestPosts()]);
-  const usd = (n: number) => `$${n.toFixed(2)}`;
+  const [h, econ, posts] = await Promise.all([health(), economicsThisMonth(), costliestPosts()]);
+  const usd = (n: number) => `${n < 0 ? "–" : ""}$${Math.abs(n).toFixed(2)}`;
+  const totalAccounts = econ.reduce((n, c) => n + c.accounts, 0);
+  const zernioTotal = zernioMonthlyUsd(totalAccounts);
   const checks: [string, boolean, string][] = [
     ["Photos and video finish with no tab open", process.env.VERCEL_ENV === "production", "fal.ai calls the app back when a job finishes (production only)."],
     ["Daily safety check", Boolean(process.env.CRON_SECRET), "Set CRON_SECRET in Vercel. Vercel then runs the check every morning."],
@@ -46,17 +48,32 @@ export default async function HealthPage() {
       </section>
 
       <section className="card stack" style={{ overflowX: "auto" }}>
-        <h2 style={{ margin: 0, fontSize: 18 }}>AI cost this month</h2>
-        <p className="small muted" style={{ margin: 0 }}>Claude costs come from token counts; photo, video and sound costs are estimates per job.</p>
-        <table className="health"><thead><tr><th>Workspace</th><th>Plan</th><th>Posts</th><th>Claude</th><th>Photos, video, sound</th><th>Total</th><th>Per post</th><th>Plan price</th><th>Cost share</th></tr></thead><tbody>
-          {costs.map((c) => {
-            const price = PLANS[c.plan as PlanId]?.usd ?? null;
+        <h2 style={{ margin: 0, fontSize: 18 }}>Profit per workspace this month</h2>
+        <p className="small muted" style={{ margin: 0 }}>
+          Contribution = what they pay (in dollars) minus AI cost and their share of Zernio ({totalAccounts} connected accounts in all, {usd(zernioTotal)} a month).
+          Payment fees and hosting are not included. Claude costs come from token counts; photo, video and sound costs are estimates per job.
+          AI share: we&rsquo;re alerted at {Math.round(SPEND.alert * 100)}%, extras pause at {Math.round(SPEND.extras * 100)}%, and everything stops for review at {Math.round(SPEND.stop * 100)}%.
+        </p>
+        <table className="health"><thead><tr>
+          <th>Workspace</th><th>Plan</th><th>Pays</th><th>AI cost</th><th>AI share</th><th>Zernio</th><th>Contribution</th>
+          <th>Posts made</th><th>Approved</th><th>Published</th><th>Per approved post</th><th>Per published post</th>
+        </tr></thead><tbody>
+          {econ.map((c) => {
+            const plan = PLANS[c.plan as PlanId];
+            const budget = plan && !isComplimentary(c.plan as PlanId) ? monthlyBudgetUsd(plan, currencyForCountry(c.country, providerForCountry(c.country))) : null;
+            const zernio = totalAccounts ? (c.accounts / totalAccounts) * zernioTotal : 0;
+            const share = budget ? c.ai / budget : null;
             return (
               <tr key={c.workspace_id}>
-                <td>{c.workspace}</td><td>{PLANS[c.plan as PlanId]?.name ?? c.plan}</td><td>{c.posts}</td>
-                <td>{usd(c.claude)}</td><td>{usd(c.fal)}</td><td><b>{usd(c.total)}</b></td>
-                <td>{c.posts ? usd(c.total / c.posts) : "–"}</td><td>{price ? `$${price}` : "–"}</td>
-                <td>{price ? `${Math.round((c.total / price) * 100)}%` : "–"}</td>
+                <td>{c.workspace}</td><td>{plan?.name ?? c.plan}{c.country ? ` · ${c.country}` : ""}</td>
+                <td>{budget !== null && c.plan !== "trial" ? usd(budget) : "–"}</td>
+                <td>{usd(c.ai)}</td>
+                <td style={share !== null && share >= SPEND.alert ? { color: "var(--danger, #c0392b)", fontWeight: 700 } : undefined}>{share !== null ? `${Math.round(share * 100)}%` : "–"}</td>
+                <td>{c.accounts ? `${usd(zernio)} (${c.accounts})` : "–"}</td>
+                <td><b>{budget !== null && c.plan !== "trial" ? usd(budget - c.ai - zernio) : usd(-c.ai - zernio)}</b></td>
+                <td>{c.made}</td><td>{c.approved}</td><td>{c.published}</td>
+                <td>{c.approved ? usd(c.ai / c.approved) : "–"}</td>
+                <td>{c.published ? usd(c.ai / c.published) : "–"}</td>
               </tr>
             );
           })}

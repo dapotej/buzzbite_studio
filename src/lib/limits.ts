@@ -2,7 +2,7 @@ import "server-only";
 import { neon } from "@neondatabase/serverless";
 import { requireSession, type Session } from "./accounts";
 import { notifyWorkspace } from "./notify";
-import { PLANS, currencyForCountry, isComplimentary, isUnlimited, providerForCountry, spendCeilingUsd } from "./plans";
+import { PLANS, SPEND, currencyForCountry, isComplimentary, isUnlimited, monthlyBudgetUsd, providerForCountry } from "./plans";
 
 // Plan limits: posts and AI videos per calendar month, and brands per workspace.
 export class LimitError extends Error {
@@ -109,6 +109,7 @@ export async function assertPhotoAllowed(): Promise<void> {
   if (blocked) throw new LimitError(blocked);
   const plan = PLANS[s.workspace.plan];
   if (isUnlimited(plan.photos)) return;
+  await assertExtrasAllowed();
   if ((await usageFor(s.workspace.id)).photos >= plan.photos) throw new LimitError(`You've made all ${plan.photos} photos on your ${plan.name} plan this month. Upload your own, or upgrade in Settings for more.`);
 }
 
@@ -117,6 +118,7 @@ export const MAX_REMAKES = 3;
 export async function assertRemakeAllowed(postId: string): Promise<void> {
   const s = await requireSession();
   if (isComplimentary(s.workspace.plan)) return;
+  await assertExtrasAllowed();
   const [row] = await client()`select remakes from posts where id = ${postId}`;
   if (Number(row?.remakes ?? 0) >= MAX_REMAKES) {
     throw new LimitError(`This post's photo or clip has already been made again ${MAX_REMAKES} times. You can still change its words and design, use one of your own photos, or start a new post.`);
@@ -126,44 +128,68 @@ export async function countRemake(postId: string): Promise<void> {
   await client()`update posts set remakes = remakes + 1 where id = ${postId}`;
 }
 
-/** The workspace's spending ceiling this month in dollars (null when it has none). */
-function ceilingFor(s: Session): number | null {
+/** What the workspace pays a month in dollars, which the spending thresholds are measured against. */
+function budgetFor(s: Session): number | null {
   if (isComplimentary(s.workspace.plan)) return null;
   const country = s.workspace.country ?? null;
-  return spendCeilingUsd(PLANS[s.workspace.plan], currencyForCountry(country, providerForCountry(country)));
+  return monthlyBudgetUsd(PLANS[s.workspace.plan], currencyForCountry(country, providerForCountry(country)));
 }
 
-/** Whether this month's AI spending is under the workspace's ceiling. */
+/** Tells Buzzbite's own team (the internal workspace) once a month per workspace and threshold. */
+async function alertTeam(s: Session, level: string, title: string, body: string): Promise<void> {
+  const month = monthStart().slice(0, 7);
+  const admins = await client()`select id from workspaces where plan = 'internal'`;
+  for (const a of admins) {
+    await notifyWorkspace(a.id as string, { kind: "failed", dedupe: `spend-${level}:${s.workspace.id}:${month}`, link: "/health", title, body });
+  }
+}
+
+const money = (n: number) => `$${n.toFixed(2)}`;
+
+/** Whether new photos and videos can still be made for planned posts this month (under the hard stop). */
 export async function underSpendCeiling(): Promise<boolean> {
   const s = await requireSession();
-  const ceiling = ceilingFor(s);
-  if (ceiling === null) return true;
-  return (await usageFor(s.workspace.id)).spendUsd < ceiling;
+  const budget = budgetFor(s);
+  if (budget === null) return true;
+  return (await usageFor(s.workspace.id)).spendUsd < budget * SPEND.stop;
 }
 
 /**
- * The safety net behind every photo, clip, voice-over and music job: once a workspace's AI costs this month
- * reach its ceiling (40% of what it pays), new ones pause until next month and Buzzbite's own team is told.
+ * Runs before every photo, clip, voice-over and music job. The customer never sees it in normal use:
+ * at 25% of what they pay we're alerted; only at 75% (a fault or abuse, far past what the plan's
+ * allowances can use) does new work stop, and we review the account.
  */
 export async function assertSpendAllowed(): Promise<void> {
   const s = await requireSession();
-  const ceiling = ceilingFor(s);
-  if (ceiling === null) return;
+  const budget = budgetFor(s);
+  if (budget === null) return;
   const { spendUsd } = await usageFor(s.workspace.id);
-  if (spendUsd < ceiling) return;
-  const month = monthStart().slice(0, 7);
-  await notifyWorkspace(s.workspace.id, {
-    kind: "failed", dedupe: `ceiling:${month}`, link: "/settings",
-    title: "New photos and videos are paused until next month",
-    body: `Your ${PLANS[s.workspace.plan].name} plan's photo and video allowance for this month is used up. Posts with graphics keep coming, and photos and videos start again on the 1st. Upgrade in Settings for more.`,
-  });
-  const admins = await client()`select id from workspaces where plan = 'internal'`;
-  for (const a of admins) {
-    await notifyWorkspace(a.id as string, {
-      kind: "failed", dedupe: `ceiling:${s.workspace.id}:${month}`, link: "/health",
-      title: `Spending ceiling reached: ${s.workspace.name}`,
-      body: `${s.workspace.name} (${PLANS[s.workspace.plan].name}, ${s.workspace.country ?? "no country"}) has used $${spendUsd.toFixed(2)} of AI work this month, against a ceiling of $${ceiling.toFixed(2)}. New photos and videos are paused for them until the 1st.`,
+  const plan = PLANS[s.workspace.plan];
+  const who = `${s.workspace.name} (${plan.name}, ${s.workspace.country ?? "no country"})`;
+  if (spendUsd >= budget * SPEND.stop) {
+    await alertTeam(s, "stop", `Generation stopped for review: ${s.workspace.name}`,
+      `${who} has used ${money(spendUsd)} of AI work this month, ${Math.round((spendUsd / budget) * 100)}% of the ${money(budget)} they pay. New photos and videos are stopped until someone reviews the account.`);
+    await notifyWorkspace(s.workspace.id, {
+      kind: "failed", dedupe: `spend-stop:${monthStart().slice(0, 7)}`, link: "/settings",
+      title: "New photos and videos are paused while we check your account",
+      body: "Your account has made far more photos and videos than usual this month, so we've paused new ones while we take a look. Graphic posts keep coming. We'll be in touch shortly.",
     });
+    throw new LimitError("New photos and videos are paused while we check your account. Graphic posts still work, and we'll be in touch shortly.");
   }
-  throw new LimitError("This month's photo and video allowance is used up, so new photos and videos are paused until the 1st. Graphic posts still work. Upgrade in Settings for more.");
+  if (spendUsd >= budget * SPEND.alert) {
+    await alertTeam(s, "alert", `High AI usage: ${s.workspace.name}`,
+      `${who} has used ${money(spendUsd)} of AI work this month, ${Math.round((spendUsd / budget) * 100)}% of the ${money(budget)} they pay. Nothing is limited yet; extras pause at ${Math.round(SPEND.extras * 100)}%.`);
+  }
+}
+
+/** Optional extras (re-makes, photos and clips made on demand) pause at 35% of what the workspace pays. */
+export async function assertExtrasAllowed(): Promise<void> {
+  const s = await requireSession();
+  const budget = budgetFor(s);
+  if (budget === null) return;
+  const { spendUsd } = await usageFor(s.workspace.id);
+  if (spendUsd < budget * SPEND.extras) return;
+  await alertTeam(s, "extras", `Extras paused: ${s.workspace.name}`,
+    `${s.workspace.name} reached ${money(spendUsd)} of AI work this month (${Math.round((spendUsd / budget) * 100)}% of ${money(budget)}). Re-makes and photos made on demand are paused; planned posts are still made.`);
+  throw new LimitError("You've used this month's allowance for extra photos and re-makes. Your planned posts are still made as usual, and extras come back on the 1st. Upgrade in Settings for more.");
 }

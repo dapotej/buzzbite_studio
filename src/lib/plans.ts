@@ -16,8 +16,8 @@ export type Plan = {
   videos: number;  // AI video clips per calendar month (a reel counts once)
   reels: number;   // reels per calendar month (also counted as videos)
   photos: number;  // photos made on demand on the media page per calendar month
-  /** Monthly AI spending ceiling in US dollars; null means 40% of the plan's price. */
-  ceilingUsd: number | null;
+  /** What spending thresholds are measured against, in US dollars; null means what the plan costs. */
+  budgetUsd: number | null;
   blurb: string;
   features: string[];
 };
@@ -25,21 +25,21 @@ export type Plan = {
 const UNLIMITED = 1_000_000;
 
 export const PLANS: Record<PlanId, Plan> = {
-  internal: { name: "Internal", usd: null, gbp: null, ngn: null, brands: UNLIMITED, posts: UNLIMITED, videos: UNLIMITED, reels: UNLIMITED, photos: UNLIMITED, ceilingUsd: null, blurb: "Buzzbite's own workspace.", features: [] },
-  free: { name: "Complimentary", usd: null, gbp: null, ngn: null, brands: UNLIMITED, posts: UNLIMITED, videos: UNLIMITED, reels: UNLIMITED, photos: UNLIMITED, ceilingUsd: null, blurb: "No limits, never billed.", features: [] },
-  trial: { name: "Free trial", usd: null, gbp: null, ngn: null, brands: 1, posts: 12, videos: 4, reels: 1, photos: 10, ceilingUsd: 8, blurb: "14 days to try Buzzbite with one brand.", features: [] },
+  internal: { name: "Internal", usd: null, gbp: null, ngn: null, brands: UNLIMITED, posts: UNLIMITED, videos: UNLIMITED, reels: UNLIMITED, photos: UNLIMITED, budgetUsd: null, blurb: "Buzzbite's own workspace.", features: [] },
+  free: { name: "Complimentary", usd: null, gbp: null, ngn: null, brands: UNLIMITED, posts: UNLIMITED, videos: UNLIMITED, reels: UNLIMITED, photos: UNLIMITED, budgetUsd: null, blurb: "No limits, never billed.", features: [] },
+  trial: { name: "Free trial", usd: null, gbp: null, ngn: null, brands: 1, posts: 12, videos: 4, reels: 1, photos: 10, budgetUsd: 20, blurb: "14 days to try Buzzbite with one brand.", features: [] },
   starter: {
-    name: "Starter", usd: 49, gbp: 39, ngn: 35_000, brands: 1, posts: 12, videos: 4, reels: 1, photos: 20, ceilingUsd: null,
+    name: "Starter", usd: 49, gbp: 39, ngn: 35_000, brands: 1, posts: 12, videos: 4, reels: 1, photos: 20, budgetUsd: null,
     blurb: "For a business that posts a few times a week.",
     features: ["1 brand", "12 posts a month", "4 videos a month, 1 a reel", "Instagram and LinkedIn", "Photos, graphics and carousels"],
   },
   growth: {
-    name: "Growth", usd: 99, gbp: 79, ngn: 75_000, brands: 1, posts: 30, videos: 12, reels: 3, photos: 50, ceilingUsd: null,
+    name: "Growth", usd: 99, gbp: 79, ngn: 75_000, brands: 1, posts: 30, videos: 12, reels: 3, photos: 50, budgetUsd: null,
     blurb: "Daily posting, with more video.",
     features: ["1 brand", "30 posts a month", "12 videos a month, up to 3 reels", "Every platform as it's added", "Weekly trend ideas"],
   },
   agency: {
-    name: "Agency", usd: 249, gbp: 199, ngn: 250_000, brands: 5, posts: 150, videos: 40, reels: 8, photos: 200, ceilingUsd: null,
+    name: "Agency", usd: 249, gbp: 199, ngn: 250_000, brands: 5, posts: 150, videos: 40, reels: 8, photos: 200, budgetUsd: null,
     blurb: "For freelancers and agencies running several brands.",
     features: ["5 brands", "150 posts a month", "40 videos a month, up to 8 reels", "Team members", "Everything in Growth"],
   },
@@ -48,14 +48,32 @@ export const PLANS: Record<PlanId, Plan> = {
 // Dollar value of the other currencies, for the spending ceiling. Override when the rates move.
 const NGN_PER_USD = Number(process.env.NGN_PER_USD) || 1550;
 const USD_PER_GBP = Number(process.env.USD_PER_GBP) || 1.27;
-export const CEILING_SHARE = 0.4;
+/**
+ * AI spending thresholds, as a share of what the workspace pays each month. Included posts are always
+ * made below the hard stop; only optional extras (re-makes, photos made on demand) pause earlier.
+ */
+export const SPEND = { alert: 0.25, extras: 0.35, stop: 0.75 } as const;
 
-/** The most AI work may cost us in a month for a workspace on this plan, in US dollars; null = no ceiling. */
-export function spendCeilingUsd(plan: Plan, currency: Currency): number | null {
-  if (plan.ceilingUsd !== null) return plan.ceilingUsd;
+/** What a workspace on this plan pays a month, in US dollars (the trial's notional budget); null = no limits. */
+export function monthlyBudgetUsd(plan: Plan, currency: Currency): number | null {
+  if (plan.budgetUsd !== null) return plan.budgetUsd;
   if (plan.usd === null) return null;
-  const paid = currency === "ngn" && plan.ngn ? plan.ngn / NGN_PER_USD : currency === "gbp" && plan.gbp ? plan.gbp * USD_PER_GBP : plan.usd;
-  return Math.round(paid * CEILING_SHARE * 100) / 100;
+  return currency === "ngn" && plan.ngn ? plan.ngn / NGN_PER_USD : currency === "gbp" && plan.gbp ? plan.gbp * USD_PER_GBP : plan.usd;
+}
+
+/**
+ * Zernio's price for connected social accounts across all of Buzzbite: the first 2 free, 3-10 at $6,
+ * 11-100 at $3, then $1 each (graduated, per month).
+ */
+export function zernioMonthlyUsd(accounts: number): number {
+  const tiers: [number, number][] = [[2, 0], [10, 6], [100, 3], [Infinity, 1]];
+  let cost = 0, prev = 0;
+  for (const [upTo, price] of tiers) {
+    if (accounts <= prev) break;
+    cost += (Math.min(accounts, upTo) - prev) * price;
+    prev = upTo;
+  }
+  return cost;
 }
 
 export const PAID_PLANS: PaidPlanId[] = ["starter", "growth", "agency"];

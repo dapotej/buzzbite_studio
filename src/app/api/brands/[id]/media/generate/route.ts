@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getBrand, getMediaRow, insertMedia } from "@/lib/db";
 import { handle, notFound } from "@/lib/http";
-import { assertPhotoAllowed } from "@/lib/limits";
+import { assertExtrasAllowed, assertPhotoAllowed } from "@/lib/limits";
 import { MediaError, queueImage, queueVideo } from "@/lib/media";
 
 export const maxDuration = 60;
@@ -27,6 +27,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
       const job = await queueImage(prompt);
       return NextResponse.json(await insertMedia({ brand_id: id, kind: "image", status: "pending", source: "ai", url: null, description: b.brief, fal_endpoint: job.endpoint, fal_request_id: job.requestId }));
     }
+    await assertExtrasAllowed(); // a clip made on demand is an extra, not a planned post
     const source = b.sourceId ? await getMediaRow(b.sourceId) : null;
     if (!source || source.brand_id !== id || source.kind !== "image" || !source.url) {
       return NextResponse.json({ error: "Choose a ready photo from this brand's library to animate." }, { status: 400 });

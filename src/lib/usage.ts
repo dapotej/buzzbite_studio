@@ -107,3 +107,24 @@ export async function costliestPosts(limit = 10): Promise<{ id: string; title: s
     where u.created_at >= date_trunc('month', now()) group by p.id, b.name order by cost desc limit ${limit}`;
   return rows as { id: string; title: string; brand: string; cost: number; jobs: number }[];
 }
+
+export type WorkspaceEconomics = {
+  workspace_id: string; workspace: string; plan: string; country: string | null;
+  ai: number; accounts: number; made: number; approved: number; published: number;
+};
+
+/**
+ * Per workspace this month: AI cost, connected social accounts (what Zernio charges for), and how many
+ * of the posts made this month were approved and published, for cost per approved and published post.
+ */
+export async function economicsThisMonth(): Promise<WorkspaceEconomics[]> {
+  const rows = await client()`
+    select w.id as workspace_id, w.name as workspace, w.plan, w.country,
+      (select coalesce(sum(cost_usd), 0)::float from usage_events u where u.workspace_id = w.id and u.created_at >= date_trunc('month', now())) as ai,
+      (select coalesce(sum(jsonb_array_length(coalesce(b.social->'accounts', '[]'::jsonb))), 0)::int from brands b where b.workspace_id = w.id) as accounts,
+      (select count(*)::int from posts p join brands b on b.id = p.brand_id where b.workspace_id = w.id and p.created_at >= date_trunc('month', now())) as made,
+      (select count(*)::int from posts p join brands b on b.id = p.brand_id where b.workspace_id = w.id and p.created_at >= date_trunc('month', now()) and p.status in ('approved', 'posted')) as approved,
+      (select count(*)::int from posts p join brands b on b.id = p.brand_id where b.workspace_id = w.id and p.created_at >= date_trunc('month', now()) and p.status = 'posted') as published
+    from workspaces w order by ai desc`;
+  return rows as WorkspaceEconomics[];
+}
