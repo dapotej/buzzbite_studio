@@ -2,7 +2,7 @@ import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { findWorkspaceByBilling, getWorkspace, setWorkspacePlan, type Workspace } from "./accounts";
 import { notifyWorkspace } from "./notify";
-import { PLANS, isComplimentary, providerForCountry, type PaidPlanId, type PlanStatus } from "./plans";
+import { EXTRA_BRAND, PLANS, isComplimentary, providerForCountry, type PaidPlanId, type PlanStatus } from "./plans";
 
 // Stripe (cards, USD) and Paystack (NGN), called over their REST APIs. Each stays
 // switched off until its keys are set in the environment.
@@ -27,16 +27,25 @@ const paystackPlan = (plan: PaidPlanId) => process.env[`PAYSTACK_PLAN_${plan.toU
 const planFromStripePrice = (price: string | undefined): PaidPlanId | null =>
   (["starter", "growth", "agency"] as PaidPlanId[]).find((p) => stripePrice(p) === price) ?? null;
 const isPaidPlan = (p: unknown): p is PaidPlanId => p === "starter" || p === "growth" || p === "agency";
+const EXTRA_PRICE = () => process.env.STRIPE_PRICE_EXTRA_BRAND;
+const EXTRA_PLAN = () => process.env.PAYSTACK_PLAN_EXTRA_BRAND;
+type StripeItem = { id: string; quantity?: number; price?: { id?: string } };
+/** The plan a Stripe subscription is for: its plan item, whichever position it is in. */
+const planOfSubscription = (sub: Record<string, any>): PaidPlanId | null =>
+  ((sub.items?.data ?? []) as StripeItem[]).map((i) => planFromStripePrice(i.price?.id)).find(Boolean) ?? null;
+/** How many extra brands a Stripe subscription pays for. */
+const extraBrandsOf = (sub: Record<string, any>): number =>
+  ((sub.items?.data ?? []) as StripeItem[]).filter((i) => i.price?.id && i.price.id === EXTRA_PRICE()).reduce((n, i) => n + (i.quantity ?? 1), 0);
 
 // ---------- Stripe ----------
 // Hosted Checkout (subscription mode) to subscribe, the Customer Portal to switch plans, update
 // the card or cancel, and webhooks to keep the workspace in step. One Stripe customer and at
 // most one subscription per workspace.
-async function stripe<T>(path: string, form: Record<string, string> | null, opts: { idempotencyKey?: string } = {}): Promise<T> {
+async function stripe<T>(path: string, form: Record<string, string> | null, opts: { idempotencyKey?: string; method?: "DELETE" } = {}): Promise<T> {
   const headers: Record<string, string> = { Authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}` };
   if (form) headers["Content-Type"] = "application/x-www-form-urlencoded";
   if (opts.idempotencyKey) headers["Idempotency-Key"] = opts.idempotencyKey;
-  const res = await fetch(`https://api.stripe.com/v1${path}`, { method: form ? "POST" : "GET", headers, body: form ? new URLSearchParams(form).toString() : undefined });
+  const res = await fetch(`https://api.stripe.com/v1${path}`, { method: opts.method ?? (form ? "POST" : "GET"), headers, body: form ? new URLSearchParams(form).toString() : undefined });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new PaymentError(data?.error?.message ?? `Stripe error (${res.status}).`);
   return data as T;
@@ -81,6 +90,9 @@ export async function stripePortal(ws: Workspace, origin: string, toPlans = fals
   const form: Record<string, string> = { customer: ws.billing.customerId, return_url: `${origin}/settings#billing` };
   if (process.env.STRIPE_PORTAL_CONFIG) form.configuration = process.env.STRIPE_PORTAL_CONFIG;
   // Straight to "change plan" when the owner picked another plan in Buzzbite.
+  if (toPlans && (ws.billing.extraBrands ?? 0) > 0) {
+    throw new PaymentError("Remove your extra brands first (Settings → Plan and billing), then change plan.");
+  }
   if (toPlans && ws.billing.subscriptionId) Object.assign(form, { "flow_data[type]": "subscription_update", "flow_data[subscription_update][subscription]": ws.billing.subscriptionId });
   return (await stripe<{ url: string }>("/billing_portal/sessions", form)).url;
 }
@@ -133,13 +145,14 @@ export async function handleStripeEvent(e: StripeEvent): Promise<void> {
     if (e.created && ws.billing.lastEventAt && e.created < ws.billing.lastEventAt) return;
     // Another subscription than the workspace's current one (e.g. an old cancelled one): ignore.
     if (ws.billing.subscriptionId && ws.billing.subscriptionId !== o.id && e.type === "customer.subscription.deleted") return;
-    const plan = planFromStripePrice(o.items?.data?.[0]?.price?.id) ?? (isPaidPlan(o.metadata?.plan) ? o.metadata.plan : null);
+    const plan = planOfSubscription(o) ?? (isPaidPlan(o.metadata?.plan) ? o.metadata.plan : null);
     await setWorkspacePlan(ws.id, {
       ...(plan ? { plan } : {}),
       plan_status: e.type === "customer.subscription.deleted" ? "canceled" : stripeStatus(o.status),
       billing: {
         provider: "stripe", subscriptionId: o.id, customerId: o.customer, currentPeriodEnd: periodEnd(o),
         cancelAtPeriodEnd: Boolean(o.cancel_at_period_end || o.cancel_at), ...(e.created ? { lastEventAt: e.created } : {}),
+        extraBrands: e.type === "customer.subscription.deleted" ? 0 : extraBrandsOf(o),
       },
     });
     return;
@@ -182,6 +195,7 @@ export async function paystackCheckout(ws: Workspace, plan: PaidPlanId, email: s
   if (ws.billing.provider === "paystack" && ws.billing.subscriptionId && ws.plan_status !== "canceled") {
     throw new PaymentError(`You're on ${PLANS[ws.plan]?.name ?? "a plan"} already. To change plans, cancel it in Manage billing, then choose the new plan here.`);
   }
+  if (plan !== "agency" && (ws.billing.extraSubs?.length ?? 0) > 0) throw new PaymentError("Remove your extra brands first (Settings → Plan and billing), then change plan.");
   const amount = (PLANS[plan].ngn ?? 0) * 100; // kobo; the plan's own amount is what's charged
   const d = await paystack<{ authorization_url: string }>("POST", "/transaction/initialize", {
     email, amount, plan: code, callback_url: `${origin}/settings?billing=paystack`, metadata: { workspace_id: ws.id, plan },
@@ -198,6 +212,7 @@ export async function paystackManageLink(ws: Workspace): Promise<string> {
 export async function paystackConfirm(reference: string, workspaceId: string): Promise<boolean> {
   if (!paystackReady() || !/^[\w-]{4,100}$/.test(reference)) return false;
   const d = await paystack<{ status: string; metadata?: { workspace_id?: string; plan?: string }; customer?: { customer_code?: string } }>("GET", `/transaction/verify/${reference}`);
+  if (d.status === "success" && d.metadata?.workspace_id === workspaceId && (d.metadata as { addon?: string }).addon === "extra_brand") return true; // the webhook records it
   if (d.status !== "success" || d.metadata?.workspace_id !== workspaceId || !isPaidPlan(d.metadata?.plan)) return false;
   const ws = await getWorkspace(workspaceId);
   const switching = ws?.billing.provider !== "paystack";
@@ -235,6 +250,15 @@ export async function handlePaystackEvent(e: PaystackEvent): Promise<void> {
   }
   const ws = (d.subscription_code && (await findWorkspaceByBilling("subscriptionId", d.subscription_code))) || (customer && (await findWorkspaceByBilling("customerId", customer)));
   if (!ws || isComplimentary(ws.plan)) return;
+  // Extra-brand add-ons are their own subscriptions: they never change the main plan.
+  const extraCode = EXTRA_PLAN();
+  const isExtra = !!extraCode && (d.plan?.plan_code === extraCode || (ws.billing.extraSubs ?? []).some((x: { code: string }) => x.code === d.subscription_code));
+  if (isExtra && (e.event === "subscription.create" || e.event === "subscription.disable" || e.event === "subscription.not_renew")) {
+    const subs = (ws.billing.extraSubs ?? []).filter((x: { code: string }) => x.code !== d.subscription_code);
+    if (e.event === "subscription.create") subs.push({ code: d.subscription_code, token: d.email_token });
+    await setWorkspacePlan(ws.id, { billing: { extraSubs: subs, extraBrands: subs.length } });
+    return;
+  }
   if (e.event === "subscription.create") {
     await setWorkspacePlan(ws.id, { billing: { provider: "paystack", subscriptionId: d.subscription_code, emailToken: d.email_token, currentPeriodEnd: d.next_payment_date } });
   } else if (e.event === "invoice.payment_failed") {
@@ -248,4 +272,53 @@ export async function handlePaystackEvent(e: PaystackEvent): Promise<void> {
   } else if (e.event === "subscription.disable") {
     await setWorkspacePlan(ws.id, { plan_status: "canceled" });
   }
+}
+
+// ---------- Extra brands (Agency) ----------
+
+/** Card: changes the quantity of the extra-brand item on the subscription (prorated). */
+async function stripeSetExtraBrands(ws: Workspace, count: number): Promise<void> {
+  const price = EXTRA_PRICE();
+  if (!price || !ws.billing.subscriptionId) throw new PaymentError("Extra brands aren't switched on yet.");
+  const sub = await stripe<Record<string, any>>(`/subscriptions/${ws.billing.subscriptionId}`, null);
+  const item = ((sub.items?.data ?? []) as StripeItem[]).find((i) => i.price?.id === price);
+  const prorate = { proration_behavior: "create_prorations" };
+  if (item && count === 0) await stripe(`/subscription_items/${item.id}`, null, { method: "DELETE" });
+  else if (item) await stripe(`/subscription_items/${item.id}`, { quantity: String(count), ...prorate });
+  else if (count > 0) await stripe("/subscription_items", { subscription: ws.billing.subscriptionId, price, quantity: String(count), ...prorate });
+  await setWorkspacePlan(ws.id, { billing: { extraBrands: count } });
+}
+
+/**
+ * Adds one extra brand. Card workspaces are charged on their subscription straight away (prorated);
+ * naira workspaces go to Paystack to start a monthly add-on, so this returns a checkout URL.
+ */
+export async function addExtraBrand(ws: Workspace, email: string, origin: string): Promise<{ url?: string }> {
+  if (ws.plan !== "agency" || ws.plan_status !== "active") throw new PaymentError("Extra brands are part of the Agency plan.");
+  if (ws.billing.provider === "paystack") {
+    const code = EXTRA_PLAN();
+    if (!code) throw new PaymentError("Extra brands aren't switched on yet.");
+    const d = await paystack<{ authorization_url: string }>("POST", "/transaction/initialize", {
+      email, amount: EXTRA_BRAND.ngn * 100, plan: code, callback_url: `${origin}/settings?billing=paystack#billing`,
+      metadata: { workspace_id: ws.id, addon: "extra_brand" },
+    });
+    return { url: d.authorization_url };
+  }
+  await stripeSetExtraBrands(ws, (ws.billing.extraBrands ?? 0) + 1);
+  return {};
+}
+
+/** Removes one extra brand: from the next bill (Paystack) or prorated (card). */
+export async function removeExtraBrand(ws: Workspace): Promise<void> {
+  const have = ws.billing.extraBrands ?? 0;
+  if (have <= 0) throw new PaymentError("There are no extra brands to remove.");
+  if (ws.billing.provider === "paystack") {
+    const subs = [...(ws.billing.extraSubs ?? [])];
+    const last = subs.pop();
+    if (!last?.token) throw new PaymentError("Cancel the extra brand in Manage billing.");
+    await paystack("POST", "/subscription/disable", { code: last.code, token: last.token });
+    await setWorkspacePlan(ws.id, { billing: { extraSubs: subs, extraBrands: subs.length } });
+    return;
+  }
+  await stripeSetExtraBrands(ws, have - 1);
 }

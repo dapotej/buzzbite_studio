@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getSession } from "@/lib/accounts";
 import { emailConfigured } from "@/lib/email";
-import { PLANS, SPEND, currencyForCountry, isComplimentary, monthlyBudgetUsd, providerForCountry, zernioMonthlyUsd, type PlanId } from "@/lib/plans";
+import { PLANS, SPEND, currencyForCountry, isComplimentary, monthlyBudgetUsd, providerForCountry, withExtraBrands, zernioMonthlyUsd, type PlanId } from "@/lib/plans";
 import { health } from "@/lib/system";
 import { costliestPosts, economicsThisMonth } from "@/lib/usage";
 import { postingConfigured } from "@/lib/zernio";
@@ -59,7 +59,7 @@ export default async function HealthPage() {
           <th>Posts made</th><th>Approved</th><th>Published</th><th>Per approved post</th><th>Per published post</th>
         </tr></thead><tbody>
           {econ.map((c) => {
-            const plan = PLANS[c.plan as PlanId];
+            const plan = PLANS[c.plan as PlanId] ? withExtraBrands(c.plan as PlanId, c.extra_brands) : undefined;
             const budget = plan && !isComplimentary(c.plan as PlanId) ? monthlyBudgetUsd(plan, currencyForCountry(c.country, providerForCountry(c.country))) : null;
             const zernio = totalAccounts ? (c.accounts / totalAccounts) * zernioTotal : 0;
             const share = budget ? c.ai / budget : null;

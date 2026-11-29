@@ -39,9 +39,9 @@ export const PLANS: Record<PlanId, Plan> = {
     features: ["1 brand", "30 posts a month", "12 videos a month, up to 3 reels", "Every platform as it's added", "Weekly trend ideas"],
   },
   agency: {
-    name: "Agency", usd: 249, gbp: 199, ngn: 250_000, brands: 5, posts: 150, videos: 40, reels: 8, photos: 200, budgetUsd: null,
+    name: "Agency", usd: 249, gbp: 199, ngn: 250_000, brands: 3, posts: 150, videos: 40, reels: 8, photos: 200, budgetUsd: null,
     blurb: "For freelancers and agencies running several brands.",
-    features: ["5 brands", "150 posts a month", "40 videos a month, up to 8 reels", "Team members", "Everything in Growth"],
+    features: ["3 brands, add more any time", "150 posts a month", "40 videos a month, up to 8 reels", "Team members", "Everything in Growth"],
   },
 };
 
@@ -74,6 +74,27 @@ export function zernioMonthlyUsd(accounts: number): number {
     prev = upTo;
   }
   return cost;
+}
+
+/**
+ * Agency can add brands beyond the 3 included, each a monthly add-on that also adds to the shared
+ * monthly allowances.
+ */
+export const EXTRA_BRAND = { usd: 45, gbp: 35, ngn: 50_000, posts: 30, videos: 8, reels: 1, photos: 40 } as const;
+export const formatExtraBrandPrice = (currency: Currency): string =>
+  currency === "ngn" ? `₦${EXTRA_BRAND.ngn.toLocaleString("en-NG")}` : currency === "gbp" ? `£${EXTRA_BRAND.gbp}` : `$${EXTRA_BRAND.usd}`;
+
+/** The plan's limits with any extra brands added (Agency only). */
+export function withExtraBrands(planId: PlanId, extraBrands = 0): Plan {
+  const plan = PLANS[planId];
+  const n = planId === "agency" ? Math.max(0, extraBrands) : 0;
+  if (!n) return plan;
+  return {
+    ...plan,
+    brands: plan.brands + n, posts: plan.posts + n * EXTRA_BRAND.posts, videos: plan.videos + n * EXTRA_BRAND.videos,
+    reels: plan.reels + n * EXTRA_BRAND.reels, photos: plan.photos + n * EXTRA_BRAND.photos,
+    usd: (plan.usd ?? 0) + n * EXTRA_BRAND.usd, gbp: (plan.gbp ?? 0) + n * EXTRA_BRAND.gbp, ngn: (plan.ngn ?? 0) + n * EXTRA_BRAND.ngn,
+  };
 }
 
 export const PAID_PLANS: PaidPlanId[] = ["starter", "growth", "agency"];

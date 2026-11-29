@@ -3,14 +3,14 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { Wordmark } from "@/components/Logo";
-import { BillingPlans, CopyLink } from "@/components/Billing";
+import { BillingPlans, CopyLink, ExtraBrands } from "@/components/Billing";
 import {
   createInvite, endAllSessions, findUserByEmail, getSession, getUser, listMembers, listOpenInvites, removeMember, renameWorkspace,
   requireSession, revokeInvite, setPassword, setWorkspaceCountry, signupInviteFor, updateUser,
 } from "@/lib/accounts";
-import { blockedReason, usageFor } from "@/lib/limits";
+import { blockedReason, planOf, usageFor } from "@/lib/limits";
 import { PASSWORD_RULE, hashPassword, newToken, passwordOk, verifyPassword } from "@/lib/passwords";
-import { PAID_PLANS, PLANS, currencyForCountry, isComplimentary, isUnlimited } from "@/lib/plans";
+import { PAID_PLANS, PLANS, currencyForCountry, formatExtraBrandPrice, isComplimentary, isUnlimited } from "@/lib/plans";
 import { paymentProviderFor, paystackConfirm, paystackReady, stripeReady } from "@/lib/payments";
 import { countries, countryName, isCountry } from "@/lib/countries";
 import { RESET_LINK_HOURS, createResetToken, startSession } from "@/lib/security";
@@ -138,7 +138,7 @@ export default async function Settings({ searchParams }: {
   const host = (await headers()).get("host") ?? "app.buzzbite.io";
   const origin = `${host.startsWith("localhost") ? "http" : "https"}://${host}`;
   const [members, invites, usage] = await Promise.all([listMembers(s.workspace.id), s.role === "owner" ? listOpenInvites(s.workspace.id) : [], usageFor(s.workspace.id)]);
-  const plan = PLANS[s.workspace.plan];
+  const plan = planOf(s); // with any extra Agency brands added
   const owner = s.role === "owner";
   const internal = s.workspace.plan === "internal";
   const complimentary = isComplimentary(s.workspace.plan);
@@ -264,6 +264,13 @@ export default async function Settings({ searchParams }: {
             current={s.workspace.plan} status={s.workspace.plan_status} owner={owner} currency={currencyForCountry(s.workspace.country ?? ipCountry, payWith)}
             plans={PAID_PLANS.map((id) => ({ id, ...PLANS[id] }))} ready={payWith === "stripe" ? stripeReady() : paystackReady()}
             countryName={countryName(s.workspace.country ?? ipCountry)}
+          />
+        )}
+        {s.workspace.plan === "agency" && s.workspace.plan_status === "active" && (
+          <ExtraBrands
+            count={s.workspace.billing.extraBrands ?? 0} included={PLANS.agency.brands} used={usage.brands} owner={owner}
+            price={formatExtraBrandPrice(currencyForCountry(s.workspace.country ?? ipCountry, payWith))}
+            paystack={payWith === "paystack"}
           />
         )}
       </section>

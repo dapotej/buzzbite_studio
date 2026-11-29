@@ -109,7 +109,7 @@ export async function costliestPosts(limit = 10): Promise<{ id: string; title: s
 }
 
 export type WorkspaceEconomics = {
-  workspace_id: string; workspace: string; plan: string; country: string | null;
+  workspace_id: string; workspace: string; plan: string; country: string | null; extra_brands: number;
   ai: number; accounts: number; made: number; approved: number; published: number;
 };
 
@@ -119,7 +119,7 @@ export type WorkspaceEconomics = {
  */
 export async function economicsThisMonth(): Promise<WorkspaceEconomics[]> {
   const rows = await client()`
-    select w.id as workspace_id, w.name as workspace, w.plan, w.country,
+    select w.id as workspace_id, w.name as workspace, w.plan, w.country, coalesce((w.billing->>'extraBrands')::int, 0) as extra_brands,
       (select coalesce(sum(cost_usd), 0)::float from usage_events u where u.workspace_id = w.id and u.created_at >= date_trunc('month', now())) as ai,
       (select coalesce(sum(jsonb_array_length(coalesce(b.social->'accounts', '[]'::jsonb))), 0)::int from brands b where b.workspace_id = w.id) as accounts,
       (select count(*)::int from posts p join brands b on b.id = p.brand_id where b.workspace_id = w.id and p.created_at >= date_trunc('month', now())) as made,

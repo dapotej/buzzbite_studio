@@ -25,6 +25,8 @@ export type Billing = {
   currentPeriodEnd?: string;
   cancelAtPeriodEnd?: boolean;  // Stripe: cancelled, still active until currentPeriodEnd
   lastEventAt?: number;         // Stripe: created time of the newest event applied, so older ones are ignored
+  extraBrands?: number;         // Agency: brands paid for beyond the 3 included
+  extraSubs?: { code: string; token?: string }[]; // Paystack: one add-on subscription per extra brand
 };
 export type Workspace = {
   id: string; name: string; plan: PlanId; plan_status: PlanStatus; trial_ends_at: string | null; billing: Billing; created_at: string;

@@ -1,4 +1,5 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { formatPrice, type Currency, type Plan, type PlanId, type PlanStatus } from "@/lib/plans";
 
@@ -61,6 +62,47 @@ export function BillingPlans({ current, status, owner, currency, plans, ready, c
       </div>
       {!ready && <p className="small muted">Payments aren&rsquo;t switched on yet.</p>}
       {!owner && <p className="small muted">Only the workspace owner can change the plan.</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+    </div>
+  );
+}
+
+/** Agency: brands beyond the 3 included, each billed monthly. */
+export function ExtraBrands({ count, included, used, owner, price, paystack }: {
+  count: number; included: number; used: number; owner: boolean; price: string; paystack: boolean;
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState<"add" | "remove" | null>(null);
+  const [error, setError] = useState("");
+
+  async function change(action: "add" | "remove") {
+    if (action === "add" && !confirm(`Add a brand for ${price} a month?${paystack ? " You'll pay for it on Paystack." : " It's added to your card subscription, prorated for this month."}`)) return;
+    if (action === "remove" && !confirm("Remove one extra brand? It comes off your next bill.")) return;
+    setBusy(action); setError("");
+    const res = await fetch("/api/billing/extra-brands", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { setBusy(null); return setError(data.error ?? "Something went wrong. Try again."); }
+    if (data.url) { window.location.href = data.url; return; }
+    setBusy(null);
+    router.refresh();
+  }
+
+  return (
+    <div className="card stack" style={{ gap: 10, background: "var(--sunk)" }}>
+      <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+        <div>
+          <strong>Brands: {included + count}</strong>
+          <p className="small muted" style={{ margin: 0 }}>
+            {included} included{count ? ` + ${count} extra at ${price} a month each` : ""} · {used} in use. Each extra brand adds 30 posts, 8 videos and 1 reel a month.
+          </p>
+        </div>
+        {owner && (
+          <div className="row" style={{ gap: 6 }}>
+            {count > 0 && <button className="btn btn-ghost" type="button" onClick={() => change("remove")} disabled={busy !== null}>{busy === "remove" ? "Removing…" : "Remove one"}</button>}
+            <button className="btn btn-ink" type="button" onClick={() => change("add")} disabled={busy !== null}>{busy === "add" ? "Adding…" : `Add a brand · ${price}/month`}</button>
+          </div>
+        )}
+      </div>
       {error && <p className="error" role="alert">{error}</p>}
     </div>
   );

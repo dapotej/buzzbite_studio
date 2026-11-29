@@ -2,7 +2,7 @@ import "server-only";
 import { neon } from "@neondatabase/serverless";
 import { requireSession, type Session } from "./accounts";
 import { notifyWorkspace } from "./notify";
-import { PLANS, SPEND, currencyForCountry, isComplimentary, isUnlimited, monthlyBudgetUsd, providerForCountry } from "./plans";
+import { PLANS, SPEND, currencyForCountry, formatExtraBrandPrice, isComplimentary, isUnlimited, monthlyBudgetUsd, providerForCountry, withExtraBrands } from "./plans";
 
 // Plan limits: posts and AI videos per calendar month, and brands per workspace.
 export class LimitError extends Error {
@@ -13,6 +13,9 @@ function client() {
   return neon(process.env.DATABASE_URL!);
 }
 const monthStart = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString(); };
+
+/** The workspace's plan, with any extra Agency brands added to its limits and price. */
+export const planOf = (s: Session) => withExtraBrands(s.workspace.plan, s.workspace.billing.extraBrands ?? 0);
 
 export type Usage = { posts: number; videos: number; brands: number; reels: number; photos: number; spendUsd: number };
 
@@ -51,7 +54,7 @@ export async function postAllowance(): Promise<number> {
   const s = await requireSession();
   const blocked = blockedReason(s);
   if (blocked) throw new LimitError(blocked);
-  const plan = PLANS[s.workspace.plan];
+  const plan = planOf(s);
   if (isUnlimited(plan.posts)) return Number.MAX_SAFE_INTEGER;
   const left = plan.posts - (await usageFor(s.workspace.id)).posts;
   if (left <= 0) throw new LimitError(`You've used all ${plan.posts} posts on your ${plan.name} plan this month. Upgrade in Settings for more.`);
@@ -68,7 +71,7 @@ export async function assertVideoAllowed(postId?: string): Promise<void> {
   }
   const blocked = blockedReason(s);
   if (blocked) throw new LimitError(blocked);
-  const plan = PLANS[s.workspace.plan];
+  const plan = planOf(s);
   if (isUnlimited(plan.videos)) return;
   if ((await usageFor(s.workspace.id)).videos >= plan.videos) throw new LimitError(`You've used all ${plan.videos} videos on your ${plan.name} plan this month. Upgrade in Settings for more.`);
 }
@@ -77,15 +80,21 @@ export async function assertBrandAllowed(): Promise<void> {
   const s = await requireSession();
   const blocked = blockedReason(s);
   if (blocked) throw new LimitError(blocked);
-  const plan = PLANS[s.workspace.plan];
+  const plan = planOf(s);
   if (isUnlimited(plan.brands)) return;
-  if ((await usageFor(s.workspace.id)).brands >= plan.brands) throw new LimitError(`Your ${plan.name} plan includes ${plan.brands} brand${plan.brands === 1 ? "" : "s"}. Upgrade in Settings to add more.`);
+  if ((await usageFor(s.workspace.id)).brands >= plan.brands) {
+    if (s.workspace.plan === "agency") {
+      const country = s.workspace.country ?? null;
+      throw new LimitError(`Your Agency plan has ${plan.brands} brands. Add another in Settings → Plan and billing for ${formatExtraBrandPrice(currencyForCountry(country, providerForCountry(country)))} a month.`);
+    }
+    throw new LimitError(`Your ${plan.name} plan includes ${plan.brands} brand${plan.brands === 1 ? "" : "s"}. Upgrade in Settings to add more.`);
+  }
 }
 
 /** Whether a reel can be made for this post: a reel already started this month doesn't count again. */
 export async function assertReelAllowed(postId: string): Promise<void> {
   const s = await requireSession();
-  const plan = PLANS[s.workspace.plan];
+  const plan = planOf(s);
   if (isUnlimited(plan.reels)) return;
   const has = await client()`select 1 from media where post_id = ${postId} and kind = 'video' and source = 'ai' and role like 'scene:%' and created_at >= ${monthStart()} limit 1`;
   if (has.length) return;
@@ -97,7 +106,7 @@ export async function assertReelAllowed(postId: string): Promise<void> {
 /** How many more reels the planner may plan this month. */
 export async function reelsLeft(): Promise<number> {
   const s = await requireSession();
-  const plan = PLANS[s.workspace.plan];
+  const plan = planOf(s);
   if (isUnlimited(plan.reels)) return Number.MAX_SAFE_INTEGER;
   return Math.max(0, plan.reels - (await usageFor(s.workspace.id)).reels);
 }
@@ -107,7 +116,7 @@ export async function assertPhotoAllowed(): Promise<void> {
   const s = await requireSession();
   const blocked = blockedReason(s);
   if (blocked) throw new LimitError(blocked);
-  const plan = PLANS[s.workspace.plan];
+  const plan = planOf(s);
   if (isUnlimited(plan.photos)) return;
   await assertExtrasAllowed();
   if ((await usageFor(s.workspace.id)).photos >= plan.photos) throw new LimitError(`You've made all ${plan.photos} photos on your ${plan.name} plan this month. Upload your own, or upgrade in Settings for more.`);
@@ -132,7 +141,7 @@ export async function countRemake(postId: string): Promise<void> {
 function budgetFor(s: Session): number | null {
   if (isComplimentary(s.workspace.plan)) return null;
   const country = s.workspace.country ?? null;
-  return monthlyBudgetUsd(PLANS[s.workspace.plan], currencyForCountry(country, providerForCountry(country)));
+  return monthlyBudgetUsd(planOf(s), currencyForCountry(country, providerForCountry(country)));
 }
 
 /** Tells Buzzbite's own team (the internal workspace) once a month per workspace and threshold. */
@@ -164,7 +173,7 @@ export async function assertSpendAllowed(): Promise<void> {
   const budget = budgetFor(s);
   if (budget === null) return;
   const { spendUsd } = await usageFor(s.workspace.id);
-  const plan = PLANS[s.workspace.plan];
+  const plan = planOf(s);
   const who = `${s.workspace.name} (${plan.name}, ${s.workspace.country ?? "no country"})`;
   if (spendUsd >= budget * SPEND.stop) {
     await alertTeam(s, "stop", `Generation stopped for review: ${s.workspace.name}`,
