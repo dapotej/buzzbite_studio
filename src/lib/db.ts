@@ -340,15 +340,15 @@ function toAdSet(r: Record<string, unknown>): AdSet {
   return {
     id: r.id as string, brand_id: r.brand_id as string, post_id: (r.post_id as string) ?? null,
     goal: r.goal as AdGoal, brief: r.brief as string, offer: r.offer as string, link: r.link as string,
-    spec: r.spec as AdSpec, image_url: ((r.image_url ?? r.photo_url) as string) ?? null, video_url: (r.video_url as string) ?? null, media_id: (r.media_id as string) ?? null,
+    spec: r.spec as AdSpec, image_url: ((r.image_url ?? r.photo_url) as string) ?? null, video_url: (r.video_url as string) ?? null, issue: (r.issue as string) ?? null, media_id: (r.media_id as string) ?? null,
     photo_status: (r.photo_status as AdSet["photo_status"]) ?? (r.image_url ? "ready" : null),
     created_at: new Date(r.created_at as string).toISOString(),
   };
 }
 
-export async function createAdSet(a: { brand_id: string; post_id: string | null; goal: AdGoal; brief: string; offer: string; link: string; spec: AdSpec; image_url: string | null; video_url?: string | null; media_id: string | null }): Promise<AdSet> {
-  const rows = await client()`insert into ad_sets (brand_id, post_id, goal, brief, offer, link, spec, image_url, video_url, media_id)
-    values (${a.brand_id}, ${a.post_id}, ${a.goal}, ${a.brief}, ${a.offer}, ${a.link}, ${JSON.stringify(a.spec)}::jsonb, ${a.image_url}, ${a.video_url ?? null}, ${a.media_id}) returning *`;
+export async function createAdSet(a: { brand_id: string; post_id: string | null; goal: AdGoal; brief: string; offer: string; link: string; spec: AdSpec; image_url: string | null; video_url?: string | null; media_id: string | null; issue?: string | null }): Promise<AdSet> {
+  const rows = await client()`insert into ad_sets (brand_id, post_id, goal, brief, offer, link, spec, image_url, video_url, media_id, issue)
+    values (${a.brand_id}, ${a.post_id}, ${a.goal}, ${a.brief}, ${a.offer}, ${a.link}, ${JSON.stringify(a.spec)}::jsonb, ${a.image_url}, ${a.video_url ?? null}, ${a.media_id}, ${a.issue ?? null}) returning *`;
   return toAdSet(rows[0]);
 }
 

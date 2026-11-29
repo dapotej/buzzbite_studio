@@ -24,7 +24,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     const m = await getMediaRow(mediaId);
     const url = m && m.brand_id === ad.brand_id && m.status === "ready" ? (m.kind === "video" ? m.poster_url : m.url) : null;
     if (!url) return NextResponse.json({ error: "That photo can't be used." }, { status: 400 });
-    await sql`update ad_sets set image_url = ${url}, video_url = ${m!.kind === "video" ? m!.url : null}, media_id = null where id = ${id}`;
+    await sql`update ad_sets set image_url = ${url}, video_url = ${m!.kind === "video" ? m!.url : null}, media_id = null, issue = null where id = ${id}`;
     return NextResponse.json(await getAdSet(id));
   }
   await assertExtrasAllowed();
@@ -32,9 +32,11 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   try {
     const job = await queuePhoto(brand, prompt, ad.spec.showsProduct, "4:5");
     const m = await insertMedia({ brand_id: ad.brand_id, post_id: null, role: "ad", kind: "image", status: "pending", source: "ai", url: null, description: prompt.slice(0, 300), fal_endpoint: job.endpoint, fal_request_id: job.requestId });
-    await sql`update ad_sets set image_url = null, video_url = null, media_id = ${m.id} where id = ${id}`;
+    await sql`update ad_sets set image_url = null, video_url = null, media_id = ${m.id}, issue = null where id = ${id}`;
     return NextResponse.json(await getAdSet(id));
   } catch (e) {
-    return NextResponse.json({ error: describeFalError(e) }, { status: 502 });
+    const issue = describeFalError(e);
+    await sql`update ad_sets set issue = ${issue} where id = ${id}`;
+    return NextResponse.json({ error: issue }, { status: 502 });
   }
 });

@@ -43,6 +43,38 @@ function setupFal() {
   fal.config({ credentials: process.env.FAL_KEY });
 }
 
+/**
+ * Sends a job to fal.ai. When fal refuses because the account is out of credit or the key is wrong,
+ * Buzzbite's own team is told straight away (once a day), since nothing can be made until it's fixed.
+ */
+async function submit(...args: Parameters<typeof fal.queue.submit>) {
+  try {
+    return await fal.queue.submit(...args);
+  } catch (e) {
+    const status = (e as { status?: number }).status;
+    if (status === 401 || status === 403) await tellTeamFalIsDown(describeFalError(e));
+    throw e;
+  }
+}
+
+async function tellTeamFalIsDown(reason: string) {
+  try {
+    const { neon } = await import("@neondatabase/serverless");
+    const { notifyWorkspace } = await import("./notify");
+    const admins = await neon(process.env.DATABASE_URL!)`select id from workspaces where plan = 'internal'`;
+    const day = new Date().toISOString().slice(0, 10);
+    for (const a of admins) {
+      await notifyWorkspace(a.id as string, {
+        kind: "failed", dedupe: `fal-down:${day}`, link: "/health",
+        title: "Photos and videos can't be made: fal.ai refused",
+        body: `${reason}\n\nNo customer can get new photos, videos, voice-overs or music until this is fixed. Top up at fal.ai/dashboard/billing.`,
+      });
+    }
+  } catch (err) {
+    console.error("could not tell the team about fal.ai", err);
+  }
+}
+
 /** Every paid job checks the plan's spending ceiling first. */
 async function configure() {
   await assertSpendAllowed();
@@ -52,14 +84,14 @@ async function configure() {
 /** Queues an image generation and returns fal's request id. */
 export async function queueImage(prompt: string, aspect: "4:5" | "9:16" = "4:5"): Promise<{ endpoint: string; requestId: string }> {
   await configure();
-  const res = await fal.queue.submit(IMAGE_MODEL, { input: { prompt, aspect_ratio: aspect, num_images: 1 }, ...(await hook()) });
+  const res = await submit(IMAGE_MODEL, { input: { prompt, aspect_ratio: aspect, num_images: 1 }, ...(await hook()) });
   return { endpoint: IMAGE_MODEL, requestId: res.request_id };
 }
 
 /** Queues a 4:5 photo drawn from reference photos of the brand's product. */
 export async function queueReferenceImage(prompt: string, referenceUrls: string[], aspect: "4:5" | "9:16" = "4:5"): Promise<{ endpoint: string; requestId: string }> {
   await configure();
-  const res = await fal.queue.submit(REFERENCE_MODEL, {
+  const res = await submit(REFERENCE_MODEL, {
     input: { prompt, image_urls: referenceUrls.slice(0, 4), image_size: aspect === "9:16" ? { width: 1024, height: 1824 } : { width: 1024, height: 1280 }, quality: "high", num_images: 1, output_format: "jpeg" },
     ...(await hook()),
   });
@@ -70,21 +102,21 @@ export async function queueReferenceImage(prompt: string, referenceUrls: string[
 /** Queues a voice-over line. */
 export async function queueVoice(text: string, voice: string): Promise<{ endpoint: string; requestId: string }> {
   await configure();
-  const res = await fal.queue.submit(VOICE_MODEL, { input: { text, voice }, ...(await hook()) });
+  const res = await submit(VOICE_MODEL, { input: { text, voice }, ...(await hook()) });
   return { endpoint: VOICE_MODEL, requestId: res.request_id };
 }
 
 /** Queues an instrumental music bed of about `seconds`. */
 export async function queueMusic(prompt: string, seconds: number): Promise<{ endpoint: string; requestId: string }> {
   await configure();
-  const res = await fal.queue.submit(MUSIC_MODEL, { input: { prompt: `${prompt}. Instrumental only, no vocals, suitable under a voice-over.`, music_length_ms: Math.round(Math.min(60, Math.max(10, seconds)) * 1000) }, ...(await hook()) });
+  const res = await submit(MUSIC_MODEL, { input: { prompt: `${prompt}. Instrumental only, no vocals, suitable under a voice-over.`, music_length_ms: Math.round(Math.min(60, Math.max(10, seconds)) * 1000) }, ...(await hook()) });
   return { endpoint: MUSIC_MODEL, requestId: res.request_id };
 }
 
 export async function queueVideo(prompt: string, imageUrl: string, postId?: string): Promise<{ endpoint: string; requestId: string }> {
   await assertVideoAllowed(postId); // plan limit: AI videos per month (a reel counts once)
   await configure();
-  const res = await fal.queue.submit(VIDEO_MODEL, { input: { prompt, image_url: imageUrl, duration: "5", aspect_ratio: "9:16" }, ...(await hook()) });
+  const res = await submit(VIDEO_MODEL, { input: { prompt, image_url: imageUrl, duration: "5", aspect_ratio: "9:16" }, ...(await hook()) });
   return { endpoint: VIDEO_MODEL, requestId: res.request_id };
 }
 

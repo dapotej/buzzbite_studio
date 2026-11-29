@@ -69,6 +69,6 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
       issue = `The ads are written, but their photo could not be started: ${describeFalError(e)}`;
     }
   }
-  const ad = await createAdSet({ brand_id: id, post_id: postId, goal: b.goal, brief: b.brief, offer: b.offer, link: b.link || brand.profile.website, spec, image_url: image, video_url: video, media_id: mediaId });
-  return NextResponse.json({ ...ad, issue });
+  const ad = await createAdSet({ brand_id: id, post_id: postId, goal: b.goal, brief: b.brief, offer: b.offer, link: b.link || brand.profile.website, spec, image_url: image, video_url: video, media_id: mediaId, issue });
+  return NextResponse.json(ad);
 });
