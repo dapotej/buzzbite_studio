@@ -129,9 +129,16 @@ export function designKey(spec: PostSpec, brandUpdatedAt: string): string {
   return (h >>> 0).toString(36) + text.length.toString(36);
 }
 
+/**
+ * A fictional AI presenter a brand owns, for talking videos: always labelled as AI, never presented
+ * as a real customer. `image` is the reference portrait that keeps the face the same in every video.
+ */
+export type Presenter = { id: string; name: string; description: string; image: string; voice: string; created_at: string };
+
 export type Brand = {
   id: string;
   name: string;
+  presenters: Presenter[];
   profile: BrandProfile;
   settings: BrandSettings;
   logo_on_light: string | null;
@@ -206,6 +213,7 @@ export const PostSpecSchema = z.object({
     )
     .describe("reel only: 3-4 scenes in order; the voice-over lines read as one script with a hook first and a call to action last. Empty for other templates."),
   music: z.string().describe("reel only: background music in a few words: genre, mood, tempo, instrumental. Empty for other templates."),
+  talk: z.boolean().describe("reel only: true for a TALKING VIDEO: the brand's AI presenter speaks to camera, selfie style. Then use exactly 1 scene: its voiceover is the whole script (35-75 words, 15-30 seconds), its imagePrompt says where the presenter is and what they hold or show (the brand's product if it fits), motionPrompt empty, caption empty; music empty. The presenter speaks as the brand's presenter, never as a customer: no invented personal experiences, reviews or results. Hook in the first sentence, one idea, call to action last. False for every other post."),
   animated: z.boolean().describe("Graphic designs only (statement, stat, list, chat, poster, quote, versus, note, social): true to post it as a short animation where the words and shapes move in. False for photo, video, carousel, reel and motion."),
 });
 export type Slide = PostSpec["slides"][number];

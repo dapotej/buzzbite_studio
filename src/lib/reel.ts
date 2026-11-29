@@ -14,7 +14,7 @@ const END_CARD = 2.2; // seconds
 const TITLE_SECONDS = 2.6;
 
 export type LoadedScene = { video: HTMLVideoElement; voice: AudioBuffer | null; start: number; dur: number; caption: string; words: string[] };
-export type LoadedReel = { scenes: LoadedScene[]; music: AudioBuffer | null; logo: HTMLImageElement | null; total: number };
+export type LoadedReel = { scenes: LoadedScene[]; music: AudioBuffer | null; logo: HTMLImageElement | null; total: number; voiceOffset: number };
 export type ReelInput = { spec: PostSpec; brand: BrandProfile; logo: string | null };
 
 function loadVideo(url: string): Promise<HTMLVideoElement> {
@@ -60,12 +60,14 @@ export async function loadReel({ spec, brand, logo }: ReelInput): Promise<Loaded
   await document.fonts.ready;
   let t = 0;
   const scenes = videos.map((video, i) => {
-    const dur = Math.min(7, Math.max(3.2, (voices[i]?.duration ?? 4) + 0.6));
+    // A talking video's one scene lasts as long as its voice line; reel scenes are 3-7 seconds.
+    const dur = spec.talk ? Math.max(3, (voices[i]?.duration ?? video.duration ?? 15) + 0.4) : Math.min(7, Math.max(3.2, (voices[i]?.duration ?? 4) + 0.6));
     const s: LoadedScene = { video, voice: voices[i], start: t, dur, caption: spec.scenes[i]?.caption ?? "", words: (spec.scenes[i]?.voiceover ?? "").split(/\s+/).filter(Boolean) };
     t += dur;
     return s;
   });
-  return { scenes, music, logo: logoImg, total: t + END_CARD };
+  // The voice starts with the lips in a talking video; reel voice-overs start just after the cut.
+  return { scenes, music, logo: logoImg, total: t + END_CARD, voiceOffset: spec.talk ? 0 : 0.15 };
 }
 
 /** Which scene is on screen at time t, and how far into it. Null during the end card. */
@@ -149,7 +151,17 @@ export function drawReelFrame(ctx: CanvasRenderingContext2D, r: LoadedReel, t: n
   }
 
   // Title over the first scene; a caption chip over the others.
-  if (index === 0 && local < TITLE_SECONDS) {
+  if (spec.talk) {
+    // Disclosure on the video itself: the presenter is AI.
+    ctx.font = `700 34px "${display}", sans-serif`;
+    const label = "AI presenter";
+    const w = ctx.measureText(label).width + 40;
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.beginPath(); ctx.roundRect(REEL_W - w - 48, 96, w, 56, 28); ctx.fill();
+    ctx.fillStyle = "#FFFFFF"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.fillText(label, REEL_W - w - 28, 125);
+    if (spec.kicker && local < TITLE_SECONDS) chip(ctx, spec.kicker, 64, 300, primary, display);
+  } else if (index === 0 && local < TITLE_SECONDS) {
     const fade = Math.min(1, local / 0.3, (TITLE_SECONDS - local) / 0.4);
     ctx.globalAlpha = Math.max(0, fade);
     if (spec.kicker) chip(ctx, spec.kicker, 64, 300, primary, display);
@@ -173,7 +185,7 @@ export function drawReelFrame(ctx: CanvasRenderingContext2D, r: LoadedReel, t: n
 
   // Subtitles: three to four words at a time, the spoken word in the brand colour.
   const voiceDur = scene.voice?.duration ?? scene.dur - 0.6;
-  const spoken = local - 0.15;
+  const spoken = local - r.voiceOffset;
   if (scene.words.length && spoken >= 0 && spoken <= voiceDur + 0.3) {
     const per = voiceDur / scene.words.length;
     const current = Math.min(scene.words.length - 1, Math.floor(spoken / per));
@@ -217,7 +229,7 @@ export async function mixAudio(r: LoadedReel, sampleRate = 44100): Promise<Audio
   for (const s of r.scenes) {
     if (!s.voice) continue;
     const src = ctx.createBufferSource(); src.buffer = s.voice;
-    src.connect(ctx.destination); src.start(s.start + 0.15);
+    src.connect(ctx.destination); src.start(s.start + r.voiceOffset);
   }
   return ctx.startRendering();
 }

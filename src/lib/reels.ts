@@ -1,9 +1,9 @@
 import "server-only";
-import { countPendingMedia, getPost, insertMedia, setReelPart, updatePost } from "./db";
-import { LimitError, assertReelAllowed } from "./limits";
-import { describeFalError, queueMusic, queueVideo, queueVoice } from "./media";
+import { countPendingMedia, getPost, hasLiveMedia, insertMedia, setReelPart, updatePost } from "./db";
+import { LimitError, assertReelAllowed, assertTalkAllowed } from "./limits";
+import { describeFalError, queueMusic, queueReferenceImage, queueTalk, queueVideo, queueVoice } from "./media";
 import { queuePhoto } from "./pipeline";
-import { reelReady, type Brand, type Post, type PostSpec, type ReelAssets } from "./types";
+import { reelReady, type Brand, type Post, type PostSpec, type Presenter, type ReelAssets } from "./types";
 
 // Reels: per scene a vertical photo, animated into a clip, plus a voice-over line;
 // one instrumental music bed for the whole reel. Assembled into an MP4 in the browser.
@@ -19,6 +19,7 @@ const sceneRole = (i: number, part: "image" | "video" | "voice") => `scene:${i}:
  * photo and clip while its imagePrompt is unchanged, and its voice while its voice-over is unchanged.
  */
 export async function startReelMedia(brand: Brand, post: Post, previous?: PostSpec): Promise<Post> {
+  if (post.spec.talk) return startTalkMedia(brand, post, previous);
   const scenes = post.spec.scenes.slice(0, MAX_SCENES);
   if (!scenes.length) return (await updatePost(post.id, { status: "review", issue: "This reel has no scenes yet. Ask for a change, e.g. \"make this a reel\"." }))!;
   const old = previous?.reel ?? post.spec.reel ?? null;
@@ -71,6 +72,7 @@ export async function startReelMedia(brand: Brand, post: Post, previous?: PostSp
 /** Stores a finished reel part, queues the clip once a scene's photo is ready, and moves the reel to review when it is complete. */
 export async function advanceReelMedia(brand: Brand, post: Post, role: string, out: Outcome): Promise<void> {
   if (out.state === "pending") return;
+  if (post.spec.talk) return advanceTalkMedia(post, role, out);
   const fresh = (await getPost(post.id)) ?? post;
   const assets: ReelAssets = fresh.spec.reel ?? { scenes: fresh.spec.scenes.map(() => ({ image: null, clip: null, voice: null })), music: null };
   let issue: string | null = fresh.issue;
@@ -117,4 +119,94 @@ export async function advanceReelMedia(brand: Brand, post: Post, role: string, o
     issue: ready ? (issue?.startsWith("The music") ? issue : null) : issue,
     status: latest.status === "making" && finished ? "review" : latest.status,
   });
+}
+
+// ---------- Talking videos ----------
+// A talking video is a one-scene reel: the brand's AI presenter, in a selfie-style frame, speaks the
+// script; HeyGen lip-syncs the photo to the voice line. The reel player adds subtitles, title and end card.
+
+/** The presenter for a brand's talking videos: the first one in the Brand kit. */
+export const presenterFor = (brand: Brand): Presenter | null => brand.presenters[0] ?? null;
+
+/** The selfie-style opening frame: the presenter (from their reference photo) in this post's setting. */
+function framePrompt(p: Presenter, setting: string, product: boolean, notes: string[]): string {
+  return [
+    "A vertical 9:16 selfie-style frame from a creator video, shot on a phone front camera with a slight wide-angle lens look.",
+    `The person is exactly the person in the first reference photo: the same face, hair, skin tone, age and build (${p.description}).`,
+    `Setting and action: ${setting || "a bright, tidy place that suits the brand"}.`,
+    "They look straight into the lens with a warm, natural expression as if mid-sentence; head and shoulders in frame, face in the upper half.",
+    "Natural skin texture, casual everyday look, realistic smartphone video quality with soft natural light. Their mouth and face are fully visible and unobstructed.",
+    product ? `If they hold or show the product, it must match the other reference photo${notes.length > 1 ? "s" : ""} exactly: identical shape, materials, proportions, colour and every detail.${notes.length ? ` ${notes.join(" ")}` : ""}` : "",
+    "No text, labels, logos or graphics anywhere in the image.",
+  ].filter(Boolean).join(" ");
+}
+
+async function startTalkMedia(brand: Brand, post: Post, previous?: PostSpec): Promise<Post> {
+  const p = presenterFor(brand);
+  if (!p) return (await updatePost(post.id, { status: "review", issue: "Talking videos need a presenter. Add one in the Brand kit (Presenters), then press Try again." }))!;
+  const scene = post.spec.scenes[0];
+  if (!scene?.voiceover.trim()) return (await updatePost(post.id, { status: "review", issue: "This talking video has no script yet. Ask for a change, e.g. \"write the script\"." }))!;
+  const was = (previous?.reel ?? post.spec.reel)?.scenes[0];
+  const prev = (previous ?? post.spec).scenes[0];
+  const sameFrame = !!prev && prev.imagePrompt === scene.imagePrompt;
+  const sameVoice = !!prev && prev.voiceover === scene.voiceover;
+  const assets: ReelAssets = {
+    scenes: [{ image: sameFrame ? was?.image ?? null : null, voice: sameVoice ? was?.voice ?? null : null, clip: sameFrame && sameVoice ? was?.clip ?? null : null }],
+    music: null,
+  };
+  const spec = { ...post.spec, scenes: [scene], music: "", reel: assets };
+  if (assets.scenes[0].clip) return (await updatePost(post.id, { spec, status: "review", issue: null }))!;
+
+  try {
+    await assertTalkAllowed(post.id);
+  } catch (e) {
+    if (e instanceof LimitError) return (await updatePost(post.id, { spec, status: "review", issue: e.message }))!;
+    throw e;
+  }
+  const a = assets.scenes[0];
+  try {
+    if (!a.image) {
+      const refs = post.spec.showsProduct ? brand.settings.references : [];
+      const job = await queueReferenceImage(framePrompt(p, scene.imagePrompt, refs.length > 0, refs.map((r) => r.note).filter(Boolean)), [p.image, ...refs.map((r) => r.url)].slice(0, 4), "9:16");
+      await insertMedia({ brand_id: brand.id, post_id: post.id, role: "scene:0:image", kind: "image", status: "pending", source: "ai", url: null, description: scene.imagePrompt.slice(0, 300), fal_endpoint: job.endpoint, fal_request_id: job.requestId });
+    }
+    if (!a.voice) {
+      const job = await queueVoice(scene.voiceover, p.voice);
+      await insertMedia({ brand_id: brand.id, post_id: post.id, role: "scene:0:voice", kind: "audio", status: "pending", source: "ai", url: null, description: scene.voiceover.slice(0, 300), fal_endpoint: job.endpoint, fal_request_id: job.requestId });
+    }
+    if (a.image && a.voice) await startTalk(post.id, a.image, a.voice);
+    return (await updatePost(post.id, { spec, status: "making", issue: null }))!;
+  } catch (e) {
+    return (await updatePost(post.id, { spec, status: "review", issue: describeFalError(e) }))!;
+  }
+}
+
+/** Sends the frame and the voice line to the talking-face model, once per post. */
+async function startTalk(postId: string, image: string, voice: string): Promise<void> {
+  if (await hasLiveMedia(postId, "scene:0:video")) return;
+  const post = await getPost(postId);
+  if (!post) return;
+  const job = await queueTalk(image, voice, postId);
+  await insertMedia({ brand_id: post.brand_id, post_id: postId, role: "scene:0:video", kind: "video", status: "pending", source: "ai", url: null, description: "Talking video", fal_endpoint: job.endpoint, fal_request_id: job.requestId });
+}
+
+async function advanceTalkMedia(post: Post, role: string, out: Outcome): Promise<void> {
+  const part = role.split(":")[2] as "image" | "voice" | "video";
+  if (out.state === "failed") {
+    await updatePost(post.id, { status: "review", issue: `The talking video's ${part === "image" ? "opening frame" : part === "voice" ? "voice line" : "video"} could not be made: ${out.error}` });
+    return;
+  }
+  if (out.state !== "done") return;
+  await setReelPart(post.id, { scene: 0, key: part === "video" ? "clip" : part }, out.url);
+  const latest = (await getPost(post.id)) ?? post;
+  const a = latest.spec.reel?.scenes[0];
+  if (part !== "video" && a?.image && a.voice && !a.clip) {
+    try {
+      await startTalk(post.id, a.image, a.voice);
+    } catch (e) {
+      await updatePost(post.id, { status: "review", issue: `The talking video could not be started: ${describeFalError(e)}` });
+    }
+    return;
+  }
+  if (part === "video") await updatePost(post.id, { status: latest.status === "making" ? "review" : latest.status, issue: null });
 }

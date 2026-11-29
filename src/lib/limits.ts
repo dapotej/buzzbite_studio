@@ -17,24 +17,26 @@ const monthStart = () => { const d = new Date(); return new Date(Date.UTC(d.getU
 /** The workspace's plan, with any extra Agency brands added to its limits and price. */
 export const planOf = (s: Session) => withExtraBrands(s.workspace.plan, s.workspace.billing.extraBrands ?? 0);
 
-export type Usage = { posts: number; videos: number; brands: number; reels: number; photos: number; ads: number; spendUsd: number };
+export type Usage = { posts: number; videos: number; brands: number; reels: number; photos: number; ads: number; talks: number; spendUsd: number };
 
 export async function usageFor(workspaceId: string): Promise<Usage> {
   const since = monthStart();
-  const [p, v, b, r, ph, c, a] = await Promise.all([
+  const [p, v, b, r, ph, c, a, t] = await Promise.all([
     client()`select count(*)::int as n from posts where created_at >= ${since} and brand_id in (select id from brands where workspace_id = ${workspaceId})`,
     // A reel's scene clips count as one video: count posts with AI video, plus loose clips.
-    client()`select count(distinct coalesce(post_id::text, id::text))::int as n from media where kind = 'video' and source = 'ai' and created_at >= ${since} and brand_id in (select id from brands where workspace_id = ${workspaceId})`,
+    client()`select count(distinct coalesce(post_id::text, id::text))::int as n from media where kind = 'video' and source = 'ai' and coalesce(fal_endpoint, '') not like 'heygen%' and created_at >= ${since} and brand_id in (select id from brands where workspace_id = ${workspaceId})`,
     client()`select count(*)::int as n from brands where workspace_id = ${workspaceId}`,
     // Reels with at least one scene clip made this month.
-    client()`select count(distinct post_id)::int as n from media where kind = 'video' and source = 'ai' and role like 'scene:%' and created_at >= ${since} and brand_id in (select id from brands where workspace_id = ${workspaceId})`,
+    client()`select count(distinct post_id)::int as n from media where kind = 'video' and source = 'ai' and role like 'scene:%' and coalesce(fal_endpoint, '') not like 'heygen%' and created_at >= ${since} and brand_id in (select id from brands where workspace_id = ${workspaceId})`,
     // Photos made on demand on the media page (not for a post).
-    client()`select count(*)::int as n from media where kind = 'image' and source = 'ai' and post_id is null and coalesce(role, '') <> 'ad' and created_at >= ${since} and brand_id in (select id from brands where workspace_id = ${workspaceId})`,
+    client()`select count(*)::int as n from media where kind = 'image' and source = 'ai' and post_id is null and coalesce(role, '') <> 'ad' and coalesce(role, '') not like 'presenter%' and created_at >= ${since} and brand_id in (select id from brands where workspace_id = ${workspaceId})`,
     client()`select coalesce(sum(cost_usd), 0)::float as n from usage_events where workspace_id = ${workspaceId} and created_at >= ${since}`,
     client()`select count(*)::int as n from ad_sets where created_at >= ${since} and brand_id in (select id from brands where workspace_id = ${workspaceId})`,
+    // Talking videos started this month (one per post).
+    client()`select count(distinct post_id)::int as n from media where kind = 'video' and source = 'ai' and fal_endpoint like 'heygen%' and created_at >= ${since} and brand_id in (select id from brands where workspace_id = ${workspaceId})`,
   ]);
   const n = (rows: Record<string, unknown>[]) => Number(rows[0]?.n ?? 0);
-  return { posts: n(p), videos: n(v), brands: n(b), reels: n(r), photos: n(ph), ads: n(a), spendUsd: n(c) };
+  return { posts: n(p), videos: n(v), brands: n(b), reels: n(r), photos: n(ph), ads: n(a), talks: n(t), spendUsd: n(c) };
 }
 
 /** Why this workspace can't create anything right now, or null when it can. */
@@ -214,4 +216,25 @@ export async function assertAdAllowed(): Promise<void> {
   if ((await usageFor(s.workspace.id)).ads >= plan.ads) {
     throw new LimitError(`You've made all ${plan.ads} ad set${plan.ads === 1 ? "" : "s"} on your ${plan.name} plan this month. Upgrade in Settings for more.`);
   }
+}
+
+/** Talking videos per month; making one again for the same post this month doesn't count twice. */
+export async function assertTalkAllowed(postId: string): Promise<void> {
+  const s = await requireSession();
+  const blocked = blockedReason(s);
+  if (blocked) throw new LimitError(blocked);
+  const plan = planOf(s);
+  if (isUnlimited(plan.talks)) return;
+  const has = await client()`select 1 from media where post_id = ${postId} and fal_endpoint like 'heygen%' and created_at >= ${monthStart()} limit 1`;
+  if (has.length) return;
+  if ((await usageFor(s.workspace.id)).talks >= plan.talks) {
+    throw new LimitError(`You've used ${plan.talks === 1 ? "the 1 talking video" : `all ${plan.talks} talking videos`} on your ${plan.name} plan this month. Choose another design, or upgrade in Settings for more.`);
+  }
+}
+
+export async function talksLeft(): Promise<number> {
+  const s = await requireSession();
+  const plan = planOf(s);
+  if (isUnlimited(plan.talks)) return Number.MAX_SAFE_INTEGER;
+  return Math.max(0, plan.talks - (await usageFor(s.workspace.id)).talks);
 }

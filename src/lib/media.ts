@@ -3,7 +3,7 @@ import { fal } from "@fal-ai/client";
 import { put } from "@vercel/blob";
 import sharp from "sharp";
 import { signValue } from "./auth";
-import { assertSpendAllowed, assertVideoAllowed } from "./limits";
+import { assertSpendAllowed, assertTalkAllowed, assertVideoAllowed } from "./limits";
 
 // Model endpoints are settings, so a newer model can be swapped in without a code change.
 // Defaults: FLUX 3 for 4:5 photos; Kling 2.1 (standard) to animate a still into a 5-second clip.
@@ -13,6 +13,8 @@ export const REFERENCE_MODEL = process.env.FAL_REFERENCE_MODEL || "openai/gpt-im
 // Reels: narration and background music (ElevenLabs on fal by default).
 export const VOICE_MODEL = process.env.FAL_VOICE_MODEL || "fal-ai/elevenlabs/tts/eleven-v3";
 export const MUSIC_MODEL = process.env.FAL_MUSIC_MODEL || "fal-ai/elevenlabs/music";
+// Talking videos: a photo of the presenter plus the voice line, lip-synced (HeyGen Avatar 6 by default).
+export const TALK_MODEL = process.env.FAL_TALK_MODEL || "heygen/avatar-6/image-to-video";
 export const VIDEO_MODEL = process.env.FAL_VIDEO_MODEL || "fal-ai/kling-video/v2.1/standard/image-to-video";
 
 export class MediaError extends Error {}
@@ -118,6 +120,17 @@ export async function queueVideo(prompt: string, imageUrl: string, postId?: stri
   await configure();
   const res = await submit(VIDEO_MODEL, { input: { prompt, image_url: imageUrl, duration: "5", aspect_ratio: "9:16" }, ...(await hook()) });
   return { endpoint: VIDEO_MODEL, requestId: res.request_id };
+}
+
+/** Queues a talking video: the presenter's photo speaking the voice line. */
+export async function queueTalk(imageUrl: string, audioUrl: string, postId: string): Promise<{ endpoint: string; requestId: string }> {
+  await assertTalkAllowed(postId); // plan limit: talking videos per month
+  await configure();
+  const res = await submit(TALK_MODEL, {
+    input: { image_url: imageUrl, audio_url: audioUrl, motion_prompt: "Talking naturally and warmly to the camera, selfie style, with small natural head movements and hand gestures." },
+    ...(await hook()),
+  });
+  return { endpoint: TALK_MODEL, requestId: res.request_id };
 }
 
 type Outcome = { state: "pending" } | { state: "done"; url: string; contentType: string } | { state: "failed"; error: string };

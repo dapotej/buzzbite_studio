@@ -115,11 +115,14 @@ export type PostDraft = z.infer<typeof PostDraftSchema> & { useUpload?: string }
 export type UploadOption = { id: string; kind: "image" | "video"; description: string };
 const useUploadField = z.string().describe("The id of one of the owner's uploads this post is built around, or empty. A photo upload needs a photo template; a video upload needs the video template.");
 /** What the plan still allows this month. */
-export type Allowance = { reelsLeft: number; media: boolean };
-const allowanceBlock = (a?: Allowance, posts = 1) => !a ? "" : !a.media
+export type Allowance = { reelsLeft: number; media: boolean; talksLeft: number; presenter: string | null };
+const talkBlock = (a?: Allowance) => !a ? "" : !a.presenter || a.talksLeft <= 0
+  ? "\n\nTalking videos: not available this month; always set talk false."
+  : `\n\nTalking videos: the brand has an AI presenter (${a.presenter}). Up to ${Math.min(a.talksLeft, 9)} talking video${a.talksLeft === 1 ? "" : "s"} (template reel with talk true) may be used this month, at most one a week: best for a quick tip, answering a common question, or explaining the product or offer. The presenter speaks for the brand, never as a customer.`;
+const allowanceBlock = (a?: Allowance, posts = 1) => talkBlock(a) + (!a ? "" : !a.media
   ? "\n\nThis month's photo and video allowance is used up: use only graphic templates (statement, stat, list, chat, poster, quote, versus, note, social, carousel without photos), or the owner's uploads. No photo, video or reel templates."
   : a.reelsLeft <= 0 ? "\n\nNo reels are left on the plan this month: do not use the reel template."
-  : a.reelsLeft < posts ? `\n\nAt most ${a.reelsLeft} reel${a.reelsLeft === 1 ? "" : "s"} ${a.reelsLeft === 1 ? "is" : "are"} left on the plan this month.` : "";
+  : a.reelsLeft < posts ? `\n\nAt most ${a.reelsLeft} reel${a.reelsLeft === 1 ? "" : "s"} ${a.reelsLeft === 1 ? "is" : "are"} left on the plan this month.` : "");
 const uploadsBlock = (uploads: UploadOption[]) => uploads.length
   ? `\n\nThe owner's own photos and clips (no post uses them yet). Real photos of the business beat AI photos: build posts around the ones that fit, each at most once, and set useUpload to its id. When a post uses an upload, its imagePrompt is ignored, so write the headline and caption about what the upload shows. A photo needs a photo template (photo, photo_band, photo_frame, photo_stat, split); a video clip needs the video template.\n${uploads.map((u) => `  - ${u.id} (${u.kind === "video" ? "video clip" : "photo"}): ${u.description || "no description"}`).join("\n")}`
   : "";

@@ -47,7 +47,7 @@ export async function schedulePost(brand: Brand, post: Post, opts: { now?: boole
       const doc = media.find((m) => m.type === "document");
       return {
         platform, accountId: account.id,
-        customContent: platform === "instagram" ? post.instagram : post.linkedin,
+        customContent: withDisclosure(post, platform === "instagram" ? post.instagram : post.linkedin),
         customMedia: media.map((m) => ({ url: m.url, type: m.type, ...(m.title ? { title: m.title } : {}) })),
         ...(platform === "linkedin" && doc ? { platformSpecificData: { documentTitle: doc.title ?? post.title } } : {}),
       };
@@ -114,4 +114,10 @@ export async function syncBrand(brandId: string): Promise<number> {
     if (next.publishing.state !== p.publishing.state) changed++;
   }
   return changed;
+}
+
+/** Talking videos use an AI presenter: the caption always says so (platform rules and honesty). */
+function withDisclosure(post: Post, caption: string): string {
+  if (!post.spec.talk || /\bAI presenter\b/i.test(caption)) return caption;
+  return `${caption}\n\nPresented by our AI presenter.`;
 }

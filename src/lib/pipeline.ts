@@ -6,13 +6,14 @@ import {
 import { checkJob, describeFalError, queueImage, queueReferenceImage, queueVideo } from "./media";
 import { advanceReelMedia, startReelMedia } from "./reels";
 import { notify } from "./notify";
-import { LimitError, assertRemakeAllowed, countRemake, reelsLeft, underSpendCeiling } from "./limits";
+import { LimitError, assertRemakeAllowed, countRemake, reelsLeft, talksLeft, underSpendCeiling } from "./limits";
 import { performanceNotes } from "./results";
 import { TEMPLATES, type Brand, type Media, type Post, type PostSpec } from "./types";
 
 /** What the plan still allows this month, so the planner doesn't plan posts that would be held back. */
-export async function planningAllowance(): Promise<{ reelsLeft: number; media: boolean }> {
-  return { reelsLeft: await reelsLeft(), media: await underSpendCeiling() };
+export async function planningAllowance(brand?: Brand): Promise<{ reelsLeft: number; media: boolean; talksLeft: number; presenter: string | null }> {
+  const p = brand?.presenters[0];
+  return { reelsLeft: await reelsLeft(), media: await underSpendCeiling(), talksLeft: p ? await talksLeft() : 0, presenter: p ? `${p.name}: ${p.description}` : null };
 }
 
 /** The owner's unused uploads, as the planner sees them. */
@@ -52,7 +53,7 @@ export async function fillDates(brand: Brand, from: string, to: string, limit = 
   const uploads = await uploadOptions(brand.id);
   const drafts = await planPosts(brand.profile, batch, {
     uploads: uploads.options,
-    allowance: await planningAllowance(),
+    allowance: await planningAllowance(brand),
     recentTitles: await recentPostTitles(brand.id),
     trends: trends ? `${trends.summary}\n${trends.items.slice(0, 8).map((i) => `- ${i.title}: ${i.whyNow}`).join("\n")}` : "",
     today: todayLong(),
@@ -144,7 +145,7 @@ export async function advance(brand: Brand): Promise<{ pending: number }> {
   let still = 0;
   for (const m of pending) {
     if (!m.fal_endpoint || !m.fal_request_id) continue;
-    const out = await checkJob(m.fal_endpoint, m.fal_request_id, m.kind, brand.id, { vertical: m.role?.startsWith("scene:") ?? false }).catch((e) => ({ state: "failed" as const, error: String(e) }));
+    const out = await checkJob(m.fal_endpoint, m.fal_request_id, m.kind, brand.id, { vertical: (m.role?.startsWith("scene:") || m.role === "presenter:look") ?? false }).catch((e) => ({ state: "failed" as const, error: String(e) }));
     if (out.state === "pending") { still++; continue; }
     // Only the checker that finishes the job acts on it; another one running at the same time stops here.
     const claimed = out.state === "failed"

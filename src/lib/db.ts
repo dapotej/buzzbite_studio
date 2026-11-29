@@ -3,7 +3,7 @@ import { neon } from "@neondatabase/serverless";
 import { requireSession } from "./accounts";
 import { noteAlert, resolveAlerts } from "./alerts";
 import { recordFal } from "./usage";
-import { DEFAULT_LOOK, EMPTY_PUBLISHING, type Brand, type BrandProfile, type BrandSettings, type BrandSocial, type AdGoal, type AdLaunch, type AdSet, type AdSpec, type Idea, type LibraryItem, type Media, type Post, type PostSpec, type PostStatus, type Publishing, type TrendItem, type TrendReport } from "./types";
+import { DEFAULT_LOOK, EMPTY_PUBLISHING, type Brand, type BrandProfile, type BrandSettings, type BrandSocial, type AdGoal, type AdLaunch, type Presenter, type AdSet, type AdSpec, type Idea, type LibraryItem, type Media, type Post, type PostSpec, type PostStatus, type Publishing, type TrendItem, type TrendReport } from "./types";
 
 function client() {
   const url = process.env.DATABASE_URL;
@@ -33,6 +33,7 @@ function toBrand(r: Row): Brand {
     settings: { days: Array.isArray(s.days) && s.days.length ? s.days : [0, 2, 4], time: s.time || "10:00", tz: s.tz || "Africa/Lagos", references: Array.isArray(s.references) ? s.references : [], voice: s.voice || "Rachel" },
     logo_on_light: (r.logo_on_light as string) ?? null,
     logo_on_dark: (r.logo_on_dark as string) ?? null,
+    presenters: Array.isArray(r.presenters) ? (r.presenters as Presenter[]) : [],
     social: { profileId: null, accounts: [], ...((r.social ?? {}) as Partial<BrandSocial>) },
     created_at: iso(r.created_at),
     updated_at: iso(r.updated_at),
@@ -41,7 +42,7 @@ function toBrand(r: Row): Brand {
 /** Fills fields added after a post was saved, so older posts render and revise safely. */
 function normalizeSpec(s: Partial<PostSpec>): PostSpec {
   return {
-    template: s.template ?? "statement", theme: s.theme ?? "dark", kicker: s.kicker ?? "", headline: s.headline ?? "", quote: s.quote ?? "", sub: s.sub ?? "",
+    talk: !!s.talk, template: s.template ?? "statement", theme: s.theme ?? "dark", kicker: s.kicker ?? "", headline: s.headline ?? "", quote: s.quote ?? "", sub: s.sub ?? "",
     note: s.note ?? "", big: s.big ?? "", bigLabel: s.bigLabel ?? "", items: s.items ?? [], bubbles: s.bubbles ?? [], lines: s.lines ?? [],
     endline: s.endline ?? "", cta: s.cta ?? "", imagePrompt: s.imagePrompt ?? "", motionPrompt: s.motionPrompt ?? "", showsProduct: s.showsProduct ?? false,
     slides: s.slides ?? [], scenes: s.scenes ?? [], music: s.music ?? "", animated: s.animated ?? false, reel: s.reel ?? null,
@@ -256,7 +257,7 @@ export async function mediaInUse(brandId: string): Promise<Map<string, { postId:
 export async function mediaLibrary(brandId: string): Promise<LibraryItem[]> {
   const [items, used] = await Promise.all([listMedia(brandId), mediaInUse(brandId)]);
   return items
-    .filter((m) => m.kind === "image" || m.kind === "video")
+    .filter((m) => (m.kind === "image" || m.kind === "video") && m.role !== "presenter:look")
     .map((m) => {
       const use = (m.url && used.get(m.url)) || null;
       return { ...m, usedBy: use, older: !use && m.source === "ai" && !!m.post_id && m.status === "ready" };
@@ -408,4 +409,14 @@ export async function stillFor(m: Media): Promise<string | null> {
   if (m.kind === "image") return m.url;
   if (m.poster_url) return m.poster_url;
   return m.url ? (await clipStills(m.brand_id)).get(m.url) ?? null : null;
+}
+
+export async function setPresenters(brandId: string, presenters: Presenter[]): Promise<void> {
+  await client()`update brands set presenters = ${JSON.stringify(presenters)}::jsonb, updated_at = now() where id = ${brandId} and workspace_id = ${await currentWorkspace()}`;
+}
+
+/** True when the post already has a live (pending or ready) media job in this role. */
+export async function hasLiveMedia(postId: string, role: string): Promise<boolean> {
+  const rows = await client()`select 1 from media where post_id = ${postId} and role = ${role} and status <> 'failed' limit 1`;
+  return rows.length > 0;
 }

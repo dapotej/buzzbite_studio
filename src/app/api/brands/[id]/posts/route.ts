@@ -36,7 +36,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const ask = (brief || "Choose the best topic for this date from the brand's pillars and the season.") + formatNote +
     (sameDay.length ? ` There is already a post that day: "${sameDay.map((p) => p.title).join('", "')}". Make this one different.` : "");
   await postAllowance(); // plan limit: posts per month
-  const allowance = await planningAllowance();
+  const allowance = await planningAllowance(brand);
   if (chosen) {
     const note = chosen.kind === "video"
       ? ` Build the post around the owner's own video clip (id ${chosen.id}): use the video template and set useUpload to its id.`

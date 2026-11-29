@@ -22,7 +22,7 @@ export const GET = handle(async (_req: Request, ctx: { params: Promise<{ id: str
     return NextResponse.json(await getMediaRow(id));
   }
   if (row.status === "pending" && row.fal_endpoint && row.fal_request_id) {
-    const out = await checkJob(row.fal_endpoint, row.fal_request_id, row.kind, row.brand_id);
+    const out = await checkJob(row.fal_endpoint, row.fal_request_id, row.kind, row.brand_id, { vertical: row.role === "presenter:look" });
     if (out.state === "done") await finishMedia(id, { status: "ready", url: out.url });
     if (out.state === "failed") await finishMedia(id, { status: "failed", error: out.error });
     if (out.state !== "pending") return NextResponse.json(await getMediaRow(id));

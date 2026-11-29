@@ -25,8 +25,10 @@ const WEB_SEARCH_USD = 0.01; // $10 per 1,000 searches
 // Estimated US dollars per job on fal.ai.
 const FAL_DEFAULTS: Record<string, number> = {
   "blackforestlabs/flux-3/text-to-image": 0.05,
-  "openai/gpt-image-2/edit": 0.2,
+  "openai/gpt-image-2/edit": 0.25,
   "fal-ai/kling-video/v2.1/standard/image-to-video": 0.25,
+  "fal-ai/kling-video/v2.5-turbo/pro/image-to-video": 0.35, // $0.07 a second, 5-second clips
+  "heygen/avatar-6/image-to-video": 2.0, // about $0.10 a second; talking videos run 15-30 seconds
   "fal-ai/elevenlabs/tts/eleven-v3": 0.03,
   "fal-ai/elevenlabs/music": 0.4,
 };

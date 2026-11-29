@@ -1,4 +1,5 @@
 "use client";
+import { Presenters } from "./Presenters";
 import { upload } from "@vercel/blob/client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -12,7 +13,7 @@ const pairsToText = (p: { name: string; description: string }[]) => p.map((x) =>
 const textToPairs = (s: string) => lines(s).map((l) => { const i = l.indexOf(":"); return i > 0 ? { name: l.slice(0, i).trim(), description: l.slice(i + 1).trim() } : { name: l, description: "" }; });
 
 const SAMPLE: PostSpec = {
-  template: "statement", theme: "dark", kicker: "Preview", headline: "Your brand, *on autopilot.*", quote: "", animated: false, sub: "", note: "", big: "", bigLabel: "",
+  template: "statement", theme: "dark", kicker: "Preview", headline: "Your brand, *on autopilot.*", quote: "", animated: false, talk: false, sub: "", note: "", big: "", bigLabel: "",
   items: [], bubbles: [], lines: [], endline: "", cta: "", imagePrompt: "", motionPrompt: "", showsProduct: false, slides: [], scenes: [], music: "", media: null, clip: null,
 };
 
@@ -165,8 +166,8 @@ export function ColourPicker({ colors, onChange }: { colors: BrandProfile["color
   );
 }
 
-type Tab = "look" | "words" | "photos" | "posting" | "more";
-const TABS: [Tab, string][] = [["look", "Look"], ["words", "Business and voice"], ["photos", "Photos"], ["posting", "Accounts and posting"], ["more", "More"]];
+type Tab = "look" | "words" | "photos" | "posting" | "more" | "presenters";
+const TABS: [Tab, string][] = [["look", "Look"], ["words", "Business and voice"], ["photos", "Photos"], ["presenters", "Presenters"], ["posting", "Accounts and posting"], ["more", "More"]];
 
 export function BrandKit({ brand }: { brand: Brand }) {
   const router = useRouter();
@@ -275,6 +276,10 @@ export function BrandKit({ brand }: { brand: Brand }) {
           {area("imageStyle", "How AI photos should look", p.imageStyle, "Places, people, light and mood.", 5)}
         </section>
         <ProductPhotos brandId={brand.id} refs={refs} onChange={setRefs} />
+      </div>
+
+      <div className="stack" hidden={tab !== "presenters"}>
+        <Presenters brand={brand} />
       </div>
 
       <div className="stack" hidden={tab !== "posting"}>

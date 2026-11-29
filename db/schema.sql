@@ -255,3 +255,6 @@ alter table ad_sets add column if not exists issue text;
 
 -- v17: an ad set launched on Meta (through Zernio): campaign, ad set and ad ids, budget and status.
 alter table ad_sets add column if not exists launch jsonb;
+
+-- v18: a brand's AI presenters (fictional characters for talking videos): look, reference photo, voice.
+alter table brands add column if not exists presenters jsonb not null default '[]'::jsonb;

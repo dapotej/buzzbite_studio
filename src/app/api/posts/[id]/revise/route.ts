@@ -16,9 +16,10 @@ const QUICK: Record<string, string> = {
   shorter: "Make both captions about half as long. Keep the hook and the call to action.",
   different_design: "Redesign this post with a different template that suits the message. Keep the message the same.",
   make_reel: "Turn this into a reel (template reel): 3-4 scenes, each with a vertical imagePrompt, a motionPrompt, a short on-screen caption and a voice-over line (6-14 words), reading as one script with a hook first and a call to action last; plus a music brief. Keep the topic and the headline as the reel's title.",
+  make_talk: "Turn this into a talking video (template reel with talk true): exactly 1 scene whose voiceover is a 35-75 word script the brand's AI presenter says to camera (hook first, one idea, call to action last; spoken for the brand, never as a customer), imagePrompt describing where the presenter is and what they show, motionPrompt and caption empty, music empty. Keep the topic and the headline.",
   make_carousel: "Turn this into a carousel (template carousel) of 5-8 slides: a cover, the key points expanded one per slide, and a closing cta slide. Keep the topic. If the post has a photo, keep it for the cover and set newPhoto false.",
 };
-const Body = z.object({ instruction: z.string().trim().max(1000).optional(), action: z.enum(["new_photo", "shorter", "different_design", "make_video", "make_carousel", "make_reel"]).optional() });
+const Body = z.object({ instruction: z.string().trim().max(1000).optional(), action: z.enum(["new_photo", "shorter", "different_design", "make_video", "make_carousel", "make_reel", "make_talk"]).optional() });
 
 export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
   const { id } = await ctx.params;

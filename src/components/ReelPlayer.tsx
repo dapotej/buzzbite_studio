@@ -78,7 +78,9 @@ export function ReelPlayer({ spec, brand, logo }: { spec: PostSpec; brand: Brand
     const done = parts.filter((s) => s.clip && s.voice).length;
     return (
       <div className="reel-frame reel-wait" style={first ? { backgroundImage: `url(${first})` } : undefined}>
-        <div><strong>Making your reel</strong><span>{parts.length ? `${done} of ${parts.length} scenes ready` : "Starting…"}. Photos, clips and voice-overs take a few minutes.</span></div>
+        {spec.talk
+          ? <div><strong>Making your talking video</strong><span>{!parts[0]?.image ? "Taking the presenter's photo" : !parts[0]?.voice ? "Recording the voice" : "Bringing your presenter to life"}… This usually takes 3–5 minutes, and it carries on if you leave.</span></div>
+          : <div><strong>Making your reel</strong><span>{parts.length ? `${done} of ${parts.length} scenes ready` : "Starting…"}. Photos, clips and voice-overs take a few minutes.</span></div>}
       </div>
     );
   }
