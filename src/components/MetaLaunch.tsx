@@ -36,7 +36,7 @@ export function MetaLaunch({ brandId, ad, owner, country, ready, exportImages, o
   const launch = ad.launch;
 
   const load = useCallback(async () => {
-    const res = await fetch(`/api/brands/${brandId}/meta-ads`);
+    const res = await fetch(`/api/brands/${brandId}/meta-account`);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return setError(data.error ?? "Could not check the Meta connection.");
     setStatus(data);
@@ -46,7 +46,7 @@ export function MetaLaunch({ brandId, ad, owner, country, ready, exportImages, o
   }, [brandId]);
 
   const loadResults = useCallback(async () => {
-    const res = await fetch(`/api/ads/${ad.id}/meta`);
+    const res = await fetch(`/api/creative/${ad.id}/meta`);
     if (res.ok) setResults((await res.json()).results);
   }, [ad.id]);
 
@@ -54,7 +54,7 @@ export function MetaLaunch({ brandId, ad, owner, country, ready, exportImages, o
 
   async function connect() {
     setBusy("connect"); setError("");
-    const res = await fetch(`/api/brands/${brandId}/meta-ads`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ back: `/b/${brandId}/ads/${ad.id}` }) });
+    const res = await fetch(`/api/brands/${brandId}/meta-account`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ back: `/b/${brandId}/promote/${ad.id}` }) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.url) { setBusy(null); return setError(data.error ?? "Could not open the Facebook login."); }
     window.location.href = data.url;
@@ -63,7 +63,7 @@ export function MetaLaunch({ brandId, ad, owner, country, ready, exportImages, o
   async function choose() {
     const [accountId, adAccountId] = pick.split("|");
     setBusy("choose"); setError("");
-    const res = await fetch(`/api/brands/${brandId}/meta-ads`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ accountId, adAccountId }) });
+    const res = await fetch(`/api/brands/${brandId}/meta-account`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ accountId, adAccountId }) });
     const data = await res.json().catch(() => ({}));
     setBusy(null);
     if (!res.ok) return setError(data.error ?? "Could not save the ad account.");
@@ -75,7 +75,7 @@ export function MetaLaunch({ brandId, ad, owner, country, ready, exportImages, o
     try {
       const images = await exportImages(setStep);
       setStep("Creating the campaign in your Ads Manager…");
-      const res = await fetch(`/api/ads/${ad.id}/launch`, {
+      const res = await fetch(`/api/creative/${ad.id}/launch`, {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({
           images, dailyBudget: daily, days, ageMin, ageMax, start, confirmed: true,
@@ -93,7 +93,7 @@ export function MetaLaunch({ brandId, ad, owner, country, ready, exportImages, o
 
   async function toggle(action: "pause" | "start") {
     setBusy(action); setError("");
-    const res = await fetch(`/api/ads/${ad.id}/meta`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action }) });
+    const res = await fetch(`/api/creative/${ad.id}/meta`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action }) });
     const data = await res.json().catch(() => ({}));
     setBusy(null);
     if (!res.ok) return setError(data.error ?? "Could not change it.");

@@ -28,13 +28,13 @@ export function AdsStudio({ brand, ads, photos, allowance, fromPost }: { brand: 
   async function create(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setError("");
-    const res = await fetch(`/api/brands/${brand.id}/ads`, {
+    const res = await fetch(`/api/brands/${brand.id}/creative`, {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ goal, brief, offer, link, ...(mediaId ? { mediaId } : {}), ...(fromPost ? { postId: fromPost.id } : {}) }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { setBusy(false); return setError(data.error ?? "Could not write the ads. Try again."); }
-    router.push(`/b/${brand.id}/ads/${data.id}`);
+    router.push(`/b/${brand.id}/promote/${data.id}`);
   }
 
   return (
@@ -46,9 +46,9 @@ export function AdsStudio({ brand, ads, photos, allowance, fromPost }: { brand: 
         </div>
       </div>
 
-      <form className="card stack adform" onSubmit={create}>
+      <form className="card stack promo-form" onSubmit={create}>
         <h2 style={{ margin: 0, fontSize: 18 }}>{fromPost ? `Ads from your post \u201c${fromPost.title}\u201d` : "New ad set"}</h2>
-        {fromPost && <p className="small muted" style={{ margin: 0 }}>Buzzbite turns the post&rsquo;s message and photo into ads. Add anything it should know below. <Link href={`/b/${brand.id}/ads`}>Start from scratch instead</Link></p>}
+        {fromPost && <p className="small muted" style={{ margin: 0 }}>Buzzbite turns the post&rsquo;s message and photo into ads. Add anything it should know below. <Link href={`/b/${brand.id}/promote`}>Start from scratch instead</Link></p>}
         <div className="stack" style={{ gap: 6 }}>
           <span className="small muted">What should these ads do?</span>
           <div className="mfilters" role="group" aria-label="Goal" style={{ margin: 0, flexWrap: "wrap" }}>
@@ -61,7 +61,7 @@ export function AdsStudio({ brand, ads, photos, allowance, fromPost }: { brand: 
           <span className="small muted">{fromPost ? "Anything to add? (optional)" : "What are you promoting? Who is it for?"}</span>
           <textarea rows={3} maxLength={600} value={brief} onChange={(e) => setBrief(e.target.value)} placeholder="e.g. Our airport screen packages for brands launching in Lagos this Christmas" />
         </label>
-        <div className="adform-row">
+        <div className="promo-form-row">
           <label className="stack" style={{ gap: 6 }}>
             <span className="small muted">Offer (optional, only if it&rsquo;s real)</span>
             <input type="text" maxLength={160} value={offer} onChange={(e) => setOffer(e.target.value)} placeholder="e.g. 20% off bookings made in December" />
@@ -81,7 +81,7 @@ export function AdsStudio({ brand, ads, photos, allowance, fromPost }: { brand: 
         <MediaPicker items={photos} open={picking} allowNew onClose={() => setPicking(false)} onPick={(m) => { setMediaId(m?.id ?? ""); setPicking(false); }} />
         {error && <p className="error" role="alert">{error}</p>}
         {busy && (
-          <div className="adstatus" role="status">
+          <div className="promo-status" role="status">
             <span className="spinner" aria-hidden="true" />
             <div><strong>Writing your 3 ads… {seconds}s</strong><span>{seconds < 40 ? "This takes up to a minute. Keep this page open; the ads open by themselves when they're ready." : "Nearly there: still writing. Keep this page open."}</span></div>
           </div>
@@ -96,7 +96,7 @@ export function AdsStudio({ brand, ads, photos, allowance, fromPost }: { brand: 
       ) : (
         <div className="lib">
           {ads.map((a) => (
-            <Link key={a.id} href={`/b/${brand.id}/ads/${a.id}`} className="mtile" style={{ textDecoration: "none" }}>
+            <Link key={a.id} href={`/b/${brand.id}/promote/${a.id}`} className="mtile" style={{ textDecoration: "none" }}>
               {a.spec.variants[0] && <ScaledAd brand={brand.profile} variant={a.spec.variants[0]} size="square" photo={a.image_url} logoOnLight={brand.logo_on_light} logoOnDark={brand.logo_on_dark} />}
               <span className="row" style={{ gap: 6 }}><span className="chip">{AD_GOALS[a.goal]}</span><span className="chip">{a.spec.variants.length} ads</span></span>
               <strong style={{ fontSize: 14 }}>{a.spec.title}</strong>

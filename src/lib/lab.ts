@@ -23,13 +23,13 @@ export const CANDIDATES = [
 export type LabModel = { id: string; exists: boolean; title?: string; image?: string; audio?: string; prompt?: string; required: string[]; fields: string[]; price?: string; note?: string };
 export type LabJob = { model: string; requestId?: string; state: "queued" | "done" | "failed"; url?: string; error?: string; startedAt: string; finishedAt?: string; seconds?: number; price?: string };
 export type LabRun = {
-  id: string; created_at: string; kind: "models" | "test";
+  id: string; created_at: string; kind: "models" | "test" | "voice";
   state: {
     models?: LabModel[]; found?: { id: string; title: string; category?: string }[]; searchNote?: string;
     stage?: "assets" | "videos" | "done"; script?: string; imagePrompt?: string;
     image?: { endpoint: string; requestId: string; url?: string; error?: string };
     voice?: { endpoint: string; requestId: string; url?: string; error?: string };
-    jobs?: LabJob[]; picked?: string[];
+    jobs?: LabJob[]; picked?: string[]; reference?: string; missing?: string[];
   };
 };
 
@@ -236,4 +236,70 @@ function describe(e: unknown): string {
   const err = e as { status?: number; body?: { detail?: unknown }; message?: string };
   const d = err.body?.detail;
   return `${err.status ?? ""} ${typeof d === "string" ? d : d ? JSON.stringify(d).slice(0, 300) : err.message ?? String(e)}`.trim();
+}
+
+// ---------- Voice cloning comparison ----------
+// One line of script spoken in the voice of a presenter's recording, by every cloning model fal offers.
+
+export const VOICE_CANDIDATES = [
+  "fal-ai/chatterbox/text-to-speech", "resemble-ai/chatterboxhd/text-to-speech", "fal-ai/index-tts-2/text-to-speech",
+  "fal-ai/f5-tts", "fal-ai/dia-tts/voice-clone", "fal-ai/vibevoice", "fal-ai/vibevoice/7b", "fal-ai/minimax/speech-2.6-hd",
+  "fal-ai/qwen-3-tts/voice-clone", "fal-ai/zonos", "fal-ai/orpheus-tts", "fal-ai/kokoro",
+];
+const VOICE_LINE = "Here's a quick tip for your business. Post a little every week, answer your customers' questions, and make it easy for them to say yes. Try it this week, and tell me how it goes.";
+
+/** Starts a voice comparison: every cloning model that takes a text and a reference recording. */
+export async function startVoiceTest(reference: string): Promise<void> {
+  await ensureTable();
+  fal.config({ credentials: KEY() });
+  const jobs: LabJob[] = [];
+  const missing: string[] = [];
+  for (const id of VOICE_CANDIDATES) {
+    const s = await inputSchema(id).catch(() => null);
+    const fields = Object.keys(s?.schema.properties ?? {});
+    const text = ["text", "gen_text", "prompt", "input"].find((f) => fields.includes(f));
+    const ref = ["audio_url", "ref_audio_url", "reference_audio_url", "voice_url", "speaker_audio_url", "audio_prompt_url"].find((f) => fields.includes(f));
+    if (!s || !text || !ref) { missing.push(id); continue; }
+    const job: LabJob = { model: id, state: "queued", startedAt: new Date().toISOString() };
+    try {
+      const input: Record<string, unknown> = { [text]: VOICE_LINE, [ref]: reference };
+      Object.assign(input, await requiredFill(id, Object.keys(input)));
+      job.requestId = (await fal.queue.submit(id, { input })).request_id;
+    } catch (e) {
+      job.state = "failed";
+      job.error = describe(e);
+    }
+    jobs.push(job);
+  }
+  await sql()`insert into lab_runs (kind, state) values ('voice', ${JSON.stringify({ stage: "videos", reference, script: VOICE_LINE, jobs, missing })}::jsonb)`;
+}
+
+/** Collects finished voice lines. */
+export async function advanceVoiceTest(id: string): Promise<void> {
+  const [row] = await sql()`select * from lab_runs where id = ${id}`;
+  if (!row) return;
+  const state = row.state as LabRun["state"];
+  fal.config({ credentials: KEY() });
+  for (const job of state.jobs ?? []) {
+    if (job.state !== "queued" || !job.requestId) continue;
+    try {
+      const st = await fal.queue.status(job.model, { requestId: job.requestId });
+      if (st.status !== "COMPLETED") continue;
+      const { data } = await fal.queue.result(job.model, { requestId: job.requestId });
+      const d = data as { audio?: { url?: string }; audio_file?: { url?: string }; audio_url?: string | { url?: string } };
+      const src = d.audio?.url ?? d.audio_file?.url ?? (typeof d.audio_url === "string" ? d.audio_url : d.audio_url?.url);
+      if (!src) throw new Error(`Finished but returned no audio: ${JSON.stringify(data).slice(0, 200)}`);
+      const file = await fetch(src);
+      const blob = await put(`lab/voice-${job.model.replace(/\W+/g, "-")}-${job.requestId}.${(file.headers.get("content-type") ?? "").includes("wav") ? "wav" : "mp3"}`, file.body!, { access: "public", contentType: file.headers.get("content-type") ?? "audio/mpeg", addRandomSuffix: true });
+      job.url = blob.url;
+      job.state = "done";
+    } catch (e) {
+      job.state = "failed";
+      job.error = describe(e);
+    }
+    job.finishedAt = new Date().toISOString();
+    job.seconds = Math.round((Date.parse(job.finishedAt) - Date.parse(job.startedAt)) / 1000);
+  }
+  if ((state.jobs ?? []).every((j) => j.state !== "queued")) state.stage = "done";
+  await save(id, state);
 }

@@ -128,14 +128,23 @@ export async function advanceReelMedia(brand: Brand, post: Post, role: string, o
 /** The presenter for a brand's talking videos: the first one in the Brand kit. */
 export const presenterFor = (brand: Brand): Presenter | null => brand.presenters[0] ?? null;
 
+// Outfits to rotate through when the script's setting doesn't say what the presenter wears.
+const OUTFITS = [
+  "a smart-casual blazer over a plain tee", "a soft knit jumper", "a crisp white shirt", "a denim jacket over a simple top",
+  "a patterned shirt", "a plain polo shirt", "a relaxed hoodie", "a linen shirt", "a fitted turtleneck", "a casual cardigan",
+];
+const outfitFor = (seed: string) => OUTFITS[[...seed].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % OUTFITS.length];
+
 /** The selfie-style opening frame: the presenter (from their reference photo) in this post's setting. */
-function framePrompt(p: Presenter, setting: string, product: boolean, notes: string[]): string {
+function framePrompt(p: Presenter, setting: string, product: boolean, notes: string[], seed: string): string {
+  const saysClothes = /\b(wear|wears|wearing|dressed|outfit|shirt|jumper|sweater|jacket|blazer|dress|top|hoodie|suit)\b/i.test(setting);
   return [
     "A vertical 9:16 selfie-style frame from a creator video, shot on a phone front camera with a slight wide-angle lens look.",
     p.kind === "self"
       ? `The person is exactly the person in the ${p.photos && p.photos.length > 1 ? "first two reference photos" : "first reference photo"}: the same face, hair, skin tone, age and build. Keep their likeness faithful.`
       : `The person is exactly the person in the first reference photo: the same face, hair, skin tone, age and build (${p.description}).`,
     `Setting and action: ${setting || "a bright, tidy place that suits the brand"}.`,
+    "Only their face, hair and build come from the reference photos: their clothes are different, as described here" + (saysClothes ? "." : `: they wear ${outfitFor(seed)}.`),
     "They look straight into the lens with a warm, natural expression as if mid-sentence; head and shoulders in frame, face in the upper half.",
     "Natural skin texture, casual everyday look, realistic smartphone video quality with soft natural light. Their mouth and face are fully visible and unobstructed.",
     product ? `If they hold or show the product, it must match the other reference photo${notes.length > 1 ? "s" : ""} exactly: identical shape, materials, proportions, colour and every detail.${notes.length ? ` ${notes.join(" ")}` : ""}` : "",
@@ -169,7 +178,7 @@ async function startTalkMedia(brand: Brand, post: Post, previous?: PostSpec): Pr
   try {
     if (!a.image) {
       const refs = post.spec.showsProduct ? brand.settings.references : [];
-      const job = await queueReferenceImage(framePrompt(p, scene.imagePrompt, refs.length > 0, refs.map((r) => r.note).filter(Boolean)), [...(p.photos?.length ? p.photos.slice(0, 2) : [p.image]), ...refs.map((r) => r.url)].slice(0, 4), "9:16");
+      const job = await queueReferenceImage(framePrompt(p, scene.imagePrompt, refs.length > 0, refs.map((r) => r.note).filter(Boolean), post.id), [...(p.photos?.length ? p.photos.slice(0, 2) : [p.image]), ...refs.map((r) => r.url)].slice(0, 4), "9:16");
       await insertMedia({ brand_id: brand.id, post_id: post.id, role: "scene:0:image", kind: "image", status: "pending", source: "ai", url: null, description: scene.imagePrompt.slice(0, 300), fal_endpoint: job.endpoint, fal_request_id: job.requestId });
     }
     if (!a.voice) {

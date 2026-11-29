@@ -47,7 +47,7 @@ const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(
 function CopyField({ label, text, limit }: { label: string; text: string; limit?: number }) {
   const [done, setDone] = useState(false);
   return (
-    <div className="adcopy">
+    <div className="promo-copy">
       <div className="row" style={{ justifyContent: "space-between" }}>
         <span className="small muted">{label}{limit ? ` · ${text.length}/${limit}` : ""}</span>
         <button type="button" className="linkbtn" onClick={async () => { await navigator.clipboard.writeText(text).catch(() => undefined); setDone(true); setTimeout(() => setDone(false), 1500); }}>{done ? "Copied" : "Copy"}</button>
@@ -92,7 +92,7 @@ export function AdSetView({ brand, initial, photos, owner, country }: { brand: B
     if (ad.image_url || !ad.media_id || ad.photo_status === "failed") return;
     const t = setTimeout(async () => {
       await fetch(`/api/media/${ad.media_id}`).catch(() => undefined);
-      const res = await fetch(`/api/ads/${ad.id}`);
+      const res = await fetch(`/api/creative/${ad.id}`);
       if (res.ok) setAd(await res.json());
     }, 5000);
     return () => clearTimeout(t);
@@ -100,7 +100,7 @@ export function AdSetView({ brand, initial, photos, owner, country }: { brand: B
 
   async function save(spec: AdSpec) {
     setBusy("save");
-    const res = await fetch(`/api/ads/${ad.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ spec }) });
+    const res = await fetch(`/api/creative/${ad.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ spec }) });
     const data = await res.json().catch(() => ({}));
     setBusy(null);
     if (!res.ok) return setMessage(data.error ?? "Could not save.");
@@ -109,7 +109,7 @@ export function AdSetView({ brand, initial, photos, owner, country }: { brand: B
 
   async function newPhoto(mediaId?: string) {
     setBusy("photo"); setMessage("");
-    const res = await fetch(`/api/ads/${ad.id}/photo`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(mediaId ? { mediaId } : {}) });
+    const res = await fetch(`/api/creative/${ad.id}/photo`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(mediaId ? { mediaId } : {}) });
     const data = await res.json().catch(() => ({}));
     setBusy(null);
     if (!res.ok) return setMessage(data.error ?? "Could not change the photo.");
@@ -178,7 +178,7 @@ export function AdSetView({ brand, initial, photos, owner, country }: { brand: B
           const el = await staged(v, s, false);
           if (!el) throw new Error("Could not draw the ad.");
           const jpg = await exportNode(el, AD_SIZES[s].w, AD_SIZES[s].h, "jpeg");
-          const up = await upload(`brands/${brand.id}/ads/${ad.id}-ad${i + 1}-${s}.jpg`, jpg, { access: "public", handleUploadUrl: "/api/media/upload", contentType: "image/jpeg" });
+          const up = await upload(`brands/${brand.id}/creative/${ad.id}-ad${i + 1}-${s}.jpg`, jpg, { access: "public", handleUploadUrl: "/api/media/upload", contentType: "image/jpeg" });
           urls[key] = up.url;
         }
         out.push(urls);
@@ -191,13 +191,13 @@ export function AdSetView({ brand, initial, photos, owner, country }: { brand: B
 
   async function remove() {
     if (!confirm("Delete this ad set?")) return;
-    await fetch(`/api/ads/${ad.id}`, { method: "DELETE" });
-    router.push(`/b/${brand.id}/ads`);
+    await fetch(`/api/creative/${ad.id}`, { method: "DELETE" });
+    router.push(`/b/${brand.id}/promote`);
   }
 
   return (
     <div className="wrap">
-      <p className="small"><Link href={`/b/${brand.id}/ads`}>← All ads</Link></p>
+      <p className="small"><Link href={`/b/${brand.id}/promote`}>← All ads</Link></p>
       <div className="head">
         <div>
           <h1 className="title">{ad.spec.title}</h1>
@@ -210,7 +210,7 @@ export function AdSetView({ brand, initial, photos, owner, country }: { brand: B
         </div>
       </div>
 
-      <details className="card adtips">
+      <details className="card promo-tips">
         <summary><strong>How to get the best results from these ads</strong></summary>
         <pre>{HOW_TO_RUN}</pre>
       </details>
@@ -219,7 +219,7 @@ export function AdSetView({ brand, initial, photos, owner, country }: { brand: B
       {ad.video_url && <p className="small muted" style={{ margin: "0 0 12px" }}>These ads use your video: the animated versions play it behind the text.</p>}
       <MetaLaunch brandId={brand.id} ad={ad} owner={owner} country={country} ready={photoReady} exportImages={exportForMeta} onLaunched={(launch) => setAd({ ...ad, launch })} />
 
-      <div className="row adbar">
+      <div className="row promo-bar">
         <div className="seg" role="group" aria-label="Still or animated">
           <button type="button" aria-pressed={!motion} onClick={() => setMotion(false)}>Still</button>
           <button type="button" aria-pressed={motion} onClick={() => { setMotion(true); setReplay((n) => n + 1); }}>Animated</button>
@@ -234,39 +234,39 @@ export function AdSetView({ brand, initial, photos, owner, country }: { brand: B
       </div>
       <p className="small muted" style={{ margin: "0 0 12px" }}>{AD_SIZES[size].label} · {AD_SIZES[size].w}×{AD_SIZES[size].h} · {AD_SIZES[size].use}.{motion ? ` Animated: an ${AD_SECONDS}-second MP4${ad.video_url ? " with your clip behind the text" : ""}. ` : " "}{motion && <button type="button" className="linkbtn" onClick={() => setReplay((n) => n + 1)}>Replay</button>}</p>
       {!photoReady && !!ad.media_id && ad.photo_status !== "failed" && (
-        <div className="adstatus" role="status">
+        <div className="promo-status" role="status">
           <span className="spinner" aria-hidden="true" />
           <div><strong>Your 3 ads are written. Now making their photo…</strong><span>This usually takes 20–40 seconds and the ads update here by themselves. You can leave this page; it carries on without you.</span></div>
         </div>
       )}
       {!photoReady && (ad.photo_status === "failed" || !ad.media_id) && (
-        <div className="adstatus adstatus-bad" role="alert">
+        <div className="promo-status promo-status-bad" role="alert">
           <div>
             <strong>The ads are written, but their photo couldn&rsquo;t be made.</strong>
             <span>{ad.issue ?? "The photo didn't start."} Choose one of your own photos with &ldquo;Use another photo&rdquo; above (that works straight away), or try &ldquo;New AI photo&rdquo; again later.</span>
           </div>
         </div>
       )}
-      {photoReady && !message && busy === null && <p className="small adready">✓ Ready: 3 ads in 4 sizes. Download them, or switch to Animated to see the video versions.</p>}
+      {photoReady && !message && busy === null && <p className="small promo-ready">✓ Ready: 3 ads in 4 sizes. Download them, or switch to Animated to see the video versions.</p>}
       {message && <p className="small" role="status">{message}</p>}
 
-      <div className="adgrid">
+      <div className="promo-grid">
         {ad.spec.variants.map((v, i) => {
           const shown = editing === i && draft ? draft : v;
           return (
-            <section key={i} className="card stack advar">
+            <section key={i} className="card stack promo-var">
               <div className="row" style={{ justifyContent: "space-between" }}>
                 <strong>Ad {i + 1} · {ANGLES[v.angle]}</strong>
                 <span className="chip">{v.cta}</span>
               </div>
               <ScaledAd brand={brand.profile} variant={shown} size={size} photo={ad.image_url} logoOnLight={brand.logo_on_light} logoOnDark={brand.logo_on_dark} canvasRef={(el) => { refs.current[i] = el; }} motion={motion} video={ad.video_url} replayKey={`${size}-${motion}-${replay}`} />
               <p className="small muted" style={{ margin: 0 }}>{v.why}</p>
-              <ul className="adchecks">
+              <ul className="promo-checks">
                 {checks(shown, hasLogo, photoReady, motion).map((c) => <li key={c.text} className={c.ok ? "ok" : "warn"}>{c.text}</li>)}
               </ul>
 
               {editing === i && draft ? (
-                <div className="stack adedit">
+                <div className="stack promo-edit">
                   <label>Headline on the ad<input type="text" value={draft.hook} maxLength={70} onChange={(e) => setDraft({ ...draft, hook: e.target.value })} /></label>
                   <label>Line under it<input type="text" value={draft.support} maxLength={90} onChange={(e) => setDraft({ ...draft, support: e.target.value })} /></label>
                   <label>Offer badge<input type="text" value={draft.badge} maxLength={40} onChange={(e) => setDraft({ ...draft, badge: e.target.value })} /></label>
@@ -282,11 +282,11 @@ export function AdSetView({ brand, initial, photos, owner, country }: { brand: B
                 </div>
               ) : (
                 <>
-                  <h3 className="adh">Facebook and Instagram</h3>
+                  <h3 className="promo-h">Facebook and Instagram</h3>
                   <CopyField label="Primary text" text={v.meta.primaryText} />
                   <CopyField label="Headline" text={v.meta.headline} limit={40} />
                   {v.meta.description && <CopyField label="Description" text={v.meta.description} limit={30} />}
-                  <h3 className="adh">LinkedIn</h3>
+                  <h3 className="promo-h">LinkedIn</h3>
                   <CopyField label="Introductory text" text={v.linkedin.introText} limit={150} />
                   <CopyField label="Headline" text={v.linkedin.headline} limit={70} />
                   <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>

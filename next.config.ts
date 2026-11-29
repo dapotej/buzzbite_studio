@@ -17,6 +17,13 @@ const nextConfig: NextConfig = {
   // Calendar thumbnails load resized copies of photos stored in Vercel Blob.
   images: { remotePatterns: [{ protocol: "https", hostname: "*.public.blob.vercel-storage.com" }], formats: ["image/webp"] },
   poweredByHeader: false,
+  // The ads section moved to /promote (ad blockers hide or block pages and calls under /ads).
+  async redirects() {
+    return [
+      { source: "/b/:id/ads", destination: "/b/:id/promote", permanent: true },
+      { source: "/b/:id/ads/:adId", destination: "/b/:id/promote/:adId", permanent: true },
+    ];
+  },
   async headers() {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },

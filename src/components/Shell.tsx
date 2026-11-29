@@ -40,7 +40,7 @@ export async function Shell({ brand, brands, current, reviewCount, children }: {
     ["results", `/b/${brand.id}/results`, "Results"],
     ["trends", `/b/${brand.id}/trends`, "Trend radar"],
     ["media", `/b/${brand.id}/media`, "Photos & video"],
-    ["ads", `/b/${brand.id}/ads`, "Ads"],
+    ["ads", `/b/${brand.id}/promote`, "Ads"],
     ["kit", `/b/${brand.id}/kit`, "Brand kit"],
   ];
   return (

@@ -53,50 +53,50 @@ export function AdCanvas({ brand, variant: v, size, photo, logoOnLight, logoOnDa
     "--display": `'${brand.fonts.display}', 'Poppins', system-ui, sans-serif`,
     "--body": `'${brand.fonts.body}', 'Inter', system-ui, sans-serif`,
   } as CSSProperties;
-  const long = v.hook.replace(/\*/g, "").length > 34 ? " ad-long" : "";
+  const long = v.hook.replace(/\*/g, "").length > 34 ? " cr-long" : "";
   // The note layout is light; the others sit on a photo or the brand colour.
   const onDark = v.layout !== "note" && !(v.layout === "proof" && inkOn(primary, dark) !== "#FFFFFF");
   const logo = onDark ? logoOnDark ?? logoOnLight : logoOnLight ?? logoOnDark;
-  const mark = logo ? <img className="ad-logo" src={logo} alt={brand.name} /> : <span className="ad-word">{brand.name}</span>;
+  const mark = logo ? <img className="cr-logo" src={logo} alt={brand.name} /> : <span className="cr-word">{brand.name}</span>;
   const lightLogo = logoOnLight ?? logoOnDark;
-  const lightMark = lightLogo ? <img className="ad-logo" src={lightLogo} alt={brand.name} /> : <span className="ad-word" style={{ color: dark }}>{brand.name}</span>;
+  const lightMark = lightLogo ? <img className="cr-logo" src={lightLogo} alt={brand.name} /> : <span className="cr-word" style={{ color: dark }}>{brand.name}</span>;
   const pic = motion && video
-    ? <video className="ad-photo ad-video" src={video} poster={photo ?? undefined} crossOrigin="anonymous" muted loop playsInline autoPlay preload="auto" />
-    : photo && !broken ? <img ref={imgRef} className="ad-photo" src={viaApp(photo)} alt="" onError={() => setBroken(true)} />
-    : <div className="ad-photo ad-nophoto"><span>{broken ? "The photo didn't load. Refresh the page, or choose another photo." : "Making the photo…"}</span></div>;
-  const cta = <span className="ad-cta">{v.cta}<i aria-hidden="true">→</i></span>;
-  const badge = v.badge ? <span className="ad-badge">{v.badge}</span> : null;
-  const proof = v.proof ? <span className="ad-pf"><b aria-hidden="true">✓</b>{v.proof}</span> : null;
+    ? <video className="cr-photo cr-video" src={video} poster={photo ?? undefined} crossOrigin="anonymous" muted loop playsInline autoPlay preload="auto" />
+    : photo && !broken ? <img ref={imgRef} className="cr-photo" src={viaApp(photo)} alt="" onError={() => setBroken(true)} />
+    : <div className="cr-photo cr-nophoto"><span>{broken ? "The photo didn't load. Refresh the page, or choose another photo." : "Making the photo…"}</span></div>;
+  const cta = <span className="cr-cta">{v.cta}<i aria-hidden="true">→</i></span>;
+  const badge = v.badge ? <span className="cr-badge">{v.badge}</span> : null;
+  const proof = v.proof ? <span className="cr-pf"><b aria-hidden="true">✓</b>{v.proof}</span> : null;
   const copy = (
-    <div className="ad-copy">
+    <div className="cr-copy">
       {v.layout !== "proof" && proof}
-      <h1 className="ad-hook"><Md text={v.hook} words={motion} /></h1>
-      {v.support && <p className="ad-support">{v.support}</p>}
+      <h1 className="cr-hook"><Md text={v.hook} words={motion} /></h1>
+      {v.support && <p className="cr-support">{v.support}</p>}
       {cta}
     </div>
   );
-  const cls = `ad ad-${size} ad-${v.layout}${long}${motion ? " ad-motion" : ""} ${lookClasses(brand.look)}`;
+  const cls = `cr cr-${size} cr-${v.layout}${long}${motion ? " cr-motion" : ""} ${lookClasses(brand.look)}`;
 
   if (v.layout === "split") {
     return (
       <div className={cls} style={vars}>
-        <div className="ad-media">{pic}<div className="ad-mark ad-pill">{lightMark}</div>{badge}</div>
-        <div className="ad-panel">{copy}</div>
+        <div className="cr-media">{pic}<div className="cr-mark cr-pill">{lightMark}</div>{badge}</div>
+        <div className="cr-panel">{copy}</div>
       </div>
     );
   }
   if (v.layout === "proof") {
     return (
       <div className={cls} style={vars}>
-        <div className="ad-mark">{mark}</div>
+        <div className="cr-mark">{mark}</div>
         {badge}
-        <div className="ad-proofbox">
-          <p className="ad-bigproof">{v.proof}</p>
-          <h1 className="ad-hook"><Md text={v.hook} words={motion} /></h1>
-          {v.support && <p className="ad-support">{v.support}</p>}
+        <div className="cr-proofbox">
+          <p className="cr-bigproof">{v.proof}</p>
+          <h1 className="cr-hook"><Md text={v.hook} words={motion} /></h1>
+          {v.support && <p className="cr-support">{v.support}</p>}
           {cta}
         </div>
-        <div className="ad-media">{pic}</div>
+        <div className="cr-media">{pic}</div>
       </div>
     );
   }
@@ -104,15 +104,15 @@ export function AdCanvas({ brand, variant: v, size, photo, logoOnLight, logoOnDa
     const avatar = logoOnLight ?? logoOnDark;
     return (
       <div className={cls} style={vars}>
-        <div className="ad-card">
-          <div className="ad-who">
-            <span className="ad-avatar">{avatar ? <img src={avatar} alt="" /> : brand.name.slice(0, 1)}</span>
+        <div className="cr-card">
+          <div className="cr-who">
+            <span className="cr-avatar">{avatar ? <img src={avatar} alt="" /> : brand.name.slice(0, 1)}</span>
             <span><b>{brand.name}</b><small>{brand.website.replace(/^https?:\/\//, "").replace(/\/$/, "")}</small></span>
           </div>
           {proof}
-          <h1 className="ad-hook"><Md text={v.hook} words={motion} /></h1>
-          {v.support && <p className="ad-support">{v.support}</p>}
-          <div className="ad-media">{pic}{badge}</div>
+          <h1 className="cr-hook"><Md text={v.hook} words={motion} /></h1>
+          {v.support && <p className="cr-support">{v.support}</p>}
+          <div className="cr-media">{pic}{badge}</div>
           {cta}
         </div>
       </div>
@@ -122,8 +122,8 @@ export function AdCanvas({ brand, variant: v, size, photo, logoOnLight, logoOnDa
   return (
     <div className={cls} style={vars}>
       {pic}
-      <div className="ad-shade" />
-      <div className="ad-mark">{mark}</div>
+      <div className="cr-shade" />
+      <div className="cr-mark">{mark}</div>
       {badge}
       {copy}
     </div>

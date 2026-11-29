@@ -313,7 +313,7 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
             {[["new_photo", "New photo"], ["make_video", "Make it a video"], ["make_carousel", "Make it a carousel"], ["make_reel", "Make it a reel"], ["make_talk", "Make it a talking video"], ["shorter", "Shorter caption"], ["different_design", "Different design"]].filter(([a]) => !(a === "make_carousel" && p.spec.template === "carousel") && !(a === "make_video" && isVideoPost(p.spec)) && !(a === "make_reel" && p.spec.template === "reel" && !p.spec.talk) && !(a === "make_talk" && (p.spec.talk || !brand.presenters.length))).map(([a, label]) => (
               <button key={a} type="button" disabled={busy !== null || making} onClick={() => revise({ action: a }, a)}>{busy === a ? "Working…" : label}</button>
             ))}
-            <Link href={`/b/${brand.id}/ads?post=${p.id}`} className="quick-link">Make an ad from this</Link>
+            <Link href={`/b/${brand.id}/promote?post=${p.id}`} className="quick-link">Make an ad from this</Link>
           </div>
           {editing && (
             <EditText spec={p.spec} slide={slide} busy={busy !== null} onPreview={setPreview}
