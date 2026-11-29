@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ScaledAd } from "./AdPreview";
 import { AD_GOALS, type AdGoal, type AdSet, type Brand, type LibraryItem } from "@/lib/types";
 
@@ -15,6 +15,12 @@ export function AdsStudio({ brand, ads, photos, allowance, fromPost }: { brand: 
   const [mediaId, setMediaId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    if (!busy) return setSeconds(0);
+    const t = setInterval(() => setSeconds((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [busy]);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
@@ -70,8 +76,14 @@ export function AdsStudio({ brand, ads, photos, allowance, fromPost }: { brand: 
           </select>
         </label>}
         {error && <p className="error" role="alert">{error}</p>}
+        {busy && (
+          <div className="adstatus" role="status">
+            <span className="spinner" aria-hidden="true" />
+            <div><strong>Writing your 3 ads… {seconds}s</strong><span>{seconds < 40 ? "This takes up to a minute. Keep this page open; the ads open by themselves when they're ready." : "Nearly there: still writing. Keep this page open."}</span></div>
+          </div>
+        )}
         <div className="row" style={{ justifyContent: "flex-end" }}>
-          <button className="btn btn-ink" type="submit" disabled={busy}>{busy ? "Writing your ads… (about 30 seconds)" : "Make 3 ads"}</button>
+          <button className="btn btn-ink" type="submit" disabled={busy}>{busy ? "Writing…" : "Make 3 ads"}</button>
         </div>
       </form>
 

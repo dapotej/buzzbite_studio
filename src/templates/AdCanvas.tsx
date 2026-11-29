@@ -1,6 +1,10 @@
-import type { CSSProperties } from "react";
+"use client";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { inkOn, lookClasses } from "./PostCanvas";
 import { AD_SIZES, type AdSize, type AdVariant, type BrandProfile } from "@/lib/types";
+
+/** Stored photos load through the app's own image route: same site, so the browser never blocks them, and resized. */
+const viaApp = (src: string) => (/^https:\/\/[^/]+\.public\.blob\.vercel-storage\.com\//.test(src) ? `/_next/image?url=${encodeURIComponent(src)}&w=1080&q=85` : src);
 
 /** Renders *highlighted* words as accent spans; for motion, every word is its own span so words can arrive one by one. */
 function Md({ text, words = false }: { text: string; words?: boolean }) {
@@ -30,6 +34,14 @@ type Props = {
  */
 export function AdCanvas({ brand, variant: v, size, photo, logoOnLight, logoOnDark, motion = false, video = null }: Props) {
   const { w, h } = AD_SIZES[size];
+  const [broken, setBroken] = useState(false);
+  const imgRef = useRef<HTMLImageElement>(null);
+  // A photo that failed before the page's script loaded never fires onError: check it once mounted.
+  useEffect(() => {
+    setBroken(false);
+    const i = imgRef.current;
+    if (i && i.complete && i.naturalWidth === 0) setBroken(true);
+  }, [photo]);
   const { primary, dark, light } = brand.colors;
   const sup = (brand.colors.supporting ?? []).filter((c) => /^#[0-9a-f]{6}$/i.test(c));
   const accent = sup[0] ?? primary;
@@ -50,7 +62,8 @@ export function AdCanvas({ brand, variant: v, size, photo, logoOnLight, logoOnDa
   const lightMark = lightLogo ? <img className="ad-logo" src={lightLogo} alt={brand.name} /> : <span className="ad-word" style={{ color: dark }}>{brand.name}</span>;
   const pic = motion && video
     ? <video className="ad-photo ad-video" src={video} poster={photo ?? undefined} crossOrigin="anonymous" muted loop playsInline autoPlay preload="auto" />
-    : photo ? <img className="ad-photo" src={photo} crossOrigin="anonymous" alt="" /> : <div className="ad-photo ad-nophoto"><span>Photo on its way…</span></div>;
+    : photo && !broken ? <img ref={imgRef} className="ad-photo" src={viaApp(photo)} alt="" onError={() => setBroken(true)} />
+    : <div className="ad-photo ad-nophoto"><span>{broken ? "The photo didn't load. Refresh the page, or choose another photo." : "Making the photo…"}</span></div>;
   const cta = <span className="ad-cta">{v.cta}<i aria-hidden="true">→</i></span>;
   const badge = v.badge ? <span className="ad-badge">{v.badge}</span> : null;
   const proof = v.proof ? <span className="ad-pf"><b aria-hidden="true">✓</b>{v.proof}</span> : null;

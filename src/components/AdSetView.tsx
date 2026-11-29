@@ -195,7 +195,18 @@ export function AdSetView({ brand, initial, photos }: { brand: Brand; initial: A
         </div>
       </div>
       <p className="small muted" style={{ margin: "0 0 12px" }}>{AD_SIZES[size].label} · {AD_SIZES[size].w}×{AD_SIZES[size].h} · {AD_SIZES[size].use}.{motion ? ` Animated: an ${AD_SECONDS}-second MP4${ad.video_url ? " with your clip behind the text" : ""}. ` : " "}{motion && <button type="button" className="linkbtn" onClick={() => setReplay((n) => n + 1)}>Replay</button>}</p>
-      {ad.photo_status === "failed" && !ad.image_url && <p className="error">The photo could not be made. Choose another photo or try a new AI photo.</p>}
+      {!photoReady && ad.photo_status !== "failed" && (
+        <div className="adstatus" role="status">
+          <span className="spinner" aria-hidden="true" />
+          <div><strong>Your 3 ads are written. Now making their photo…</strong><span>This usually takes 20–40 seconds and the ads update here by themselves. You can leave this page; it carries on without you.</span></div>
+        </div>
+      )}
+      {ad.photo_status === "failed" && !ad.image_url && (
+        <div className="adstatus adstatus-bad" role="alert">
+          <div><strong>The photo couldn&rsquo;t be made.</strong><span>The ads and their text are fine. Choose a photo from your library above, or try a new AI photo.</span></div>
+        </div>
+      )}
+      {photoReady && !message && busy === null && <p className="small adready">✓ Ready: 3 ads in 4 sizes. Download them, or switch to Animated to see the video versions.</p>}
       {message && <p className="small" role="status">{message}</p>}
 
       <div className="adgrid">

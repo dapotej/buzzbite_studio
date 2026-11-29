@@ -531,3 +531,10 @@ table.leads th { font-size: 12px; text-transform: uppercase; letter-spacing: .04
 .adedit input, .adedit textarea, .adedit select { width: 100%; }
 .adtips summary { cursor: pointer; }
 .adtips pre { white-space: pre-wrap; font: inherit; font-size: 14px; line-height: 1.55; margin: 10px 0 0; }
+.adstatus { display: flex; gap: 14px; align-items: center; background: var(--accent-soft, #efeafd); border: 1px solid color-mix(in srgb, var(--accent, #5b2bd9) 25%, transparent); border-radius: 14px; padding: 14px 16px; margin: 0 0 14px; }
+.adstatus div { display: grid; gap: 2px; font-size: 14px; }
+.adstatus span:not(.spinner) { color: var(--muted); }
+.adstatus-bad { background: #fff3f0; border-color: #f3c2b6; }
+.spinner { width: 22px; height: 22px; flex: none; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--accent, #5b2bd9) 25%, transparent); border-top-color: var(--accent, #5b2bd9); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.adready { color: var(--ok, #1f8a4c); font-weight: 600; margin: 0 0 12px; }
