@@ -580,3 +580,8 @@ table.leads th { font-size: 12px; text-transform: uppercase; letter-spacing: .04
 .look:disabled { cursor: default; }
 .look-wait { font-size: 12px; color: var(--muted); padding: 6px; text-align: center; }
 @media (max-width: 700px) { .looks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.selfphoto { position: relative; width: 84px; height: 112px; border-radius: 10px; overflow: hidden; background: var(--sunk); display: grid; place-items: center; }
+.selfphoto img { width: 100%; height: 100%; object-fit: cover; }
+.selfphoto button { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; line-height: 1; }
+.selfphoto-add { border: 2px dashed var(--line); font-size: 12px; color: var(--accent); font-weight: 700; cursor: pointer; text-align: center; padding: 6px; }
+.readaloud { margin: 0; padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--sunk); border-radius: 8px; font-size: 14px; line-height: 1.5; }

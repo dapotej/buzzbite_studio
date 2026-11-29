@@ -118,6 +118,6 @@ export async function syncBrand(brandId: string): Promise<number> {
 
 /** Talking videos use an AI presenter: the caption always says so (platform rules and honesty). */
 function withDisclosure(post: Post, caption: string): string {
-  if (!post.spec.talk || /\bAI presenter\b/i.test(caption)) return caption;
-  return `${caption}\n\nPresented by our AI presenter.`;
+  if (!post.spec.talk || /made with ai|ai presenter|ai-generated/i.test(caption)) return caption;
+  return `${caption}\n\nThis video was made with AI.`;
 }

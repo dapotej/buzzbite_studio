@@ -122,6 +122,38 @@ export async function queueVideo(prompt: string, imageUrl: string, postId?: stri
   return { endpoint: VIDEO_MODEL, requestId: res.request_id };
 }
 
+// Voice cloning from a short recording (zero-shot: no training step). The first of these that fal
+// offers is used; FAL_CLONE_MODEL picks one directly.
+const CLONE_CANDIDATES = ["fal-ai/chatterbox/text-to-speech", "resemble-ai/chatterboxhd/text-to-speech", "fal-ai/index-tts-2/text-to-speech", "fal-ai/f5-tts", "fal-ai/dia-tts/voice-clone"];
+type CloneModel = { id: string; text: string; ref: string };
+let cloneModel: CloneModel | null = null;
+
+/** Finds a voice-cloning model on fal and which fields take the text and the recording. */
+async function findCloneModel(): Promise<CloneModel> {
+  if (cloneModel) return cloneModel;
+  const ids = process.env.FAL_CLONE_MODEL ? [process.env.FAL_CLONE_MODEL] : CLONE_CANDIDATES;
+  for (const id of ids) {
+    try {
+      const res = await fetch(`https://fal.ai/api/openapi/queue/openapi.json?endpoint_id=${encodeURIComponent(id)}`, { cache: "no-store" });
+      if (!res.ok) continue;
+      const doc = (await res.json()) as { components?: { schemas?: Record<string, { properties?: Record<string, unknown> }> } };
+      const fields = Object.entries(doc.components?.schemas ?? {}).filter(([n]) => /input$/i.test(n)).flatMap(([, s]) => Object.keys(s.properties ?? {}));
+      const text = ["text", "gen_text", "prompt", "input"].find((f) => fields.includes(f));
+      const ref = ["audio_url", "ref_audio_url", "reference_audio_url", "voice_url", "speaker_audio_url", "audio_prompt_url"].find((f) => fields.includes(f));
+      if (text && ref) return (cloneModel = { id, text, ref });
+    } catch { /* try the next one */ }
+  }
+  throw new MediaError("Speaking in your own voice isn't available right now (no voice-cloning model found). Choose one of the stock voices for now.");
+}
+
+/** Queues speech in the voice of a recording (the account holder's own, with their consent). */
+export async function queueClonedVoice(text: string, referenceUrl: string): Promise<{ endpoint: string; requestId: string }> {
+  await configure();
+  const m = await findCloneModel();
+  const res = await submit(m.id, { input: { [m.text]: text, [m.ref]: referenceUrl }, ...(await hook()) });
+  return { endpoint: m.id, requestId: res.request_id };
+}
+
 /** Queues a talking video: the presenter's photo speaking the voice line. */
 export async function queueTalk(imageUrl: string, audioUrl: string, postId: string): Promise<{ endpoint: string; requestId: string }> {
   await assertTalkAllowed(postId); // plan limit: talking videos per month

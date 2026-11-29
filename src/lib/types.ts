@@ -133,7 +133,16 @@ export function designKey(spec: PostSpec, brandUpdatedAt: string): string {
  * A fictional AI presenter a brand owns, for talking videos: always labelled as AI, never presented
  * as a real customer. `image` is the reference portrait that keeps the face the same in every video.
  */
-export type Presenter = { id: string; name: string; description: string; image: string; voice: string; created_at: string };
+export type Presenter = {
+  id: string; name: string; description: string; image: string; voice: string; created_at: string;
+  /** "self": the account holder's own face and voice, with their consent; "ai" (or missing): a fictional presenter. */
+  kind?: "ai" | "self";
+  /** Self presenters: the uploaded photos of their face (the first is `image`). */
+  photos?: string[];
+  /** A recording of their voice; talking videos then speak in it (voice cloning). */
+  voiceRef?: string | null;
+  consent?: { by: string; at: string } | null;
+};
 
 export type Brand = {
   id: string;

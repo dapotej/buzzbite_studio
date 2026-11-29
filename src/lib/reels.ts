@@ -1,7 +1,7 @@
 import "server-only";
 import { countPendingMedia, getPost, hasLiveMedia, insertMedia, setReelPart, updatePost } from "./db";
 import { LimitError, assertReelAllowed, assertTalkAllowed } from "./limits";
-import { describeFalError, queueMusic, queueReferenceImage, queueTalk, queueVideo, queueVoice } from "./media";
+import { describeFalError, queueClonedVoice, queueMusic, queueReferenceImage, queueTalk, queueVideo, queueVoice } from "./media";
 import { queuePhoto } from "./pipeline";
 import { reelReady, type Brand, type Post, type PostSpec, type Presenter, type ReelAssets } from "./types";
 
@@ -132,7 +132,9 @@ export const presenterFor = (brand: Brand): Presenter | null => brand.presenters
 function framePrompt(p: Presenter, setting: string, product: boolean, notes: string[]): string {
   return [
     "A vertical 9:16 selfie-style frame from a creator video, shot on a phone front camera with a slight wide-angle lens look.",
-    `The person is exactly the person in the first reference photo: the same face, hair, skin tone, age and build (${p.description}).`,
+    p.kind === "self"
+      ? `The person is exactly the person in the ${p.photos && p.photos.length > 1 ? "first two reference photos" : "first reference photo"}: the same face, hair, skin tone, age and build. Keep their likeness faithful.`
+      : `The person is exactly the person in the first reference photo: the same face, hair, skin tone, age and build (${p.description}).`,
     `Setting and action: ${setting || "a bright, tidy place that suits the brand"}.`,
     "They look straight into the lens with a warm, natural expression as if mid-sentence; head and shoulders in frame, face in the upper half.",
     "Natural skin texture, casual everyday look, realistic smartphone video quality with soft natural light. Their mouth and face are fully visible and unobstructed.",
@@ -167,11 +169,11 @@ async function startTalkMedia(brand: Brand, post: Post, previous?: PostSpec): Pr
   try {
     if (!a.image) {
       const refs = post.spec.showsProduct ? brand.settings.references : [];
-      const job = await queueReferenceImage(framePrompt(p, scene.imagePrompt, refs.length > 0, refs.map((r) => r.note).filter(Boolean)), [p.image, ...refs.map((r) => r.url)].slice(0, 4), "9:16");
+      const job = await queueReferenceImage(framePrompt(p, scene.imagePrompt, refs.length > 0, refs.map((r) => r.note).filter(Boolean)), [...(p.photos?.length ? p.photos.slice(0, 2) : [p.image]), ...refs.map((r) => r.url)].slice(0, 4), "9:16");
       await insertMedia({ brand_id: brand.id, post_id: post.id, role: "scene:0:image", kind: "image", status: "pending", source: "ai", url: null, description: scene.imagePrompt.slice(0, 300), fal_endpoint: job.endpoint, fal_request_id: job.requestId });
     }
     if (!a.voice) {
-      const job = await queueVoice(scene.voiceover, p.voice);
+      const job = p.voiceRef ? await queueClonedVoice(scene.voiceover, p.voiceRef) : await queueVoice(scene.voiceover, p.voice);
       await insertMedia({ brand_id: brand.id, post_id: post.id, role: "scene:0:voice", kind: "audio", status: "pending", source: "ai", url: null, description: scene.voiceover.slice(0, 300), fal_endpoint: job.endpoint, fal_request_id: job.requestId });
     }
     if (a.image && a.voice) await startTalk(post.id, a.image, a.voice);

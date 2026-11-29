@@ -154,7 +154,7 @@ export function drawReelFrame(ctx: CanvasRenderingContext2D, r: LoadedReel, t: n
   if (spec.talk) {
     // Disclosure on the video itself: the presenter is AI.
     ctx.font = `700 34px "${display}", sans-serif`;
-    const label = "AI presenter";
+    const label = "Made with AI";
     const w = ctx.measureText(label).width + 40;
     ctx.fillStyle = "rgba(0,0,0,0.55)";
     ctx.beginPath(); ctx.roundRect(REEL_W - w - 48, 96, w, 56, 28); ctx.fill();
