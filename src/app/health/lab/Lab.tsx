@@ -58,7 +58,7 @@ export function Lab({ initial }: { initial: LabRun[] }) {
         <p className="small muted">{usable.length ? "Tick up to 6 models above. One photo and one 15-second voice line go through each; each model is charged by fal." : "Check models first."}</p>
         {test && (
           <div className="stack">
-            <p className="small">Started {new Date(test.created_at).toLocaleString("en-GB")} · {test.state.stage === "assets" ? "making the photo and voice…" : test.state.stage === "videos" ? "models are working (1–10 minutes)…" : "finished"}</p>
+            <p className="small">Started {new Date(test.created_at).toLocaleString("en-GB")} · {test.state.stage === "assets" ? "making the photo and voice…" : test.state.stage === "videos" ? "models are working (1–10 minutes). Keep this page open: it collects the videos as they finish." : "finished"}</p>
             <div className="row" style={{ gap: 12, alignItems: "flex-start", flexWrap: "wrap" }}>
               {test.state.image?.url && <img src={test.state.image.url} alt="Presenter" style={{ width: 160, borderRadius: 10 }} />}
               {test.state.voice?.url && <audio controls src={test.state.voice.url} />}
@@ -71,6 +71,7 @@ export function Lab({ initial }: { initial: LabRun[] }) {
                   <span className="small muted">{j.state === "queued" ? "Working…" : j.state === "done" ? `Done in ${j.seconds}s` : "Failed"}{j.price ? ` · ${j.price}` : ""}</span>
                   {j.url && <video src={j.url} controls playsInline style={{ width: "100%", borderRadius: 10, background: "#000" }} />}
                   {j.error && <p className="error small">{j.error}</p>}
+                  {j.state === "failed" && <button type="button" className="btn btn-ghost" onClick={() => call({ action: "retry", id: test.id, model: j.model }, `retry-${j.model}`)} disabled={busy !== null}>{busy === `retry-${j.model}` ? "Starting…" : "Try again"}</button>}
                 </div>
               ))}
             </div>

@@ -44,7 +44,7 @@ async function save(id: string, state: LabRun["state"]) {
   await sql()`update lab_runs set state = ${JSON.stringify(state)}::jsonb where id = ${id}`;
 }
 
-type Schema = { properties?: Record<string, { type?: string; description?: string; enum?: unknown[] }>; required?: string[] };
+type Schema = { properties?: Record<string, { type?: string; description?: string; enum?: unknown[]; default?: unknown; allOf?: { $ref?: string }[] }>; required?: string[] };
 
 /** The model's input fields, from fal's per-model OpenAPI document. */
 async function inputSchema(id: string): Promise<{ title?: string; schema: Schema } | null> {
@@ -58,15 +58,35 @@ async function inputSchema(id: string): Promise<{ title?: string; schema: Schema
   return schema ? { title: doc.info?.title, schema } : null;
 }
 
+/**
+ * Values for required settings the lab doesn't set itself (e.g. resolution): the model's default,
+ * else 720p when offered, else the first allowed value.
+ */
+async function requiredFill(id: string, set: string[]): Promise<Record<string, unknown>> {
+  const s = await inputSchema(id).catch(() => null);
+  const fill: Record<string, unknown> = {};
+  for (const f of s?.schema.required ?? []) {
+    if (set.includes(f)) continue;
+    const p = s?.schema.properties?.[f];
+    if (p?.default !== undefined) fill[f] = p.default;
+    else if (p?.enum?.length) fill[f] = p.enum.includes("720p") ? "720p" : p.enum[0];
+    else if (/resolution/.test(f)) fill[f] = "720p";
+  }
+  return fill;
+}
+
+let priceNote = "";
 /** Prices from fal's platform API (needs the key). */
 async function prices(ids: string[]): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   try {
     const q = ids.map((id) => `endpoint_id=${encodeURIComponent(id)}`).join("&");
     const res = await fetch(`https://api.fal.ai/v1/models/pricing?${q}`, { headers: { Authorization: `Key ${KEY()}` }, cache: "no-store" });
-    const data = (await res.json().catch(() => ({}))) as { prices?: { endpoint_id: string; unit_price: number; unit: string; currency: string }[] };
+    const text = await res.text();
+    const data = (() => { try { return JSON.parse(text); } catch { return {}; } })() as { prices?: { endpoint_id: string; unit_price: number; unit: string; currency: string }[] };
     for (const p of data.prices ?? []) out[p.endpoint_id] = `${p.unit_price} ${p.currency} per ${p.unit}`;
-  } catch { /* no pricing */ }
+    if (!Object.keys(out).length) priceNote = `Price lookup returned ${res.status}: ${text.slice(0, 200)}`;
+  } catch (e) { priceNote = `Price lookup failed: ${e instanceof Error ? e.message : e}`; }
   return out;
 }
 
@@ -108,7 +128,8 @@ export async function checkModels(): Promise<LabRun> {
       note: fields.some((f) => /video_url/.test(f)) && !fields.some((f) => /image/.test(f)) ? "Needs a video, not a photo (lip-sync onto footage)." : undefined,
     });
   }
-  const [row] = await sql()`insert into lab_runs (kind, state) values ('models', ${JSON.stringify({ models, found, searchNote: note })}::jsonb) returning *`;
+  const searchNote = [note, priceNote].filter(Boolean).join(" ") || undefined;
+  const [row] = await sql()`insert into lab_runs (kind, state) values ('models', ${JSON.stringify({ models, found, searchNote })}::jsonb) returning *`;
   return { id: row.id as string, kind: "models", state: row.state as LabRun["state"], created_at: new Date(row.created_at as string).toISOString() };
 }
 
@@ -147,10 +168,7 @@ export async function advanceTest(id: string): Promise<void> {
         const job: LabJob = { model: m.id, state: "queued", startedAt: new Date().toISOString(), price: m.price };
         try {
           if (!m.image || !m.audio) throw new Error(`Couldn't tell which fields take the photo and audio (fields: ${m.fields.join(", ")}).`);
-          const input: Record<string, unknown> = { [m.image]: state.image.url, [m.audio]: state.voice.url };
-          if (m.prompt) input[m.prompt] = "A person talking naturally to the camera, selfie style, subtle natural head movement and expressions.";
-          const res = await fal.queue.submit(m.id, { input });
-          job.requestId = res.request_id;
+          job.requestId = await submitTo(m, state.image.url, state.voice.url);
         } catch (e) {
           job.state = "failed";
           job.error = describe(e);
@@ -182,6 +200,35 @@ export async function advanceTest(id: string): Promise<void> {
     job.seconds = Math.round((Date.parse(job.finishedAt) - Date.parse(job.startedAt)) / 1000);
   }
   if ((state.jobs ?? []).every((j) => j.state !== "queued")) state.stage = "done";
+  await save(id, state);
+}
+
+async function submitTo(m: LabModel, image: string, audio: string): Promise<string> {
+  if (!m.image || !m.audio) throw new Error(`Couldn't tell which fields take the photo and audio (fields: ${m.fields.join(", ")}).`);
+  const input: Record<string, unknown> = { [m.image]: image, [m.audio]: audio };
+  if (m.prompt) input[m.prompt] = "A person talking naturally to the camera, selfie style, subtle natural head movement and expressions.";
+  Object.assign(input, await requiredFill(m.id, Object.keys(input)));
+  const res = await fal.queue.submit(m.id, { input });
+  return res.request_id;
+}
+
+/** Sends the same photo and voice to one model again. */
+export async function retryJob(id: string, model: string): Promise<void> {
+  const [row] = await sql()`select * from lab_runs where id = ${id}`;
+  if (!row) return;
+  const state = row.state as LabRun["state"];
+  const m = ((await listRuns()).find((r) => r.kind === "models")?.state.models ?? []).find((x) => x.id === model);
+  if (!m || !state.image?.url || !state.voice?.url) return;
+  fal.config({ credentials: KEY() });
+  const job: LabJob = { model, state: "queued", startedAt: new Date().toISOString(), price: m.price };
+  try {
+    job.requestId = await submitTo(m, state.image.url, state.voice.url);
+  } catch (e) {
+    job.state = "failed";
+    job.error = describe(e);
+  }
+  state.jobs = [...(state.jobs ?? []).filter((j) => j.model !== model), job];
+  if (job.state === "queued") state.stage = "videos";
   await save(id, state);
 }
 
