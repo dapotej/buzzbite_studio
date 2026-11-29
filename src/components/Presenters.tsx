@@ -102,7 +102,7 @@ export function Presenters({ brand }: { brand: Brand }) {
         <section className="card stack">
           <h2>New presenter</h2>
           <label className="field">Name<span className="hint">Used in Buzzbite only, e.g. &ldquo;Ada&rdquo;.</span><input type="text" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></label>
-          <label className="field">What they look like<span className="hint">Age, look, style and personality. Describe a fictional person, never a real or famous one.</span>
+          <label className="field">What they look like<span className="hint">Age, face, hair, clothing style and personality, as you&rsquo;d brief a presenter. Describe a fictional person, never a real or famous one. Descriptions of body shape or revealing clothing are declined by the image service.</span>
             <textarea rows={3} maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="A friendly Nigerian woman in her early thirties, natural curly hair, smart-casual blazer, warm and upbeat" />
           </label>
           <div><button type="button" className="btn btn-ink" onClick={makeLooks} disabled={busy !== null || description.trim().length < 10}>{busy === "looks" ? "Starting…" : looks.length ? "Make four new looks" : "Make four looks"}</button></div>
@@ -117,6 +117,13 @@ export function Presenters({ brand }: { brand: Brand }) {
                 ))}
               </div>
             </div>
+          )}
+          {looks.length > 0 && looks.every((m) => m.status === "failed") && (
+            <p className="error" role="alert">
+              {looks[0].error?.includes("safety")
+                ? "The image service declined this description under its safety rules. Describe their face, hair, age, clothing style and personality, without body shape or revealing clothing, then make four new looks."
+                : `The looks couldn't be made: ${looks[0].error ?? "unknown error"}. Try again in a minute.`}
+            </p>
           )}
           <div className="row" style={{ gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
             <label className="field" style={{ minWidth: 240 }}>Voice

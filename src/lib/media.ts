@@ -149,7 +149,10 @@ export async function checkJob(endpoint: string, requestId: string, kind: "image
   try {
     data = (await fal.queue.result(endpoint, { requestId })).data as Record<string, unknown>;
   } catch (e) {
-    return { state: "failed", error: `The generation failed: ${e instanceof Error ? e.message : String(e)}` };
+    // fal puts the reason in the error's body (e.g. a safety refusal); say it in plain words.
+    const why = describeFalError(e);
+    const refused = /safety|content|policy|nsfw|moderat|flagged|not allowed/i.test(why + JSON.stringify((e as { body?: unknown }).body ?? ""));
+    return { state: "failed", error: refused ? "The image service declined this request under its safety rules." : `The generation failed: ${why}` };
   }
   const src =
     kind === "image"
