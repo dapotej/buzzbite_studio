@@ -8,6 +8,7 @@ import { AD_SIZES, type AdSize, type AdVariant, type BrandProfile } from "@/lib/
 export function ScaledAd(props: {
   brand: BrandProfile; variant: AdVariant; size: AdSize; photo: string | null;
   logoOnLight: string | null; logoOnDark: string | null; canvasRef?: React.Ref<HTMLDivElement>;
+  motion?: boolean; video?: string | null; replayKey?: number | string;
 }) {
   const { w, h } = AD_SIZES[props.size];
   const box = useRef<HTMLDivElement>(null);
@@ -22,9 +23,9 @@ export function ScaledAd(props: {
   }, [w]);
   return (
     <div className="thumb" ref={box} style={{ aspectRatio: `${w} / ${h}` }}>
-      <div className="scaler" style={{ transform: `scale(${scale})`, visibility: scale ? "visible" : "hidden" }}>
+      <div className="scaler" key={props.replayKey} style={{ transform: `scale(${scale})`, visibility: scale ? "visible" : "hidden" }}>
         <div ref={props.canvasRef}>
-          <AdCanvas brand={props.brand} variant={props.variant} size={props.size} photo={props.photo} logoOnLight={props.logoOnLight} logoOnDark={props.logoOnDark} />
+          <AdCanvas brand={props.brand} variant={props.variant} size={props.size} photo={props.photo} logoOnLight={props.logoOnLight} logoOnDark={props.logoOnDark} motion={props.motion} video={props.video} />
         </div>
       </div>
     </div>

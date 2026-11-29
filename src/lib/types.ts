@@ -353,6 +353,6 @@ export type AdSpec = z.infer<typeof AdSpecSchema>;
 
 export type AdSet = {
   id: string; brand_id: string; post_id: string | null; goal: AdGoal; brief: string; offer: string; link: string;
-  spec: AdSpec; image_url: string | null; media_id: string | null; photo_status: "ready" | "pending" | "failed" | null;
+  spec: AdSpec; image_url: string | null; video_url: string | null; media_id: string | null; photo_status: "ready" | "pending" | "failed" | null;
   created_at: string;
 };

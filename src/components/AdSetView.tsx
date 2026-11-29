@@ -4,16 +4,17 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ScaledAd } from "./AdPreview";
 import { AdCanvas } from "@/templates/AdCanvas";
-import { downloadBlob, ensureFonts, exportNode, zipFiles } from "@/lib/export";
+import { downloadBlob, ensureFonts, exportMp4, exportNode, zipFiles } from "@/lib/export";
 import { AD_CTAS, AD_GOALS, AD_SIZES, type AdSet, type AdSize, type AdSpec, type AdVariant, type Brand, type LibraryItem } from "@/lib/types";
 
 const ANGLES: Record<AdVariant["angle"], string> = {
   benefit: "Benefit", pain: "Problem it solves", proof: "Proof", offer: "Offer", objection: "Answers a doubt", how: "How it works",
 };
 const SIZES = Object.keys(AD_SIZES) as AdSize[];
+const AD_SECONDS = 8;
 
 /** What a good-performing ad gets right, checked for this one. */
-function checks(v: AdVariant, hasLogo: boolean, photoReady: boolean): { ok: boolean; text: string }[] {
+function checks(v: AdVariant, hasLogo: boolean, photoReady: boolean, motion: boolean): { ok: boolean; text: string }[] {
   const words = v.hook.replace(/\*/g, "").trim().split(/\s+/).filter(Boolean).length;
   const firstSentence = v.meta.primaryText.split(/(?<=[.?!])\s/)[0] ?? "";
   return [
@@ -22,6 +23,7 @@ function checks(v: AdVariant, hasLogo: boolean, photoReady: boolean): { ok: bool
     { ok: true, text: `One clear button: ${v.cta}` },
     { ok: hasLogo, text: hasLogo ? "Your logo is on every size" : "Add your logo in the Brand kit so people know it's you" },
     { ok: true, text: "Story size keeps text clear of the app's buttons" },
+    ...(motion ? [{ ok: true, text: "Message on screen within 2 seconds, and it works with the sound off" }] : []),
     { ok: v.linkedin.introText.length <= 150, text: v.linkedin.introText.length <= 150 ? "LinkedIn text fits without being cut" : "LinkedIn text is over 150 characters" },
     ...(v.proof ? [{ ok: false, text: `Check this is true before you run it: “${v.proof}”` }] : []),
     ...(photoReady ? [] : [{ ok: false, text: "The photo is still being made" }]),
@@ -56,6 +58,9 @@ export function AdSetView({ brand, initial, photos }: { brand: Brand; initial: A
   const router = useRouter();
   const [ad, setAd] = useState(initial);
   const [size, setSize] = useState<AdSize>("portrait");
+  const [motion, setMotion] = useState(false);
+  const [replay, setReplay] = useState(0);
+  const [renderMotion, setRenderMotion] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
   const [draft, setDraft] = useState<AdVariant | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -103,28 +108,47 @@ export function AdSetView({ brand, initial, photos }: { brand: Brand; initial: A
     setBusy(`one-${i}`); setMessage("");
     try {
       const { w, h } = AD_SIZES[size];
-      downloadBlob(await exportNode(el, w, h, "jpeg"), `${slug(ad.spec.title)}-ad${i + 1}-${size}.jpg`);
-    } catch (e) { setMessage(e instanceof Error ? e.message : "Could not make the image."); }
+      if (motion) {
+        const { blob } = await exportMp4(el, (f) => setMessage(`Making the video… ${Math.round(f * 100)}%`), { width: w, height: h, seconds: AD_SECONDS });
+        downloadBlob(blob, `${slug(ad.spec.title)}-ad${i + 1}-${size}.mp4`);
+        setMessage("");
+      } else {
+        downloadBlob(await exportNode(el, w, h, "jpeg"), `${slug(ad.spec.title)}-ad${i + 1}-${size}.jpg`);
+      }
+    } catch (e) { setMessage(e instanceof Error ? e.message : "Could not make the file."); }
     setBusy(null);
   }
 
-  async function downloadAll() {
+  async function downloadAll(withVideo: boolean) {
     if (!hidden.current) return;
-    setBusy("all"); setMessage("");
+    setBusy(withVideo ? "all-video" : "all"); setMessage("");
+    if (withVideo) { setRenderMotion(true); await new Promise((r) => setTimeout(r, 600)); }
     try {
       const files: Record<string, Blob | string> = {};
+      const total = ad.spec.variants.length * SIZES.length;
+      let made = 0;
       for (const [i, v] of ad.spec.variants.entries()) {
         for (const s of SIZES) {
           const el = hidden.current.querySelector<HTMLElement>(`[data-ad="${i}-${s}"]`);
           const target = node(el);
           if (!target) continue;
           files[`ad${i + 1}-${slug(ANGLES[v.angle])}/${s}-${AD_SIZES[s].w}x${AD_SIZES[s].h}.jpg`] = await exportNode(target, AD_SIZES[s].w, AD_SIZES[s].h, "jpeg");
+          if (withVideo) {
+            const moving = node(hidden.current.querySelector<HTMLElement>(`[data-ad="${i}-${s}-m"]`));
+            if (moving) {
+              const { blob } = await exportMp4(moving, (f) => setMessage(`Making video ${made + 1} of ${total}… ${Math.round(f * 100)}%`), { width: AD_SIZES[s].w, height: AD_SIZES[s].h, seconds: AD_SECONDS });
+              files[`ad${i + 1}-${slug(ANGLES[v.angle])}/${s}-${AD_SIZES[s].w}x${AD_SIZES[s].h}.mp4`] = blob;
+            }
+            made++;
+          }
         }
         files[`ad${i + 1}-${slug(ANGLES[v.angle])}/ad-text.txt`] = copyText(ad, v, i);
       }
       files["HOW-TO-RUN.txt"] = HOW_TO_RUN;
-      downloadBlob(await zipFiles(files), `${slug(ad.spec.title)}-ads.zip`);
+      downloadBlob(await zipFiles(files), `${slug(ad.spec.title)}-ads${withVideo ? "-with-video" : ""}.zip`);
+      setMessage("");
     } catch (e) { setMessage(e instanceof Error ? e.message : "Could not make the files."); }
+    setRenderMotion(false);
     setBusy(null);
   }
 
@@ -143,7 +167,8 @@ export function AdSetView({ brand, initial, photos }: { brand: Brand; initial: A
           <p className="sub">{AD_GOALS[ad.goal]} · {ad.spec.audience}</p>
         </div>
         <div className="row" style={{ gap: 8 }}>
-          <button className="btn btn-ink" type="button" onClick={downloadAll} disabled={busy !== null || !photoReady}>{busy === "all" ? "Making files…" : "Download all (ZIP)"}</button>
+          <button className="btn btn-ink" type="button" onClick={() => downloadAll(false)} disabled={busy !== null || !photoReady}>{busy === "all" ? "Making files…" : "Download images (ZIP)"}</button>
+          <button className="btn" type="button" onClick={() => downloadAll(true)} disabled={busy !== null || !photoReady} title="Images and animated MP4s in every size. Takes a few minutes.">{busy === "all-video" ? "Making videos…" : "Images + videos (ZIP)"}</button>
           <button className="btn btn-ghost btn-danger" type="button" onClick={remove}>Delete</button>
         </div>
       </div>
@@ -154,8 +179,12 @@ export function AdSetView({ brand, initial, photos }: { brand: Brand; initial: A
       </details>
 
       <div className="row adbar">
+        <div className="seg" role="group" aria-label="Still or animated">
+          <button type="button" aria-pressed={!motion} onClick={() => setMotion(false)}>Still</button>
+          <button type="button" aria-pressed={motion} onClick={() => { setMotion(true); setReplay((n) => n + 1); }}>Animated</button>
+        </div>
         <div className="seg" role="group" aria-label="Size">
-          {SIZES.map((s) => <button key={s} type="button" aria-pressed={size === s} onClick={() => setSize(s)} title={AD_SIZES[s].label}>{AD_SIZES[s].label.split(" ")[0]}</button>)}
+          {SIZES.map((s) => <button key={s} type="button" aria-pressed={size === s} onClick={() => { setSize(s); setReplay((n) => n + 1); }} title={AD_SIZES[s].label}>{AD_SIZES[s].label.split(" ")[0]}</button>)}
         </div>
         <div className="row" style={{ gap: 8 }}>
           <select aria-label="Use another photo" style={{ maxWidth: 260 }} value="" onChange={(e) => e.target.value && newPhoto(e.target.value)} disabled={busy !== null}>
@@ -165,7 +194,7 @@ export function AdSetView({ brand, initial, photos }: { brand: Brand; initial: A
           <button className="btn btn-ghost" type="button" onClick={() => newPhoto()} disabled={busy !== null}>{busy === "photo" ? "Starting…" : "New AI photo"}</button>
         </div>
       </div>
-      <p className="small muted" style={{ margin: "0 0 12px" }}>{AD_SIZES[size].label} · {AD_SIZES[size].w}×{AD_SIZES[size].h} · {AD_SIZES[size].use}.</p>
+      <p className="small muted" style={{ margin: "0 0 12px" }}>{AD_SIZES[size].label} · {AD_SIZES[size].w}×{AD_SIZES[size].h} · {AD_SIZES[size].use}.{motion ? ` Animated: an ${AD_SECONDS}-second MP4${ad.video_url ? " with your clip behind the text" : ""}. ` : " "}{motion && <button type="button" className="linkbtn" onClick={() => setReplay((n) => n + 1)}>Replay</button>}</p>
       {ad.photo_status === "failed" && !ad.image_url && <p className="error">The photo could not be made. Choose another photo or try a new AI photo.</p>}
       {message && <p className="small" role="status">{message}</p>}
 
@@ -178,10 +207,10 @@ export function AdSetView({ brand, initial, photos }: { brand: Brand; initial: A
                 <strong>Ad {i + 1} · {ANGLES[v.angle]}</strong>
                 <span className="chip">{v.cta}</span>
               </div>
-              <ScaledAd brand={brand.profile} variant={shown} size={size} photo={ad.image_url} logoOnLight={brand.logo_on_light} logoOnDark={brand.logo_on_dark} canvasRef={(el) => { refs.current[i] = el; }} />
+              <ScaledAd brand={brand.profile} variant={shown} size={size} photo={ad.image_url} logoOnLight={brand.logo_on_light} logoOnDark={brand.logo_on_dark} canvasRef={(el) => { refs.current[i] = el; }} motion={motion} video={ad.video_url} replayKey={`${size}-${motion}-${replay}`} />
               <p className="small muted" style={{ margin: 0 }}>{v.why}</p>
               <ul className="adchecks">
-                {checks(shown, hasLogo, photoReady).map((c) => <li key={c.text} className={c.ok ? "ok" : "warn"}>{c.text}</li>)}
+                {checks(shown, hasLogo, photoReady, motion).map((c) => <li key={c.text} className={c.ok ? "ok" : "warn"}>{c.text}</li>)}
               </ul>
 
               {editing === i && draft ? (
@@ -209,7 +238,7 @@ export function AdSetView({ brand, initial, photos }: { brand: Brand; initial: A
                   <CopyField label="Introductory text" text={v.linkedin.introText} limit={150} />
                   <CopyField label="Headline" text={v.linkedin.headline} limit={70} />
                   <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-                    <button className="btn" type="button" onClick={() => downloadOne(i)} disabled={busy !== null || !photoReady}>{busy === `one-${i}` ? "Making…" : `Download ${AD_SIZES[size].label.split(" ")[0].toLowerCase()}`}</button>
+                    <button className="btn" type="button" onClick={() => downloadOne(i)} disabled={busy !== null || !photoReady}>{busy === `one-${i}` ? "Making…" : `Download ${AD_SIZES[size].label.split(" ")[0].toLowerCase()} ${motion ? "video" : "image"}`}</button>
                     <button className="btn btn-ghost" type="button" onClick={() => { setEditing(i); setDraft(v); }} disabled={busy !== null}>Edit text</button>
                   </div>
                 </>
@@ -222,8 +251,15 @@ export function AdSetView({ brand, initial, photos }: { brand: Brand; initial: A
       {/* Every ad at every size, off screen, for "Download all". */}
       <div ref={hidden} aria-hidden="true" style={{ position: "fixed", left: -30000, top: 0, pointerEvents: "none" }}>
         {photoReady && ad.spec.variants.map((v, i) => SIZES.map((s) => (
-          <div key={`${i}-${s}`} data-ad={`${i}-${s}`}>
-            <AdCanvas brand={brand.profile} variant={v} size={s} photo={ad.image_url} logoOnLight={brand.logo_on_light} logoOnDark={brand.logo_on_dark} />
+          <div key={`${i}-${s}`}>
+            <div data-ad={`${i}-${s}`}>
+              <AdCanvas brand={brand.profile} variant={v} size={s} photo={ad.image_url} logoOnLight={brand.logo_on_light} logoOnDark={brand.logo_on_dark} />
+            </div>
+            {renderMotion && (
+              <div data-ad={`${i}-${s}-m`}>
+                <AdCanvas brand={brand.profile} variant={v} size={s} photo={ad.image_url} logoOnLight={brand.logo_on_light} logoOnDark={brand.logo_on_dark} motion video={ad.video_url} />
+              </div>
+            )}
           </div>
         )))}
       </div>
@@ -234,6 +270,7 @@ export function AdSetView({ brand, initial, photos }: { brand: Brand; initial: A
 const HOW_TO_RUN = `1. Test all three ads at once. Put them in one ad set with the same budget, so the platform shows each to similar people.
 2. Leave them alone for 5-7 days. Changing an ad restarts the platform's learning; judge on cost per result, not clicks.
 3. Keep the winner, switch off the others, and make a new set to beat it.
-4. Use the right size for each placement: Portrait 4:5 for Facebook and Instagram feeds, Story 9:16 for Stories and Reels, Square for anywhere, Landscape for LinkedIn and link ads.
-5. Match the button and the page: the link should open on what the ad promised (the offer, the product, the booking form).
-6. Check every claim, number and offer is true before you run it.`;
+4. Stories and Reels: use the animated MP4s (movement stops the scroll). Feeds: run the image and the video side by side and let the platform pick.
+5. Use the right size for each placement: Portrait 4:5 for Facebook and Instagram feeds, Story 9:16 for Stories and Reels, Square for anywhere, Landscape for LinkedIn and link ads.
+6. Match the button and the page: the link should open on what the ad promised (the offer, the product, the booking form).
+7. Check every claim, number and offer is true before you run it.`;

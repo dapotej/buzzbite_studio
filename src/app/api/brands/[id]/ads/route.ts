@@ -35,6 +35,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   await assertAdAllowed(); // plan limit: ad sets per month
 
   let image: string | null = null;
+  let video: string | null = null;
   let fromPost: string | undefined;
   let photoNote: string | undefined;
   let postId: string | null = null;
@@ -43,6 +44,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     if (!post || post.brand_id !== id) return notFound();
     postId = post.id;
     image = post.spec.media?.url ?? post.spec.reel?.scenes[0]?.image ?? null;
+    video = post.spec.clip?.url ?? post.spec.reel?.scenes[0]?.clip ?? null;
     fromPost = `${post.spec.headline}${post.spec.sub ? ` / ${post.spec.sub}` : ""}\n${post.instagram || post.linkedin}`.slice(0, 1500);
     photoNote = post.spec.imagePrompt;
   }
@@ -50,6 +52,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     const m = await getMediaRow(b.mediaId);
     if (!m || m.brand_id !== id || m.status !== "ready") return NextResponse.json({ error: "That photo can't be used." }, { status: 400 });
     image = m.kind === "video" ? m.poster_url : m.url;
+    video = m.kind === "video" ? m.url : null;
     if (!image) return NextResponse.json({ error: "That clip has no still to use. Choose a photo." }, { status: 400 });
     photoNote = m.description;
   }
@@ -66,6 +69,6 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
       issue = `The ads are written, but their photo could not be started: ${describeFalError(e)}`;
     }
   }
-  const ad = await createAdSet({ brand_id: id, post_id: postId, goal: b.goal, brief: b.brief, offer: b.offer, link: b.link || brand.profile.website, spec, image_url: image, media_id: mediaId });
+  const ad = await createAdSet({ brand_id: id, post_id: postId, goal: b.goal, brief: b.brief, offer: b.offer, link: b.link || brand.profile.website, spec, image_url: image, video_url: video, media_id: mediaId });
   return NextResponse.json({ ...ad, issue });
 });

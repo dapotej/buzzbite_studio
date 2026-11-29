@@ -129,11 +129,13 @@ export async function exportNode(node: HTMLElement, width: number, height: numbe
   await document.fonts.ready;
   const css = await getFontEmbedCSS(node);
   const restoreImages = await inlineImages(node);
+  const restoreVideos = await freezeVideos(node);
   try {
     const o = { ...opts(css), width, height };
     const url = format === "jpeg" ? await toJpeg(node, { ...o, quality: 0.92 }) : await toPng(node, o);
     return (await fetch(url)).blob();
   } finally {
+    restoreVideos();
     restoreImages();
   }
 }
@@ -150,7 +152,7 @@ function animationsOf(node: HTMLElement): Animation[] {
   return node.getAnimations({ subtree: true });
 }
 
-async function pickCodec(): Promise<{ codec: string; muxCodec: "avc" | "vp9" } | null> {
+async function pickCodec(width = POST_W, height = POST_H): Promise<{ codec: string; muxCodec: "avc" | "vp9" } | null> {
   if (typeof VideoEncoder === "undefined") return null;
   const candidates: { codec: string; muxCodec: "avc" | "vp9" }[] = [
     { codec: "avc1.640028", muxCodec: "avc" }, // H.264 High: what Instagram and LinkedIn expect
@@ -158,7 +160,7 @@ async function pickCodec(): Promise<{ codec: string; muxCodec: "avc" | "vp9" } |
     { codec: "vp09.00.40.08", muxCodec: "vp9" },
   ];
   for (const c of candidates) {
-    const { supported } = await VideoEncoder.isConfigSupported({ codec: c.codec, width: POST_W, height: POST_H, bitrate: 8_000_000, framerate: 30 });
+    const { supported } = await VideoEncoder.isConfigSupported({ codec: c.codec, width, height, bitrate: 8_000_000, framerate: 30 });
     if (supported) return c;
   }
   return null;
@@ -169,22 +171,23 @@ async function pickCodec(): Promise<{ codec: string; muxCodec: "avc" | "vp9" } |
  * is paused and seeked to the frame's time, the DOM is drawn to a canvas, and the
  * frames are encoded to MP4 in the browser.
  */
-export async function exportMp4(node: HTMLElement, onProgress: (fraction: number) => void): Promise<{ blob: Blob; codec: string }> {
-  const picked = await pickCodec();
+export async function exportMp4(node: HTMLElement, onProgress: (fraction: number) => void, size: { width?: number; height?: number; seconds?: number } = {}): Promise<{ blob: Blob; codec: string }> {
+  const width = size.width ?? POST_W, height = size.height ?? POST_H;
+  const picked = await pickCodec(width, height);
   if (!picked) throw new Error("This browser cannot encode video. Use a recent Chrome, Edge or Safari.");
   await document.fonts.ready;
   const fontCss = await getFontEmbedCSS(node);
   const restoreImages = await inlineImages(node);
   const fps = 30;
-  const frames = (await videoSeconds(node)) * fps;
+  const frames = (size.seconds ?? (await videoSeconds(node))) * fps;
 
-  const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: picked.muxCodec, width: POST_W, height: POST_H }, fastStart: "in-memory" });
+  const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: picked.muxCodec, width, height }, fastStart: "in-memory" });
   let encodeError: unknown = null;
   const encoder = new VideoEncoder({
     output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
     error: (e) => (encodeError = e),
   });
-  encoder.configure({ codec: picked.codec, width: POST_W, height: POST_H, bitrate: 8_000_000, framerate: fps });
+  encoder.configure({ codec: picked.codec, width, height, bitrate: 8_000_000, framerate: fps });
 
   const anims = animationsOf(node);
   try {
@@ -198,7 +201,7 @@ export async function exportMp4(node: HTMLElement, onProgress: (fraction: number
       const restore = await freezeVideos(node, f / fps);
       let canvas: HTMLCanvasElement;
       try {
-        canvas = await toCanvas(node, opts(fontCss));
+        canvas = await toCanvas(node, { ...opts(fontCss), width, height });
       } finally {
         restore();
       }

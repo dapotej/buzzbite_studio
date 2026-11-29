@@ -107,3 +107,27 @@
 .ad-split .ad-mark { top: var(--pad); }
 .ad-story.ad-split .ad-mark, .ad-story.ad-split .ad-badge { top: calc(var(--u) * 300px); }
 .ad-split .ad-badge { top: var(--pad); }
+
+/* Motion (the animated version, exported as an 8-second MP4). Everything that matters is on screen
+   within 2 seconds: most people decide in the first two. The photo drifts slowly the whole time, so the
+   ad keeps moving after the words land; the button pulses twice to draw the eye to the action.
+   Works with the sound off: every word is on screen. */
+.ad-motion .ad-photo:not(.ad-nophoto):not(.ad-video) { animation: ad-drift 8s linear both; }
+.ad-motion .ad-mark, .ad-motion .ad-who, .ad-motion .ad-avatar { animation: ad-fade .5s .1s both; }
+.ad-motion .ad-hook .w { display: inline-block; animation: ad-word .55s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(.25s + var(--i) * .11s); }
+.ad-motion .ad-bigproof { animation: ad-rise .7s cubic-bezier(.2,.8,.2,1) .2s both; }
+.ad-motion .ad-support { animation: ad-rise .6s cubic-bezier(.2,.8,.2,1) .9s both; }
+.ad-motion .ad-pf { animation: ad-pop .5s cubic-bezier(.3,1.5,.5,1) 1.05s both; }
+.ad-motion .ad-badge { animation: ad-pop .5s cubic-bezier(.3,1.5,.5,1) 1.2s both, ad-wobble .6s ease-in-out 5s; }
+.ad-motion .ad-cta { animation: ad-pop .5s cubic-bezier(.3,1.5,.5,1) 1.4s both, ad-pulse .9s ease-in-out 3.6s 2; }
+.ad-motion.ad-split .ad-media, .ad-motion.ad-note .ad-media { animation: ad-fade .6s both; }
+.ad-motion.ad-proof .ad-media { animation: ad-slide .8s cubic-bezier(.2,.8,.2,1) .6s both; }
+.ad-motion .ad-card { animation: ad-rise .6s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes ad-drift { from { transform: scale(1.02); } to { transform: scale(1.12) translate(-1.5%, -1%); } }
+@keyframes ad-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ad-word { from { opacity: 0; transform: translateY(.45em); } to { opacity: 1; transform: none; } }
+@keyframes ad-rise { from { opacity: 0; transform: translateY(calc(var(--u) * 36px)); } to { opacity: 1; transform: none; } }
+@keyframes ad-pop { 0% { opacity: 0; transform: scale(.6); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes ad-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+@keyframes ad-wobble { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-4deg); } 75% { transform: rotate(4deg); } }
+@keyframes ad-slide { from { opacity: 0; transform: translateY(18%); } to { opacity: 1; transform: none; } }

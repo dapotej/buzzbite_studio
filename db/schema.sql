@@ -246,3 +246,6 @@ create table if not exists ad_sets (
   created_at timestamptz not null default now()
 );
 create index if not exists ad_sets_brand on ad_sets (brand_id, created_at desc);
+
+-- v15: ads made from a video (a video post's clip or an uploaded clip) play it behind the text.
+alter table ad_sets add column if not exists video_url text;
