@@ -60,13 +60,25 @@ export function AdSetView({ brand, initial, photos }: { brand: Brand; initial: A
   const [size, setSize] = useState<AdSize>("portrait");
   const [motion, setMotion] = useState(false);
   const [replay, setReplay] = useState(0);
-  const [renderMotion, setRenderMotion] = useState(false);
+  // "Download all" draws one ad at a time off screen (keeping 12 full-size ads on the page made some
+  // browsers, Safari especially, stop painting the visible ones).
+  const [stage, setStage] = useState<{ v: AdVariant; size: AdSize; motion: boolean; n: number } | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
   const [draft, setDraft] = useState<AdVariant | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const refs = useRef<(HTMLDivElement | null)[]>([]);
-  const hidden = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+
+  /** Draws one ad off screen and waits until its photo (or clip) has loaded. */
+  async function staged(v: AdVariant, size: AdSize, motion: boolean): Promise<HTMLElement | null> {
+    setStage((cur) => ({ v, size, motion, n: (cur?.n ?? 0) + 1 }));
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 80)));
+    const root = stageRef.current?.firstElementChild as HTMLElement | null;
+    if (!root) return null;
+    await Promise.all(Array.from(root.querySelectorAll("img")).map((img) => (img.complete ? null : new Promise((ok) => { img.onload = ok; img.onerror = ok; }))));
+    return root;
+  }
   const hasLogo = !!(brand.logo_on_light || brand.logo_on_dark);
   const photoReady = !!ad.image_url;
   useEffect(() => { ensureFonts([brand.profile.fonts.display, brand.profile.fonts.body]); }, [brand.profile.fonts.display, brand.profile.fonts.body]);
@@ -120,27 +132,26 @@ export function AdSetView({ brand, initial, photos }: { brand: Brand; initial: A
   }
 
   async function downloadAll(withVideo: boolean) {
-    if (!hidden.current) return;
     setBusy(withVideo ? "all-video" : "all"); setMessage("");
-    if (withVideo) { setRenderMotion(true); await new Promise((r) => setTimeout(r, 600)); }
     try {
       const files: Record<string, Blob | string> = {};
       const total = ad.spec.variants.length * SIZES.length;
       let made = 0;
       for (const [i, v] of ad.spec.variants.entries()) {
         for (const s of SIZES) {
-          const el = hidden.current.querySelector<HTMLElement>(`[data-ad="${i}-${s}"]`);
-          const target = node(el);
-          if (!target) continue;
-          files[`ad${i + 1}-${slug(ANGLES[v.angle])}/${s}-${AD_SIZES[s].w}x${AD_SIZES[s].h}.jpg`] = await exportNode(target, AD_SIZES[s].w, AD_SIZES[s].h, "jpeg");
+          const { w, h } = AD_SIZES[s];
+          const name = `ad${i + 1}-${slug(ANGLES[v.angle])}/${s}-${w}x${h}`;
+          setMessage(`Making image ${made + 1} of ${total}…`);
+          const still = await staged(v, s, false);
+          if (still) files[`${name}.jpg`] = await exportNode(still, w, h, "jpeg");
           if (withVideo) {
-            const moving = node(hidden.current.querySelector<HTMLElement>(`[data-ad="${i}-${s}-m"]`));
+            const moving = await staged(v, s, true);
             if (moving) {
-              const { blob } = await exportMp4(moving, (f) => setMessage(`Making video ${made + 1} of ${total}… ${Math.round(f * 100)}%`), { width: AD_SIZES[s].w, height: AD_SIZES[s].h, seconds: AD_SECONDS });
-              files[`ad${i + 1}-${slug(ANGLES[v.angle])}/${s}-${AD_SIZES[s].w}x${AD_SIZES[s].h}.mp4`] = blob;
+              const { blob } = await exportMp4(moving, (f) => setMessage(`Making video ${made + 1} of ${total}… ${Math.round(f * 100)}%`), { width: w, height: h, seconds: AD_SECONDS });
+              files[`${name}.mp4`] = blob;
             }
-            made++;
           }
+          made++;
         }
         files[`ad${i + 1}-${slug(ANGLES[v.angle])}/ad-text.txt`] = copyText(ad, v, i);
       }
@@ -148,7 +159,7 @@ export function AdSetView({ brand, initial, photos }: { brand: Brand; initial: A
       downloadBlob(await zipFiles(files), `${slug(ad.spec.title)}-ads${withVideo ? "-with-video" : ""}.zip`);
       setMessage("");
     } catch (e) { setMessage(e instanceof Error ? e.message : "Could not make the files."); }
-    setRenderMotion(false);
+    setStage(null);
     setBusy(null);
   }
 
@@ -259,20 +270,9 @@ export function AdSetView({ brand, initial, photos }: { brand: Brand; initial: A
         })}
       </div>
 
-      {/* Every ad at every size, off screen, for "Download all". */}
-      <div ref={hidden} aria-hidden="true" style={{ position: "fixed", left: -30000, top: 0, pointerEvents: "none" }}>
-        {photoReady && ad.spec.variants.map((v, i) => SIZES.map((s) => (
-          <div key={`${i}-${s}`}>
-            <div data-ad={`${i}-${s}`}>
-              <AdCanvas brand={brand.profile} variant={v} size={s} photo={ad.image_url} logoOnLight={brand.logo_on_light} logoOnDark={brand.logo_on_dark} />
-            </div>
-            {renderMotion && (
-              <div data-ad={`${i}-${s}-m`}>
-                <AdCanvas brand={brand.profile} variant={v} size={s} photo={ad.image_url} logoOnLight={brand.logo_on_light} logoOnDark={brand.logo_on_dark} motion video={ad.video_url} />
-              </div>
-            )}
-          </div>
-        )))}
+      {/* One ad at a time, off screen, while "Download all" runs. */}
+      <div ref={stageRef} aria-hidden="true" style={{ position: "fixed", left: -30000, top: 0, pointerEvents: "none" }}>
+        {stage && <AdCanvas key={stage.n} brand={brand.profile} variant={stage.v} size={stage.size} photo={ad.image_url} logoOnLight={brand.logo_on_light} logoOnDark={brand.logo_on_dark} motion={stage.motion} video={stage.motion ? ad.video_url : null} />}
       </div>
     </div>
   );
