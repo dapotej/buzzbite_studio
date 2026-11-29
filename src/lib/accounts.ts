@@ -32,6 +32,8 @@ export type Workspace = {
   id: string; name: string; plan: PlanId; plan_status: PlanStatus; trial_ends_at: string | null; billing: Billing; created_at: string;
   /** ISO country code: decides how the workspace pays. */
   country: string | null;
+  /** The promo code it signed up with or entered (applied at checkout for discounts). */
+  promo: string | null;
 };
 export type Member = User & { role: "owner" | "member" };
 export type Invite = { token: string; kind: "signup" | "team"; workspace_id: string | null; email: string; expires_at: string; used_at: string | null };
@@ -41,6 +43,7 @@ const toWorkspace = (r: Row): Workspace => ({
   id: r.id as string, name: r.name as string, plan: (r.plan as PlanId) ?? "trial", plan_status: (r.plan_status as PlanStatus) ?? "trialing",
   trial_ends_at: iso(r.trial_ends_at), billing: (r.billing as Billing) ?? {}, created_at: iso(r.created_at)!,
   country: (r.country as string) ?? null,
+  promo: (r.promo as string) ?? null,
 });
 
 // ---------- users ----------

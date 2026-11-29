@@ -107,3 +107,35 @@ export function ExtraBrands({ count, included, used, owner, price, paystack }: {
     </div>
   );
 }
+
+/** "Have a promo code?": extra trial days, or a discount applied when choosing a plan. */
+export function PromoEntry({ current }: { current: string | null }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  async function apply(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setMsg(null);
+    const res = await fetch("/api/billing/promo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
+    setMsg({ ok: res.ok, text: res.ok ? data.message : data.error ?? "That code didn't work." });
+    if (res.ok) router.refresh();
+  }
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      {current && <p className="small" style={{ margin: 0 }}>Promo code <b>{current}</b> is on your account.</p>}
+      {!open ? (
+        <button type="button" className="linkbtn" style={{ alignSelf: "flex-start" }} onClick={() => setOpen(true)}>{current ? "Use a different promo code" : "Have a promo code?"}</button>
+      ) : (
+        <form className="row" style={{ gap: 8, flexWrap: "wrap" }} onSubmit={apply}>
+          <input type="text" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Promo code" maxLength={40} aria-label="Promo code" style={{ maxWidth: 220 }} />
+          <button className="btn" type="submit" disabled={busy || code.trim().length < 2}>{busy ? "Checking…" : "Apply"}</button>
+        </form>
+      )}
+      {msg && <p className={msg.ok ? "notice" : "error"} role="status" style={{ margin: 0 }}>{msg.text}</p>}
+    </div>
+  );
+}

@@ -5,7 +5,8 @@ import { signValue } from "./auth";
 import { getBrand, getPost } from "./db";
 import { advance } from "./pipeline";
 import { syncBrand, syncPost } from "./publish";
-import { sendDigests, notify } from "./notify";
+import { sendDigests, notify, notifyWorkspace } from "./notify";
+import { disconnectAccount } from "./zernio";
 import { syncResults } from "./results";
 
 // Work that runs with no one signed in: fal and Zernio webhooks, and the daily check.
@@ -106,6 +107,7 @@ export async function dailyCheck(): Promise<{ brands: number; pending: number; s
       where status = 'pending' and created_at < now() - interval '1 day' returning post_id)
     update posts set status = 'review', issue = 'A photo or clip did not finish. Use "Try again" to make it again.', updated_at = now()
     where id in (select post_id from stale) and status = 'making'`;
+  await lapsedAccounts().catch((e) => console.error("lapsed account cleanup failed", e));
   return { brands: rows.length, pending, synced, failed };
 }
 
@@ -134,4 +136,53 @@ export async function health(): Promise<Health> {
     failedMedia7d: Number((failed[0] as { n: number }).n),
     openAlerts: Number((alerts[0] as { n: number }).n),
   };
+}
+
+const GRACE_DAYS = 7;
+
+/**
+ * Connected social accounts cost us every month (Zernio charges per account), so a workspace whose
+ * trial ended without a plan, or whose plan was cancelled, is warned and then, after a week's grace,
+ * its accounts are disconnected. Choosing a plan any time before then keeps them; reconnecting later
+ * takes a minute.
+ */
+export async function lapsedAccounts(): Promise<{ warned: number; disconnected: number }> {
+  const rows = (await client()`
+    select w.id, w.name, coalesce(w.trial_ends_at, now()) as ended, w.plan, w.plan_status, w.billing
+    from workspaces w
+    where w.plan not in ('internal', 'free')
+      and ((w.plan = 'trial' and w.trial_ends_at < now()) or w.plan_status = 'canceled')
+      and exists (select 1 from brands b where b.workspace_id = w.id and jsonb_array_length(coalesce(b.social->'accounts', '[]'::jsonb)) > 0)
+  `) as { id: string; name: string; ended: string; plan: string; plan_status: string; billing: { currentPeriodEnd?: string } }[];
+  let warned = 0, disconnected = 0;
+  for (const w of rows) {
+    // A cancelled card plan stays active until the end of the period it paid for.
+    const ended = new Date(w.plan === "trial" ? w.ended : w.billing?.currentPeriodEnd ?? w.ended);
+    if (ended.getTime() > Date.now()) continue;
+    const cutoff = new Date(ended.getTime() + GRACE_DAYS * 86400_000);
+    const why = w.plan === "trial" ? "Your free trial has ended" : "Your plan has ended";
+    if (Date.now() < cutoff.getTime()) {
+      await notifyWorkspace(w.id, {
+        kind: "failed", dedupe: `lapse-warn:${ended.toISOString().slice(0, 10)}`, link: "/settings#billing",
+        title: `${why}: your accounts will be disconnected on ${cutoff.toLocaleDateString("en-GB", { day: "numeric", month: "long" })}`,
+        body: `Choose a plan before then to keep Instagram and LinkedIn connected and your posts going out. After that date we disconnect them; you can reconnect any time.`,
+      });
+      warned++;
+      continue;
+    }
+    const brands = (await client()`select id, social from brands where workspace_id = ${w.id}`) as { id: string; social: { profileId?: string | null; accounts?: { id: string }[] } }[];
+    for (const b of brands) {
+      for (const a of b.social?.accounts ?? []) {
+        try { await disconnectAccount(a.id); } catch (e) { console.error("could not disconnect", a.id, e); }
+      }
+      await client()`update brands set social = ${JSON.stringify({ ...b.social, accounts: [] })}::jsonb where id = ${b.id}`;
+    }
+    await notifyWorkspace(w.id, {
+      kind: "failed", dedupe: `lapse-off:${ended.toISOString().slice(0, 10)}`, link: "/settings#billing",
+      title: "We've disconnected your social accounts",
+      body: `${why}, so Instagram and LinkedIn are no longer connected and nothing will be posted. Choose a plan and reconnect them in the Brand kit whenever you're ready: your brand, posts and photos are all still here.`,
+    });
+    disconnected++;
+  }
+  return { warned, disconnected };
 }

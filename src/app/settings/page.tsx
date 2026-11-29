@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { Wordmark } from "@/components/Logo";
-import { BillingPlans, CopyLink, ExtraBrands } from "@/components/Billing";
+import { BillingPlans, CopyLink, ExtraBrands, PromoEntry } from "@/components/Billing";
 import {
   createInvite, endAllSessions, findUserByEmail, getSession, getUser, listMembers, listOpenInvites, removeMember, renameWorkspace,
   requireSession, revokeInvite, setPassword, setWorkspaceCountry, signupInviteFor, updateUser,
@@ -259,6 +259,7 @@ export default async function Settings({ searchParams }: {
           {meter("Photos made on the Media page", usage.photos, plan.photos)}
           {meter("Brands", usage.brands, plan.brands)}
         </div>
+        {!complimentary && owner && <PromoEntry current={s.workspace.promo} />}
         {!complimentary && (
           <BillingPlans
             current={s.workspace.plan} status={s.workspace.plan_status} owner={owner} currency={currencyForCountry(s.workspace.country ?? ipCountry, payWith)}

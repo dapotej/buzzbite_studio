@@ -35,6 +35,7 @@ export const LIMITS = {
   resetEmail: { max: 3, minutes: 60 },    // reset emails to one account
   resetIp: { max: 10, minutes: 60 },      // reset requests from one address
   leadIp: { max: 10, minutes: 60 },       // website form sign-ups from one address
+  signupIp: { max: 5, minutes: 1440 },    // new trial workspaces from one address a day
 } as const;
 type Limit = (typeof LIMITS)[keyof typeof LIMITS];
 

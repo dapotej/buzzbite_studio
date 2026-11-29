@@ -8,6 +8,8 @@ import { costliestPosts, economicsThisMonth } from "@/lib/usage";
 import { postingConfigured } from "@/lib/zernio";
 import { ConnectWebhooks } from "./ConnectWebhooks";
 import { TestEmail } from "./TestEmail";
+import { PromoCodes } from "./PromoCodes";
+import { listPromos } from "@/lib/promo";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "System health · Buzzbite" };
@@ -18,7 +20,7 @@ const when = (d: string) => new Date(d).toLocaleString("en-GB", { day: "numeric"
 export default async function HealthPage() {
   const s = await getSession();
   if (s?.workspace.plan !== "internal") notFound();
-  const [h, econ, posts] = await Promise.all([health(), economicsThisMonth(), costliestPosts()]);
+  const [h, econ, posts, promos] = await Promise.all([health(), economicsThisMonth(), costliestPosts(), listPromos()]);
   const usd = (n: number) => `${n < 0 ? "–" : ""}$${Math.abs(n).toFixed(2)}`;
   const totalAccounts = econ.reduce((n, c) => n + c.accounts, 0);
   const zernioTotal = zernioMonthlyUsd(totalAccounts);
@@ -47,6 +49,8 @@ export default async function HealthPage() {
         {postingConfigured() && <ConnectWebhooks />}
         {emailConfigured() && <TestEmail />}
       </section>
+
+      <PromoCodes initial={promos} />
 
       <section className="card stack" style={{ overflowX: "auto" }}>
         <h2 style={{ margin: 0, fontSize: 18 }}>Profit per workspace this month</h2>
@@ -87,6 +91,8 @@ export default async function HealthPage() {
         </>)}
       </section>
 
+      <PromoCodes initial={promos} />
+
       <section className="card stack" style={{ overflowX: "auto" }}>
         <h2 style={{ margin: 0, fontSize: 18 }}>Stuck making photos or video (over an hour)</h2>
         {h.stuck.length === 0 ? <p className="muted" style={{ margin: 0 }}>None.</p> : (
@@ -95,6 +101,8 @@ export default async function HealthPage() {
           </tbody></table>
         )}
       </section>
+
+      <PromoCodes initial={promos} />
 
       <section className="card stack" style={{ overflowX: "auto" }}>
         <h2 style={{ margin: 0, fontSize: 18 }}>Scheduled posts past their date</h2>

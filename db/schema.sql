@@ -258,3 +258,22 @@ alter table ad_sets add column if not exists launch jsonb;
 
 -- v18: a brand's AI presenters (fictional characters for talking videos): look, reference photo, voice.
 alter table brands add column if not exists presenters jsonb not null default '[]'::jsonb;
+
+-- v19: promo codes (extra trial days, or % off), and which code each workspace used.
+create table if not exists promo_codes (
+  code text primary key,
+  kind text not null,                 -- trial | discount
+  trial_days int,
+  percent_off int,
+  months int,                         -- discount length on cards (null = for as long as they subscribe)
+  stripe_promotion_code text,         -- promo_… applied at card checkout
+  paystack_plans jsonb,               -- { starter, growth, agency }: discounted naira plan codes
+  expires_at timestamptz,
+  max_uses int,
+  uses int not null default 0,
+  active boolean not null default true,
+  note text not null default '',
+  created_at timestamptz not null default now()
+);
+alter table workspaces add column if not exists promo text;
+alter table workspaces add column if not exists promo_at timestamptz;

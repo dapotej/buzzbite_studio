@@ -5,7 +5,9 @@ import { AuthShell } from "@/components/AuthShell";
 import { PasswordInput } from "@/components/PasswordInput";
 import { countries, isCountry } from "@/lib/countries";
 import { addMember, createUser, createWorkspace, findUserByEmail, getInvite, getWorkspace, useInvite, type Invite } from "@/lib/accounts";
-import { startSession } from "@/lib/security";
+import { LIMITS, clientIp, limited, noteAttempt, startSession } from "@/lib/security";
+import { isDisposableEmail } from "@/lib/disposable";
+import { getPromo, promoProblem, redeemPromo } from "@/lib/promo";
 import { PASSWORD_RULE, hashPassword, passwordOk, verifyPassword } from "@/lib/passwords";
 
 export const dynamic = "force-dynamic";
@@ -22,12 +24,17 @@ async function signUp(formData: FormData) {
   "use server";
   const g = (k: string) => String(formData.get(k) ?? "").trim();
   const token = g("invite");
-  const back = (code: string) => redirect(`/signup?invite=${encodeURIComponent(token)}&error=${code}`);
+  const promoCode = g("code");
+  const back = (code: string) => redirect(`/signup?invite=${encodeURIComponent(token)}&code=${encodeURIComponent(promoCode)}&error=${code}`);
   const invite = await validInvite(token);
   if (!invite && !signupsOpen()) back("invite");
   const email = (invite?.email || g("email")).toLowerCase();
   const password = String(formData.get("password") ?? "");
   if (!/^\S+@\S+\.\S+$/.test(email)) back("email");
+  if (!invite && isDisposableEmail(email)) back("disposable");
+  if (promoCode && promoProblem(await getPromo(promoCode))) back("promo");
+  const ip = await clientIp();
+  if (!invite && (await limited([[`signup:${ip}`, LIMITS.signupIp]]))) back("many");
 
   const existing = await findUserByEmail(email);
   let userId: string;
@@ -45,6 +52,8 @@ async function signUp(formData: FormData) {
   } else {
     const ws = await createWorkspace(g("business") || g("name") || "My workspace", isCountry(g("country")) ? g("country").toUpperCase() : null);
     await addMember(ws.id, userId, "owner");
+    await noteAttempt(`signup:${ip}`);
+    if (promoCode) await redeemPromo(ws.id, promoCode);
   }
   if (invite) await useInvite(invite.token);
   await startSession(userId);
@@ -56,10 +65,15 @@ const ERRORS: Record<string, string> = {
   email: "Enter a valid email address.",
   short: `Choose a longer password. ${PASSWORD_RULE}`,
   exists: "There's already an account with that email. Sign in instead, or use your existing password to join this team.",
+  disposable: "Please use your real email address: we send your trial updates there.",
+  promo: "That promo code isn't valid any more. Remove it, or check it and try again.",
+  many: "Too many new accounts from this connection today. Try again tomorrow, or contact us.",
 };
 
-export default async function SignUp({ searchParams }: { searchParams: Promise<{ invite?: string; error?: string }> }) {
-  const { invite: token = "", error } = await searchParams;
+export default async function SignUp({ searchParams }: { searchParams: Promise<{ invite?: string; error?: string; code?: string }> }) {
+  const { invite: token = "", error, code = "" } = await searchParams;
+  const promo = code ? await getPromo(code) : null;
+  const promoOk = promo && !promoProblem(promo);
   const invite = await validInvite(token);
   const team = invite?.kind === "team" && invite.workspace_id ? await getWorkspace(invite.workspace_id) : null;
 
@@ -78,7 +92,8 @@ export default async function SignUp({ searchParams }: { searchParams: Promise<{
       title={team ? `Join ${team.name}` : "Start your free trial"}
       lede={team ? "Create your account to work on this team's social media." : "Set up your brand in minutes. Your first posts are ready to approve today."}
       footer={<>Already have an account? <Link href="/login">Sign in</Link></>}>
-      {!team && <ul className="auth-perks"><li>14 days free</li><li>No card needed</li><li>Cancel any time</li></ul>}
+      {!team && <ul className="auth-perks"><li>{promoOk && promo.kind === "trial" ? `${promo.trial_days} days free` : "14 days free"}</li><li>No card needed</li><li>Cancel any time</li></ul>}
+      {!team && promoOk && <p className="notice" role="status">Code {promo.code} applied: {promo.kind === "trial" ? `a ${promo.trial_days}-day free trial` : `${promo.percent_off}% off ${promo.months ? `your first ${promo.months} month${promo.months === 1 ? "" : "s"}` : "your plan"} when you subscribe`}.</p>}
       <form action={signUp}>
         <input type="hidden" name="invite" value={token} />
         <div className="auth-row">
@@ -97,6 +112,11 @@ export default async function SignUp({ searchParams }: { searchParams: Promise<{
               <option value="" disabled>Choose your country</option>
               {countries().map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
             </select>
+          </label>
+        )}
+        {!team && (
+          <label className="field" htmlFor="code">Promo code<span className="hint">Optional.</span>
+            <input id="code" name="code" type="text" defaultValue={code} autoCapitalize="characters" maxLength={40} />
           </label>
         )}
         {error && <p className="error" role="alert">{ERRORS[error] ?? "Something went wrong. Try again."}</p>}

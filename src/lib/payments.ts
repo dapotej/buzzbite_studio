@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { findWorkspaceByBilling, getWorkspace, setWorkspacePlan, type Workspace } from "./accounts";
 import { notifyWorkspace } from "./notify";
 import { EXTRA_BRAND, PLANS, isComplimentary, providerForCountry, type PaidPlanId, type PlanStatus } from "./plans";
+import { getPromo, promoProblem } from "./promo";
 
 // Stripe (cards, USD) and Paystack (NGN), called over their REST APIs. Each stays
 // switched off until its keys are set in the environment.
@@ -69,6 +70,8 @@ export async function stripeCheckout(ws: Workspace, plan: PaidPlanId, email: str
   // Already subscribed: switch plans in the portal instead of starting a second subscription.
   if (hasStripeSubscription(ws)) return stripePortal(ws, origin, true);
   const customer = await stripeCustomer(ws, email);
+  const promo = ws.promo ? await getPromo(ws.promo) : null;
+  const discount = promo?.kind === "discount" && promo.stripe_promotion_code && !promoProblem(promo) ? promo.stripe_promotion_code : null;
   const form: Record<string, string> = {
     mode: "subscription",
     customer,
@@ -79,7 +82,8 @@ export async function stripeCheckout(ws: Workspace, plan: PaidPlanId, email: str
     client_reference_id: ws.id, "metadata[workspace_id]": ws.id, "metadata[plan]": plan,
     "subscription_data[metadata][workspace_id]": ws.id, "subscription_data[metadata][plan]": plan,
     "subscription_data[billing_mode][type]": "flexible",
-    allow_promotion_codes: "true",
+    // A code the workspace already has is applied; otherwise the customer can type one in.
+    ...(discount ? { "discounts[0][promotion_code]": discount } : { allow_promotion_codes: "true" }),
     "customer_update[name]": "auto", "customer_update[address]": "auto",
   };
   return (await stripe<{ url: string }>("/checkout/sessions", form)).url;
@@ -196,9 +200,13 @@ export async function paystackCheckout(ws: Workspace, plan: PaidPlanId, email: s
     throw new PaymentError(`You're on ${PLANS[ws.plan]?.name ?? "a plan"} already. To change plans, cancel it in Manage billing, then choose the new plan here.`);
   }
   if (plan !== "agency" && (ws.billing.extraSubs?.length ?? 0) > 0) throw new PaymentError("Remove your extra brands first (Settings → Plan and billing), then change plan.");
-  const amount = (PLANS[plan].ngn ?? 0) * 100; // kobo; the plan's own amount is what's charged
+  // A discount code maps to its own, cheaper naira plan.
+  const promo = ws.promo ? await getPromo(ws.promo) : null;
+  const discounted = promo?.kind === "discount" && !promoProblem(promo) ? promo.paystack_plans?.[plan] : undefined;
+  const pct = discounted ? promo!.percent_off ?? 0 : 0;
+  const amount = Math.round((PLANS[plan].ngn ?? 0) * (1 - pct / 100)) * 100; // kobo; the plan's own amount is what's charged
   const d = await paystack<{ authorization_url: string }>("POST", "/transaction/initialize", {
-    email, amount, plan: code, callback_url: `${origin}/settings?billing=paystack`, metadata: { workspace_id: ws.id, plan },
+    email, amount, plan: discounted ?? code, callback_url: `${origin}/settings?billing=paystack`, metadata: { workspace_id: ws.id, plan },
   });
   return d.authorization_url;
 }
@@ -321,4 +329,46 @@ export async function removeExtraBrand(ws: Workspace): Promise<void> {
     return;
   }
   await stripeSetExtraBrands(ws, have - 1);
+}
+
+// ---------- Promo codes on the providers ----------
+
+/** A Stripe coupon (% off, for `months` or for as long as they subscribe) and the customer-facing code. */
+export async function createStripePromo(code: string, percentOff: number, months: number | null, opts: { expiresAt?: string | null; maxUses?: number | null }): Promise<string | null> {
+  if (!process.env.STRIPE_SECRET_KEY) return null;
+  const products: string[] = [];
+  for (const plan of ["starter", "growth", "agency"] as PaidPlanId[]) {
+    const price = stripePrice(plan);
+    if (price) products.push((await stripe<{ product: string }>(`/prices/${price}`, null)).product);
+  }
+  const coupon = await stripe<{ id: string }>("/coupons", {
+    percent_off: String(percentOff), name: `${code}: ${percentOff}% off`,
+    ...(months ? { duration: "repeating", duration_in_months: String(months) } : { duration: "forever" }),
+    ...Object.fromEntries(products.map((p, i) => [`applies_to[products][${i}]`, p])),
+  });
+  const promo = await stripe<{ id: string }>("/promotion_codes", {
+    coupon: coupon.id, code,
+    ...(opts.maxUses ? { max_redemptions: String(opts.maxUses) } : {}),
+    ...(opts.expiresAt ? { expires_at: String(Math.floor(new Date(opts.expiresAt).getTime() / 1000)) } : {}),
+  });
+  return promo.id;
+}
+
+/** Discounted naira plans for a % off code (Paystack has no coupons: each discount is its own plan). */
+export async function createPaystackDiscountPlans(code: string, percentOff: number): Promise<Partial<Record<PaidPlanId, string>> | null> {
+  if (!process.env.PAYSTACK_SECRET_KEY) return null;
+  const out: Partial<Record<PaidPlanId, string>> = {};
+  for (const plan of ["starter", "growth", "agency"] as PaidPlanId[]) {
+    const ngn = PLANS[plan].ngn;
+    if (!ngn) continue;
+    const made = await paystack<{ plan_code: string }>("POST", "/plan", {
+      name: `Buzzbite ${PLANS[plan].name} (${code}, ${percentOff}% off)`, amount: Math.round(ngn * (1 - percentOff / 100)) * 100, interval: "monthly", currency: "NGN",
+    });
+    out[plan] = made.plan_code;
+  }
+  return out;
+}
+
+export async function setStripePromoActive(id: string, active: boolean): Promise<void> {
+  if (process.env.STRIPE_SECRET_KEY) await stripe(`/promotion_codes/${id}`, { active: String(active) });
 }
