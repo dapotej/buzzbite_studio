@@ -3,6 +3,7 @@ import { Wordmark } from "./Logo";
 import { inkOn } from "@/templates/PostCanvas";
 import type { Brand } from "@/lib/types";
 import { getSession } from "@/lib/accounts";
+import { PLATFORM_NAMES } from "@/lib/types";
 import { blockedReason } from "@/lib/limits";
 import { unreadCount } from "@/lib/notify";
 
@@ -54,7 +55,7 @@ export async function Shell({ brand, brands, current, reviewCount, children }: {
           </Link>
         </div>
         <details className="brand-pick">
-          <summary><BrandDot brand={brand} /><span>{brand.name}<small>LinkedIn · Instagram</small></span></summary>
+          <summary><BrandDot brand={brand} /><span>{brand.name}<small>{brand.social.accounts.length ? [...new Set(brand.social.accounts.map((a) => PLATFORM_NAMES[a.platform]))].join(" · ") : "No accounts connected"}</small></span></summary>
           <div className="menu">
             {brands.filter((b) => b.id !== brand.id).map((b) => <Link key={b.id} href={`/b/${b.id}`}><BrandDot brand={b} />{b.name}</Link>)}
             <Link href="/setup"><span className="bdot" style={{ background: "var(--sunk)" }}>+</span>Add a brand</Link>

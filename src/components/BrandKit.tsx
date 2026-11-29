@@ -184,6 +184,12 @@ export function BrandKit({ brand }: { brand: Brand }) {
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState("");
   const [tab, setTab] = useState<Tab>("look");
+  // Links can open a tab directly: /b/…/kit?tab=presenters (and the connect flow returns to Accounts).
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const want = q.get("tab") ?? (q.get("connected") || q.get("error") ? "posting" : null);
+    if (want && TABS.some(([id]) => id === want)) setTab(want as Tab);
+  }, []);
 
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -324,7 +330,7 @@ export function BrandKit({ brand }: { brand: Brand }) {
 const ZONES = ["Africa/Lagos", "Africa/Accra", "Africa/Nairobi", "Africa/Johannesburg", "Africa/Cairo", "Europe/London", "Europe/Paris", "America/New_York", "America/Chicago", "America/Los_Angeles", "Asia/Dubai", "Asia/Kolkata", "Asia/Singapore", "Australia/Sydney", "UTC"];
 
 /** Instagram and LinkedIn accounts posts go out to, connected through the posting service. */
-function SocialAccounts({ brand }: { brand: Brand }) {
+export function SocialAccounts({ brand, back, onChange }: { brand: Brand; back?: string; onChange?: (accounts: SocialAccount[]) => void }) {
   const [accounts, setAccounts] = useState<SocialAccount[]>(brand.social.accounts);
   const [configured, setConfigured] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -337,7 +343,7 @@ function SocialAccounts({ brand }: { brand: Brand }) {
     fetch(`/api/brands/${brand.id}/social`).then(async (res) => {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) return setError(data.error ?? "Could not load connected accounts.");
-      setConfigured(data.configured); setAccounts(data.accounts);
+      setConfigured(data.configured); setAccounts(data.accounts); onChange?.(data.accounts);
       const done = back.get("connected") as Platform | null;
       if (done && data.accounts.some((a: SocialAccount) => a.platform === done)) setNote(`${PLATFORM_NAMES[done]} is connected. Approved posts now go out automatically.`);
     }).catch(() => setError("Could not load connected accounts."));
@@ -345,7 +351,7 @@ function SocialAccounts({ brand }: { brand: Brand }) {
 
   async function connect(platform: Platform) {
     setBusy(platform); setError("");
-    const res = await fetch(`/api/brands/${brand.id}/social/connect`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ platform }) });
+    const res = await fetch(`/api/brands/${brand.id}/social/connect`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ platform, ...(back ? { back } : {}) }) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { setBusy(null); return setError(data.error ?? "Could not start connecting."); }
     window.location.href = data.url;

@@ -420,3 +420,13 @@ export async function hasLiveMedia(postId: string, role: string): Promise<boolea
   const rows = await client()`select 1 from media where post_id = ${postId} and role = ${role} and status <> 'failed' limit 1`;
   return rows.length > 0;
 }
+
+/** What a brand has done so far, for the Getting started checklist. */
+export async function gettingStarted(brandId: string): Promise<{ posts: number; approved: number; uploads: number }> {
+  const [row] = await client()`
+    select (select count(*)::int from posts where brand_id = ${brandId}) as posts,
+           (select count(*)::int from posts where brand_id = ${brandId} and status in ('approved', 'posted')) as approved,
+           (select count(*)::int from media where brand_id = ${brandId} and source = 'upload') as uploads
+    where ${brandId} in (select id from brands where workspace_id = ${await currentWorkspace()})`;
+  return { posts: Number(row?.posts ?? 0), approved: Number(row?.approved ?? 0), uploads: Number(row?.uploads ?? 0) };
+}

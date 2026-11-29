@@ -13,6 +13,8 @@ const Body = z.object({
   name: z.string().trim().min(1).max(80),
   source: z.string().max(60_000).default(""),
   website: z.string().trim().max(200).default(""),
+  /** Brand guidelines or other materials uploaded during setup: PDFs and images. */
+  files: z.array(z.url().refine((u) => new URL(u).hostname.endsWith(".public.blob.vercel-storage.com"), "Not a Buzzbite upload.")).max(6).default([]),
 });
 
 function blankProfile(name: string, website: string): BrandProfile {
@@ -26,7 +28,7 @@ function blankProfile(name: string, website: string): BrandProfile {
 
 /** Creates a brand. With enough source material, Claude drafts the profile. */
 export const POST = handle(async (req: Request) => {
-  const { name, source, website } = Body.parse(await req.json());
+  const { name, source, website, files } = Body.parse(await req.json());
   await assertBrandAllowed(); // plan limit: brands
   // Read the website first: its words, colours, fonts and logo make setup much faster.
   let site: SiteImport | null = null;
@@ -36,8 +38,10 @@ export const POST = handle(async (req: Request) => {
     catch (e) { siteNote = e instanceof SiteError ? e.message : "We couldn't read the website."; }
   }
   const text = [source, site ? describeSite(site) : website && `Website: ${website}`].filter(Boolean).join("\n\n");
-  const profile = text.trim().length > 120
-    ? { ...(await draftBrandProfile(name, text)), name, website: website || undefined } as BrandProfile
+  const documents = files.filter((u) => /\.pdf(\?|$)/i.test(u));
+  const images = files.filter((u) => !documents.includes(u));
+  const profile = text.trim().length > 120 || files.length
+    ? { ...(await draftBrandProfile(name, text, { images, documents })), name, website: website || undefined } as BrandProfile
     : blankProfile(name, website);
   if (!profile.website) profile.website = website;
   const brand = await createBrand(profile, site?.logo ?? undefined);

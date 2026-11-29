@@ -31,10 +31,16 @@ async function structured<T extends z.ZodType>(opts: {
   action: string;
   /** Public image URLs for Claude to look at, before the prompt. */
   images?: string[];
+  /** Public PDF URLs for Claude to read, before the prompt. */
+  documents?: string[];
 }): Promise<z.infer<T>> {
   const format = betaZodOutputFormat(opts.schema);
-  const content: Anthropic.Beta.Messages.BetaContentBlockParam[] | string = opts.images?.length
-    ? [...opts.images.map((url) => ({ type: "image" as const, source: { type: "url" as const, url } })), { type: "text" as const, text: opts.prompt }]
+  const content: Anthropic.Beta.Messages.BetaContentBlockParam[] | string = opts.images?.length || opts.documents?.length
+    ? [
+        ...(opts.documents ?? []).map((url) => ({ type: "document" as const, source: { type: "url" as const, url } })),
+        ...(opts.images ?? []).map((url) => ({ type: "image" as const, source: { type: "url" as const, url } })),
+        { type: "text" as const, text: opts.prompt },
+      ]
     : opts.prompt;
   try {
     const res = await client.beta.messages
@@ -129,8 +135,10 @@ const uploadsBlock = (uploads: UploadOption[]) => uploads.length
 
 // ---------------------------------------------------------------------------
 
-export async function draftBrandProfile(name: string, source: string): Promise<BrandProfile> {
+export async function draftBrandProfile(name: string, source: string, files: { images?: string[]; documents?: string[] } = {}): Promise<BrandProfile> {
+  const attached = (files.images?.length ?? 0) + (files.documents?.length ?? 0);
   return structured({
+    images: files.images, documents: files.documents,
     action: "brand profile",
     system:
       "You are a brand strategist setting up an automated social media system for a business. Read the source material and produce a brand profile. " +
@@ -141,7 +149,7 @@ export async function draftBrandProfile(name: string, source: string): Promise<B
       "other brand colours from the list; ignore greys used only for borders. Use the site's fonts when they are Google Fonts; otherwise pick the closest Google Fonts family. " +
       "Take the voice from how the website actually writes. " +
       "imageStyle is art direction for AI-generated photos: places, people, light and mood that suit the brand.\n\n" + LOOK_GUIDE,
-    prompt: `Business name: ${name}\n\nSource material:\n<source>\n${source}\n</source>`,
+    prompt: `Business name: ${name}\n\n${attached ? `The attached file${attached === 1 ? " is" : "s are"} the business's own brand guidelines or materials: take colours (exact hex values where given), fonts, voice, audience, offerings and facts from ${attached === 1 ? "it" : "them"} first.\n\n` : ""}Source material:\n<source>\n${source || "(none besides the attached files)"}\n</source>`,
     schema: BrandProfileSchema,
   });
 }
