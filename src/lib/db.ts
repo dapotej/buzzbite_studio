@@ -3,7 +3,7 @@ import { neon } from "@neondatabase/serverless";
 import { requireSession } from "./accounts";
 import { noteAlert, resolveAlerts } from "./alerts";
 import { recordFal } from "./usage";
-import { DEFAULT_LOOK, EMPTY_PUBLISHING, type Brand, type BrandProfile, type BrandSettings, type BrandSocial, type AdGoal, type AdSet, type AdSpec, type Idea, type LibraryItem, type Media, type Post, type PostSpec, type PostStatus, type Publishing, type TrendItem, type TrendReport } from "./types";
+import { DEFAULT_LOOK, EMPTY_PUBLISHING, type Brand, type BrandProfile, type BrandSettings, type BrandSocial, type AdGoal, type AdLaunch, type AdSet, type AdSpec, type Idea, type LibraryItem, type Media, type Post, type PostSpec, type PostStatus, type Publishing, type TrendItem, type TrendReport } from "./types";
 
 function client() {
   const url = process.env.DATABASE_URL;
@@ -340,7 +340,7 @@ function toAdSet(r: Record<string, unknown>): AdSet {
   return {
     id: r.id as string, brand_id: r.brand_id as string, post_id: (r.post_id as string) ?? null,
     goal: r.goal as AdGoal, brief: r.brief as string, offer: r.offer as string, link: r.link as string,
-    spec: r.spec as AdSpec, image_url: ((r.image_url ?? r.photo_url) as string) ?? null, video_url: (r.video_url as string) ?? null, issue: (r.issue as string) ?? null, media_id: (r.media_id as string) ?? null,
+    spec: r.spec as AdSpec, image_url: ((r.image_url ?? r.photo_url) as string) ?? null, video_url: (r.video_url as string) ?? null, issue: (r.issue as string) ?? null, launch: (r.launch as AdLaunch) ?? null, media_id: (r.media_id as string) ?? null,
     photo_status: (r.photo_status as AdSet["photo_status"]) ?? (r.image_url ? "ready" : null),
     created_at: new Date(r.created_at as string).toISOString(),
   };
@@ -373,4 +373,8 @@ export async function updateAdSpec(id: string, spec: AdSpec): Promise<void> {
 
 export async function deleteAdSet(id: string): Promise<void> {
   await client()`delete from ad_sets where id = ${id} and brand_id in (select id from brands where workspace_id = ${await currentWorkspace()})`;
+}
+
+export async function setAdLaunch(id: string, launch: AdLaunch | null): Promise<void> {
+  await client()`update ad_sets set launch = ${launch ? JSON.stringify(launch) : null}::jsonb where id = ${id} and brand_id in (select id from brands where workspace_id = ${await currentWorkspace()})`;
 }

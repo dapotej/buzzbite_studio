@@ -252,3 +252,6 @@ alter table ad_sets add column if not exists video_url text;
 
 -- v16: why an ad set's photo couldn't be started (e.g. fal.ai out of credit), shown on its page.
 alter table ad_sets add column if not exists issue text;
+
+-- v17: an ad set launched on Meta (through Zernio): campaign, ad set and ad ids, budget and status.
+alter table ad_sets add column if not exists launch jsonb;

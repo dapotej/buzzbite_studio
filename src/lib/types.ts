@@ -99,7 +99,9 @@ export const PLATFORM_NAMES: Record<Platform, string> = { instagram: "Instagram"
 
 /** A connected social account (held by the posting service, Zernio). */
 export type SocialAccount = { id: string; platform: Platform; name: string; username: string; picture: string | null };
-export type BrandSocial = { profileId: string | null; accounts: SocialAccount[] };
+/** The Meta ad account a brand runs ads from (connected through Zernio). */
+export type MetaAdsAccount = { accountId: string; adAccountId: string; name: string; currency: string; minDaily: number };
+export type BrandSocial = { profileId: string | null; accounts: SocialAccount[]; ads?: MetaAdsAccount | null };
 
 /** A final file made from a post when it is approved, hosted on Vercel Blob. */
 export type PublishFile = { url: string; type: "image" | "video" | "document"; title?: string };
@@ -353,6 +355,15 @@ export type AdSpec = z.infer<typeof AdSpecSchema>;
 
 export type AdSet = {
   id: string; brand_id: string; post_id: string | null; goal: AdGoal; brief: string; offer: string; link: string;
-  spec: AdSpec; image_url: string | null; video_url: string | null; media_id: string | null; issue: string | null; photo_status: "ready" | "pending" | "failed" | null;
+  spec: AdSpec; image_url: string | null; video_url: string | null; media_id: string | null; issue: string | null; launch: AdLaunch | null; photo_status: "ready" | "pending" | "failed" | null;
   created_at: string;
 };
+
+/** An ad set running on Meta: one campaign, one ad set, one ad per variant. Budgets in whole currency units. */
+export type AdLaunch = {
+  platform: "meta"; adAccountId: string; accountId: string; currency: string;
+  campaignId: string; adSetId: string; ads: { variant: number; adId: string; platformAdId: string }[];
+  dailyBudget: number; days: number; endDate: string; countries: string[]; ageMin: number; ageMax: number;
+  objective: string; status: "paused" | "active"; launchedAt: string; placementSizes: boolean;
+};
+export type AdResult = { variant: number; status: string; review: string; spend: number; impressions: number; clicks: number; conversions: number };

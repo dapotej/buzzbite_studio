@@ -168,3 +168,59 @@ export async function getFollowerStats(profileId: string, fromDate: string): Pro
   });
   return res.stats ?? {};
 }
+
+// ---------- Meta ads (Zernio's ads API) ----------
+// Docs: docs.zernio.com/platforms/meta-ads. `accountId` is the Zernio connection; `adAccountId`
+// is Meta's ad account (act_…). Budgets are whole currency units.
+
+/** The Facebook login for ads; the person comes back to `redirectUrl`. */
+export async function metaAdsConnectUrl(profileId: string, redirectUrl: string): Promise<string> {
+  const res = await call<{ authUrl?: string }>("GET", "/v1/connect/facebook/ads", { query: { profileId, redirect_url: redirectUrl } });
+  if (!res.authUrl) throw new PostingError("The posting service did not return a Facebook login link.");
+  return res.authUrl;
+}
+
+export type ZAdAccount = { id: string; name: string; currency: string; accountStatus: number; minimumDailyBudget?: number; selectable?: boolean; unusableReason?: string | null };
+
+/** Meta ad accounts reachable from this brand's Facebook connections. */
+export async function listMetaAdAccounts(profileId: string): Promise<{ accountId: string; account: ZAdAccount }[]> {
+  const res = await call<{ accounts?: ZAccount[] }>("GET", "/v1/accounts");
+  const mine = (res.accounts ?? [])
+    .filter((a) => (typeof a.profileId === "string" ? a.profileId : a.profileId?._id) === profileId)
+    .filter((a) => ["metaads", "facebook", "instagram"].includes(a.platform) && a.isActive !== false)
+    .sort((a, b) => Number(b.platform === "metaads") - Number(a.platform === "metaads"));
+  const out: { accountId: string; account: ZAdAccount }[] = [];
+  const seen = new Set<string>();
+  for (const conn of mine) {
+    try {
+      const r = await call<{ accounts?: ZAdAccount[] }>("GET", "/v1/ads/accounts", { query: { accountId: conn._id } });
+      for (const acc of r.accounts ?? []) if (!seen.has(acc.id)) { seen.add(acc.id); out.push({ accountId: conn._id, account: acc }); }
+    } catch {
+      // This connection has no ads access.
+    }
+  }
+  return out;
+}
+
+export type ZCreatedAd = { _id: string; status?: string; reviewStatus?: string; platformAdId?: string; platformCampaignId?: string; platformAdSetId?: string };
+
+export async function createMetaAd(body: Record<string, unknown>, idempotencyKey: string): Promise<ZCreatedAd> {
+  const res = await call<{ ad?: ZCreatedAd }>("POST", "/v1/ads/create", { body, idempotencyKey });
+  if (!res.ad?._id) throw new PostingError("Meta did not confirm the ad.");
+  return res.ad;
+}
+
+/** When the ad set stops delivering. */
+export async function setMetaAdSetEnd(adSetId: string, endDate: string): Promise<void> {
+  await call("PUT", `/v1/ads/ad-sets/${adSetId}`, { body: { platform: "facebook", platformSpecificData: { endDate } } });
+}
+
+export async function setMetaCampaignStatus(campaignId: string, status: "paused" | "active"): Promise<void> {
+  await call("PUT", `/v1/ads/campaigns/${campaignId}/status`, { body: { status, platform: "facebook" } });
+}
+
+type ZAd = { _id: string; status?: string; reviewStatus?: string; metrics?: { spend?: number; impressions?: number; clicks?: number; conversions?: number } };
+export async function getMetaAd(adId: string): Promise<ZAd> {
+  const res = await call<{ ad?: ZAd } & ZAd>("GET", `/v1/ads/${adId}`);
+  return res.ad ?? res;
+}

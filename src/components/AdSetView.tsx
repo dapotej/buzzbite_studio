@@ -2,7 +2,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { upload } from "@vercel/blob/client";
 import { ScaledAd } from "./AdPreview";
+import { MetaLaunch } from "./MetaLaunch";
 import { AdCanvas } from "@/templates/AdCanvas";
 import { downloadBlob, ensureFonts, exportMp4, exportNode, zipFiles } from "@/lib/export";
 import { AD_CTAS, AD_GOALS, AD_SIZES, type AdSet, type AdSize, type AdSpec, type AdVariant, type Brand, type LibraryItem } from "@/lib/types";
@@ -54,7 +56,7 @@ function CopyField({ label, text, limit }: { label: string; text: string; limit?
   );
 }
 
-export function AdSetView({ brand, initial, photos }: { brand: Brand; initial: AdSet; photos: LibraryItem[] }) {
+export function AdSetView({ brand, initial, photos, owner, country }: { brand: Brand; initial: AdSet; photos: LibraryItem[]; owner: boolean; country: string | null }) {
   const router = useRouter();
   const [ad, setAd] = useState(initial);
   const [size, setSize] = useState<AdSize>("portrait");
@@ -163,6 +165,28 @@ export function AdSetView({ brand, initial, photos }: { brand: Brand; initial: A
     setBusy(null);
   }
 
+  /** Each ad as a 4:5 feed image and a 9:16 Stories image, uploaded so Meta can fetch them. */
+  async function exportForMeta(onStep: (text: string) => void): Promise<{ feed: string; story: string }[]> {
+    const out: { feed: string; story: string }[] = [];
+    try {
+      for (const [i, v] of ad.spec.variants.entries()) {
+        const urls: Record<"feed" | "story", string> = { feed: "", story: "" };
+        for (const [key, s] of [["feed", "portrait"], ["story", "story"]] as const) {
+          onStep(`Preparing ad ${i + 1} of ${ad.spec.variants.length}…`);
+          const el = await staged(v, s, false);
+          if (!el) throw new Error("Could not draw the ad.");
+          const jpg = await exportNode(el, AD_SIZES[s].w, AD_SIZES[s].h, "jpeg");
+          const up = await upload(`brands/${brand.id}/ads/${ad.id}-ad${i + 1}-${s}.jpg`, jpg, { access: "public", handleUploadUrl: "/api/media/upload", contentType: "image/jpeg" });
+          urls[key] = up.url;
+        }
+        out.push(urls);
+      }
+    } finally {
+      setStage(null);
+    }
+    return out;
+  }
+
   async function remove() {
     if (!confirm("Delete this ad set?")) return;
     await fetch(`/api/ads/${ad.id}`, { method: "DELETE" });
@@ -188,6 +212,8 @@ export function AdSetView({ brand, initial, photos }: { brand: Brand; initial: A
         <summary><strong>How to get the best results from these ads</strong></summary>
         <pre>{HOW_TO_RUN}</pre>
       </details>
+
+      <MetaLaunch brandId={brand.id} ad={ad} owner={owner} country={country} ready={photoReady} exportImages={exportForMeta} onLaunched={(launch) => setAd({ ...ad, launch })} />
 
       <div className="row adbar">
         <div className="seg" role="group" aria-label="Still or animated">
