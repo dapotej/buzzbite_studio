@@ -17,11 +17,11 @@ const monthStart = () => { const d = new Date(); return new Date(Date.UTC(d.getU
 /** The workspace's plan, with any extra Agency brands added to its limits and price. */
 export const planOf = (s: Session) => withExtraBrands(s.workspace.plan, s.workspace.billing.extraBrands ?? 0);
 
-export type Usage = { posts: number; videos: number; brands: number; reels: number; photos: number; spendUsd: number };
+export type Usage = { posts: number; videos: number; brands: number; reels: number; photos: number; ads: number; spendUsd: number };
 
 export async function usageFor(workspaceId: string): Promise<Usage> {
   const since = monthStart();
-  const [p, v, b, r, ph, c] = await Promise.all([
+  const [p, v, b, r, ph, c, a] = await Promise.all([
     client()`select count(*)::int as n from posts where created_at >= ${since} and brand_id in (select id from brands where workspace_id = ${workspaceId})`,
     // A reel's scene clips count as one video: count posts with AI video, plus loose clips.
     client()`select count(distinct coalesce(post_id::text, id::text))::int as n from media where kind = 'video' and source = 'ai' and created_at >= ${since} and brand_id in (select id from brands where workspace_id = ${workspaceId})`,
@@ -29,11 +29,12 @@ export async function usageFor(workspaceId: string): Promise<Usage> {
     // Reels with at least one scene clip made this month.
     client()`select count(distinct post_id)::int as n from media where kind = 'video' and source = 'ai' and role like 'scene:%' and created_at >= ${since} and brand_id in (select id from brands where workspace_id = ${workspaceId})`,
     // Photos made on demand on the media page (not for a post).
-    client()`select count(*)::int as n from media where kind = 'image' and source = 'ai' and post_id is null and created_at >= ${since} and brand_id in (select id from brands where workspace_id = ${workspaceId})`,
+    client()`select count(*)::int as n from media where kind = 'image' and source = 'ai' and post_id is null and coalesce(role, '') <> 'ad' and created_at >= ${since} and brand_id in (select id from brands where workspace_id = ${workspaceId})`,
     client()`select coalesce(sum(cost_usd), 0)::float as n from usage_events where workspace_id = ${workspaceId} and created_at >= ${since}`,
+    client()`select count(*)::int as n from ad_sets where created_at >= ${since} and brand_id in (select id from brands where workspace_id = ${workspaceId})`,
   ]);
   const n = (rows: Record<string, unknown>[]) => Number(rows[0]?.n ?? 0);
-  return { posts: n(p), videos: n(v), brands: n(b), reels: n(r), photos: n(ph), spendUsd: n(c) };
+  return { posts: n(p), videos: n(v), brands: n(b), reels: n(r), photos: n(ph), ads: n(a), spendUsd: n(c) };
 }
 
 /** Why this workspace can't create anything right now, or null when it can. */
@@ -201,4 +202,16 @@ export async function assertExtrasAllowed(): Promise<void> {
   await alertTeam(s, "extras", `Extras paused: ${s.workspace.name}`,
     `${s.workspace.name} reached ${money(spendUsd)} of AI work this month (${Math.round((spendUsd / budget) * 100)}% of ${money(budget)}). Re-makes and photos made on demand are paused; planned posts are still made.`);
   throw new LimitError("You've used this month's allowance for extra photos and re-makes. Your planned posts are still made as usual, and extras come back on the 1st. Upgrade in Settings for more.");
+}
+
+/** Ad sets per month (each is 3 ad variants). */
+export async function assertAdAllowed(): Promise<void> {
+  const s = await requireSession();
+  const blocked = blockedReason(s);
+  if (blocked) throw new LimitError(blocked);
+  const plan = planOf(s);
+  if (isUnlimited(plan.ads)) return;
+  if ((await usageFor(s.workspace.id)).ads >= plan.ads) {
+    throw new LimitError(`You've made all ${plan.ads} ad set${plan.ads === 1 ? "" : "s"} on your ${plan.name} plan this month. Upgrade in Settings for more.`);
+  }
 }

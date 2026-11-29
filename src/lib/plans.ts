@@ -16,6 +16,7 @@ export type Plan = {
   videos: number;  // AI video clips per calendar month (a reel counts once)
   reels: number;   // reels per calendar month (also counted as videos)
   photos: number;  // photos made on demand on the media page per calendar month
+  ads: number;     // ad sets (3 ad variants each) per calendar month
   /** What spending thresholds are measured against, in US dollars; null means what the plan costs. */
   budgetUsd: number | null;
   blurb: string;
@@ -25,23 +26,23 @@ export type Plan = {
 const UNLIMITED = 1_000_000;
 
 export const PLANS: Record<PlanId, Plan> = {
-  internal: { name: "Internal", usd: null, gbp: null, ngn: null, brands: UNLIMITED, posts: UNLIMITED, videos: UNLIMITED, reels: UNLIMITED, photos: UNLIMITED, budgetUsd: null, blurb: "Buzzbite's own workspace.", features: [] },
-  free: { name: "Complimentary", usd: null, gbp: null, ngn: null, brands: UNLIMITED, posts: UNLIMITED, videos: UNLIMITED, reels: UNLIMITED, photos: UNLIMITED, budgetUsd: null, blurb: "No limits, never billed.", features: [] },
-  trial: { name: "Free trial", usd: null, gbp: null, ngn: null, brands: 1, posts: 12, videos: 4, reels: 1, photos: 10, budgetUsd: 20, blurb: "14 days to try Buzzbite with one brand.", features: [] },
+  internal: { name: "Internal", usd: null, gbp: null, ngn: null, brands: UNLIMITED, posts: UNLIMITED, videos: UNLIMITED, reels: UNLIMITED, photos: UNLIMITED, ads: UNLIMITED, budgetUsd: null, blurb: "Buzzbite's own workspace.", features: [] },
+  free: { name: "Complimentary", usd: null, gbp: null, ngn: null, brands: UNLIMITED, posts: UNLIMITED, videos: UNLIMITED, reels: UNLIMITED, photos: UNLIMITED, ads: UNLIMITED, budgetUsd: null, blurb: "No limits, never billed.", features: [] },
+  trial: { name: "Free trial", usd: null, gbp: null, ngn: null, brands: 1, posts: 12, videos: 4, reels: 1, photos: 10, ads: 1, budgetUsd: 20, blurb: "14 days to try Buzzbite with one brand.", features: [] },
   starter: {
-    name: "Starter", usd: 49, gbp: 39, ngn: 45_000, brands: 1, posts: 12, videos: 4, reels: 1, photos: 20, budgetUsd: null,
+    name: "Starter", usd: 49, gbp: 39, ngn: 45_000, brands: 1, posts: 12, videos: 4, reels: 1, photos: 20, ads: 2, budgetUsd: null,
     blurb: "For a business that posts a few times a week.",
-    features: ["1 brand", "12 posts a month", "4 videos a month, 1 a reel", "Instagram and LinkedIn", "Photos, graphics and carousels"],
+    features: ["1 brand", "12 posts a month", "4 videos a month, 1 a reel", "Instagram and LinkedIn", "Photos, graphics and carousels", "2 ad sets a month (6 ads)"],
   },
   growth: {
-    name: "Growth", usd: 99, gbp: 79, ngn: 75_000, brands: 1, posts: 30, videos: 12, reels: 3, photos: 50, budgetUsd: null,
+    name: "Growth", usd: 99, gbp: 79, ngn: 75_000, brands: 1, posts: 30, videos: 12, reels: 3, photos: 50, ads: 8, budgetUsd: null,
     blurb: "Daily posting, with more video.",
-    features: ["1 brand", "30 posts a month", "12 videos a month, up to 3 reels", "Every platform as it's added", "Weekly trend ideas"],
+    features: ["1 brand", "30 posts a month", "12 videos a month, up to 3 reels", "Every platform as it's added", "Weekly trend ideas", "8 ad sets a month (24 ads)"],
   },
   agency: {
-    name: "Agency", usd: 249, gbp: 199, ngn: 250_000, brands: 3, posts: 150, videos: 40, reels: 8, photos: 200, budgetUsd: null,
+    name: "Agency", usd: 249, gbp: 199, ngn: 250_000, brands: 3, posts: 150, videos: 40, reels: 8, photos: 200, ads: 30, budgetUsd: null,
     blurb: "For freelancers and agencies running several brands.",
-    features: ["3 brands, add more any time", "150 posts a month", "40 videos a month, up to 8 reels", "Team members", "Everything in Growth"],
+    features: ["3 brands, add more any time", "150 posts a month", "40 videos a month, up to 8 reels", "30 ad sets a month (90 ads)", "Team members", "Everything in Growth"],
   },
 };
 
@@ -80,7 +81,7 @@ export function zernioMonthlyUsd(accounts: number): number {
  * Agency can add brands beyond the 3 included, each a monthly add-on that also adds to the shared
  * monthly allowances.
  */
-export const EXTRA_BRAND = { usd: 45, gbp: 35, ngn: 50_000, posts: 30, videos: 8, reels: 1, photos: 40 } as const;
+export const EXTRA_BRAND = { usd: 45, gbp: 35, ngn: 50_000, posts: 30, videos: 8, reels: 1, photos: 40, ads: 6 } as const;
 export const formatExtraBrandPrice = (currency: Currency): string =>
   currency === "ngn" ? `₦${EXTRA_BRAND.ngn.toLocaleString("en-NG")}` : currency === "gbp" ? `£${EXTRA_BRAND.gbp}` : `$${EXTRA_BRAND.usd}`;
 
@@ -92,7 +93,7 @@ export function withExtraBrands(planId: PlanId, extraBrands = 0): Plan {
   return {
     ...plan,
     brands: plan.brands + n, posts: plan.posts + n * EXTRA_BRAND.posts, videos: plan.videos + n * EXTRA_BRAND.videos,
-    reels: plan.reels + n * EXTRA_BRAND.reels, photos: plan.photos + n * EXTRA_BRAND.photos,
+    reels: plan.reels + n * EXTRA_BRAND.reels, photos: plan.photos + n * EXTRA_BRAND.photos, ads: plan.ads + n * EXTRA_BRAND.ads,
     usd: (plan.usd ?? 0) + n * EXTRA_BRAND.usd, gbp: (plan.gbp ?? 0) + n * EXTRA_BRAND.gbp, ngn: (plan.ngn ?? 0) + n * EXTRA_BRAND.ngn,
   };
 }

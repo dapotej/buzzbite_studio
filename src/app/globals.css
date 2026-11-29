@@ -154,6 +154,7 @@ input[type="color"] { width: 44px; height: 42px; border: 1px solid var(--line); 
 .quick { display: flex; flex-wrap: wrap; gap: 6px; }
 .quick button { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 11px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .quick button:hover { border-color: var(--ink); }
+.quick .quick-link { border: 1px solid var(--accent); color: var(--accent); background: var(--surface); border-radius: 999px; padding: 6px 11px; font-size: 13px; font-weight: 700; text-decoration: none; }
 .quick button:disabled { opacity: .5; cursor: default; }
 .ask { display: flex; gap: 8px; }
 
@@ -280,12 +281,12 @@ table.leads th { font-size: 12px; text-transform: uppercase; letter-spacing: .04
   .brand-pick .menu-extra { display: flex; flex-direction: column; border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
   .brand-pick .menu-extra a { color: var(--muted); }
   .main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
-  .tabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+  .tabs { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
     background: var(--surface); border-top: 1px solid var(--line); padding: 6px max(6px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left)); }
-  .tabs a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; border-radius: 12px; color: var(--muted); text-decoration: none; font-size: 11.5px; font-weight: 600; }
+  .tabs a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; border-radius: 12px; color: var(--muted); text-decoration: none; font-size: 11px; font-weight: 600; min-width: 0; }
   .tabs a[aria-current="page"] { color: var(--accent); }
   .tabs a[aria-current="page"] .tab-icon { background: var(--accent-soft); }
-  .tab-icon { position: relative; display: grid; place-items: center; width: 52px; height: 30px; border-radius: 999px; }
+  .tab-icon { position: relative; display: grid; place-items: center; width: 44px; height: 30px; border-radius: 999px; }
   .tab-icon svg { width: 20px; height: 20px; }
   .tab-count { position: absolute; top: -4px; right: 4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--wait); color: #fff; font-size: 11px; font-weight: 800; display: grid; place-items: center; }
 }
@@ -508,3 +509,25 @@ table.leads th { font-size: 12px; text-transform: uppercase; letter-spacing: .04
   .auth-form { margin-top: 0; }
   .auth-row { grid-template-columns: 1fr; }
 }
+
+/* ads */
+.adform textarea, .adform input, .adform select { width: 100%; }
+.adform-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.adbar { justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 14px 0 6px; }
+.adbar .seg { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
+.adbar .seg button { white-space: nowrap; }
+.adgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; align-items: start; }
+.advar { gap: 10px; }
+.adchecks { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.adchecks li { padding-left: 22px; position: relative; }
+.adchecks li::before { position: absolute; left: 0; top: 0; font-weight: 800; }
+.adchecks li.ok::before { content: "✓"; color: var(--ok, #1f8a4c); }
+.adchecks li.warn::before { content: "!"; color: var(--wait, #c77700); left: 5px; }
+.adh { margin: 6px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.adcopy { background: var(--sunk); border-radius: 10px; padding: 8px 10px; }
+.adcopy p { margin: 4px 0 0; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.linkbtn { border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; padding: 0; }
+.adedit label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.adedit input, .adedit textarea, .adedit select { width: 100%; }
+.adtips summary { cursor: pointer; }
+.adtips pre { white-space: pre-wrap; font: inherit; font-size: 14px; line-height: 1.55; margin: 10px 0 0; }

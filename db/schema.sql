@@ -229,3 +229,20 @@ alter table media add column if not exists poster_url text;
 
 -- v13: how many times a post's finished photo or clip has been made again (fair-use limit).
 alter table posts add column if not exists remakes int not null default 0;
+
+-- v14: ad creative. A set of 3 ad variants for one thing to promote; the photo is either given
+-- (a post's photo or a library item, image_url) or made for the ads (media_id).
+create table if not exists ad_sets (
+  id uuid primary key default gen_random_uuid(),
+  brand_id uuid not null references brands(id) on delete cascade,
+  post_id uuid references posts(id) on delete set null,
+  goal text not null,
+  brief text not null default '',
+  offer text not null default '',
+  link text not null default '',
+  spec jsonb not null,
+  image_url text,
+  media_id uuid references media(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists ad_sets_brand on ad_sets (brand_id, created_at desc);

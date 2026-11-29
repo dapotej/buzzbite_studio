@@ -299,3 +299,60 @@ export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** A photo or clip on the media page: which post uses it, and whether it is an older AI version. */
 export type LibraryItem = Media & { usedBy: { postId: string; title: string } | null; older: boolean };
+
+// ---------------------------------------------------------------------------
+// Ad creative: a set of 3 ad variants for one thing to promote, each built on a different
+// persuasion angle, in the 4 sizes Meta and LinkedIn ads use, with copy for each platform.
+
+export const AD_GOALS = { sales: "Sell", leads: "Get enquiries or sign-ups", traffic: "Get website visits", awareness: "Get known" } as const;
+export type AdGoal = keyof typeof AD_GOALS;
+
+/** Sizes: Meta feed square and portrait, Stories/Reels, and link ads (Meta and LinkedIn). */
+export const AD_SIZES = {
+  square: { w: 1080, h: 1080, label: "Square 1:1", use: "Facebook and Instagram feed, LinkedIn" },
+  portrait: { w: 1080, h: 1350, label: "Portrait 4:5", use: "Facebook and Instagram feed (most space on phones)" },
+  story: { w: 1080, h: 1920, label: "Story 9:16", use: "Instagram and Facebook Stories and Reels" },
+  landscape: { w: 1200, h: 628, label: "Landscape 1.91:1", use: "LinkedIn and Facebook link ads" },
+} as const;
+export type AdSize = keyof typeof AD_SIZES;
+
+/** The call-to-action buttons Meta and LinkedIn offer, so the image's button matches the platform's. */
+export const AD_CTAS = ["Shop now", "Order now", "Book now", "Get offer", "Get quote", "Sign up", "Subscribe", "Apply now", "Contact us", "Learn more", "Download"] as const;
+
+export const AdVariantSchema = z.object({
+  angle: z.enum(["benefit", "pain", "proof", "offer", "objection", "how"]).describe(
+    "The persuasion angle: benefit (the outcome they get), pain (the problem it removes), proof (a real result, number or review from the brand facts), offer (a real offer the owner gave), objection (answers the main reason people hesitate), how (shows how simple it is)."),
+  layout: z.enum(["hero", "split", "proof", "note"]).describe(
+    "hero: full-bleed photo with the hook over it. split: photo beside a colour panel with the hook. proof: the proof line big on the brand colour, photo smaller (only when proof is filled). note: text-first, looks like a native social post with the photo below; feels like a recommendation, not an ad."),
+  hook: z.string().describe("On-image headline: 3-7 words, the single message of this ad, specific and concrete. Wrap one key phrase in *asterisks* to highlight it, or none."),
+  support: z.string().describe("Optional supporting line on the image, at most 10 words, or empty. Never repeat the hook."),
+  proof: z.string().describe("A real proof line from the brand facts only (a rating, a number of customers, a result, an award), at most 8 words, or empty. Never invent one."),
+  badge: z.string().describe("A short offer badge (at most 4 words) only when the owner gave an offer, e.g. '20% off this week', or empty."),
+  cta: z.enum(AD_CTAS).describe("The call-to-action button, matching the goal."),
+  meta: z.object({
+    primaryText: z.string().describe("Facebook/Instagram primary text: 1-3 short sentences. The hook must land in the first 125 characters (the rest is hidden behind 'See more'). Plain, specific, one idea, one call to action. No hashtags, at most one emoji."),
+    headline: z.string().describe("Shown under the image: at most 40 characters, the benefit or offer."),
+    description: z.string().describe("At most 30 characters, a reason to click now, or empty."),
+  }),
+  linkedin: z.object({
+    introText: z.string().describe("LinkedIn intro text: at most 150 characters so none of it is cut off, professional, specific."),
+    headline: z.string().describe("Under the image: at most 70 characters."),
+  }),
+  why: z.string().describe("One sentence for the owner: why this angle should work for this audience."),
+});
+export type AdVariant = z.infer<typeof AdVariantSchema>;
+
+export const AdSpecSchema = z.object({
+  title: z.string().describe("Short internal name for this ad set, under 8 words."),
+  audience: z.string().describe("Who these ads are for, in one line (the buyer, their situation)."),
+  imagePrompt: z.string().describe("A concrete, believable photo for the ads in the brand's art direction: the product in use or the outcome, people where it fits, one clear subject, uncluttered, strong contrast, room for a headline. Never text or logos in the image. Empty when a photo is already given."),
+  showsProduct: z.boolean().describe("True when the photo shows the brand's own physical product."),
+  variants: z.array(AdVariantSchema).describe("Exactly 3 variants, each a different angle and a different layout where it fits."),
+});
+export type AdSpec = z.infer<typeof AdSpecSchema>;
+
+export type AdSet = {
+  id: string; brand_id: string; post_id: string | null; goal: AdGoal; brief: string; offer: string; link: string;
+  spec: AdSpec; image_url: string | null; media_id: string | null; photo_status: "ready" | "pending" | "failed" | null;
+  created_at: string;
+};

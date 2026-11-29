@@ -3,7 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { recordClaude } from "./usage";
-import { BrandProfileSchema, LOOK_OPTIONS, LookSchema, PostSpecSchema, TEMPLATES, TEMPLATE_IDS, TrendReportSchema, type BrandProfile, type Look, type Post } from "./types";
+import { AD_GOALS, AdSpecSchema, BrandProfileSchema, LOOK_OPTIONS, LookSchema, PostSpecSchema, TEMPLATES, TEMPLATE_IDS, TrendReportSchema, type AdGoal, type AdSpec, type BrandProfile, type Look, type Post } from "./types";
 
 const MODEL = "claude-opus-5-5";
 const client = new Anthropic();
@@ -170,6 +170,66 @@ export async function describeUpload(brand: BrandProfile, imageUrl: string, kind
     maxTokens: 2000,
   });
   return out.description.trim().slice(0, 300);
+}
+
+// What performs in paid social, from Meta's and LinkedIn's creative guidance and direct-response practice.
+const AD_RULES = `You write paid social ads (Facebook, Instagram, LinkedIn) for a small business. Ads are judged on results, so follow what performs:
+
+- One ad, one message. The on-image hook is 3-7 words a thumb-scroller understands in under a second. Specific beats clever: name the outcome, the product or the problem.
+- Lead with what the buyer gets or escapes, not with the brand. Use their words for their situation.
+- Make the 3 variants genuinely different angles (for example benefit, pain, proof or objection), so the owner can test which one wins. Never three rewordings of one idea.
+- Proof sells, but only real proof: ratings, customer numbers, results and awards must come from the brand facts. If there is none, leave proof empty and do not use the proof angle or layout. Never invent reviews, numbers, discounts, deadlines or scarcity.
+- An offer only if the owner gave one; use it in at least one variant and its badge.
+- One clear call to action that matches the goal: sales → Shop now / Order now / Book now / Get offer; enquiries or sign-ups → Get quote / Sign up / Contact us / Book now / Apply now; visits → Learn more; getting known → Learn more.
+- Primary text: hook in the first sentence and inside the first 125 characters, then one line of benefit or proof, then the call to action. Short sentences, no hashtags, at most one emoji, no ALL CAPS, no exclamation marks.
+- Never address personal attributes or hardships ("Are you overweight?", "Struggling with debt?"), no before/after health claims, no "you" + sensitive trait: these break Meta's ad policies. Say what the product does instead.
+- Photos: the product in use, or the result, or a person enjoying it; one clear subject, uncluttered background, high contrast, room for the headline. Real-looking beats glossy stock.
+- Layouts: mix them across the 3 variants. hero suits a strong photo; split suits products and services; proof only with real proof; note feels native and works well for services and recommendations.`;
+
+/** Writes a set of 3 ad variants (different angles), with on-image text and copy for Meta and LinkedIn. */
+export async function draftAds(brand: BrandProfile, input: { goal: AdGoal; brief: string; offer: string; link: string; fromPost?: string; hasPhoto: boolean; photoNote?: string }): Promise<AdSpec> {
+  const out = await structured({
+    action: "draft ads",
+    system: AD_RULES + "\n\n" + VOICE_RULES + "\n\n" + brandStyle(brand),
+    prompt: `Brand profile:\n${brandBrief(brand)}
+
+Goal: ${AD_GOALS[input.goal]}
+What to promote: ${input.brief || "Choose the brand's strongest product or service for this goal."}
+${input.offer ? `Offer from the owner (use it exactly, add nothing): ${input.offer}` : "No offer: do not invent one; leave every badge empty."}
+${input.link ? `The ad links to: ${input.link}` : ""}
+${input.fromPost ? `Turn this organic post into ads (same topic; rewrite for paid):\n${input.fromPost}` : ""}
+${input.hasPhoto ? `A photo is already chosen${input.photoNote ? `: ${input.photoNote}` : ""}. Leave imagePrompt empty and write the ads to suit it.` : "Write imagePrompt for one photo all 3 variants share."}
+
+Write the ad set: exactly 3 variants.`,
+    schema: AdSpecSchema,
+    effort: "medium",
+    maxTokens: 12000,
+  });
+  return tidyAds(out);
+}
+
+/** Keeps the copy inside the platforms' limits whatever the model wrote, and the layouts honest. */
+function tidyAds(spec: AdSpec): AdSpec {
+  const cut = (t: string, n: number) => {
+    const s = (t || "").trim();
+    if (s.length <= n) return s;
+    const at = s.lastIndexOf(" ", n - 1);
+    return s.slice(0, at > n * 0.6 ? at : n - 1).replace(/[,;:\s]+$/, "") + "…";
+  };
+  const words = (t: string, n: number) => t.trim().split(/\s+/).slice(0, n).join(" ");
+  return {
+    ...spec,
+    variants: spec.variants.slice(0, 3).map((v) => ({
+      ...v,
+      layout: v.layout === "proof" && !v.proof.trim() ? "hero" : v.layout,
+      hook: words(v.hook, 9),
+      support: words(v.support, 12),
+      proof: words(v.proof, 9),
+      badge: words(v.badge, 5),
+      meta: { primaryText: cut(v.meta.primaryText, 300), headline: cut(v.meta.headline, 40), description: cut(v.meta.description, 30) },
+      linkedin: { introText: cut(v.linkedin.introText, 150), headline: cut(v.linkedin.headline, 70) },
+    })),
+  };
 }
 
 /** Picks a look for an existing brand: its visual system and headline habits. */

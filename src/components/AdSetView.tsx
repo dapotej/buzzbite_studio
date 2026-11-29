@@ -1,0 +1,239 @@
+"use client";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { ScaledAd } from "./AdPreview";
+import { AdCanvas } from "@/templates/AdCanvas";
+import { downloadBlob, ensureFonts, exportNode, zipFiles } from "@/lib/export";
+import { AD_CTAS, AD_GOALS, AD_SIZES, type AdSet, type AdSize, type AdSpec, type AdVariant, type Brand, type LibraryItem } from "@/lib/types";
+
+const ANGLES: Record<AdVariant["angle"], string> = {
+  benefit: "Benefit", pain: "Problem it solves", proof: "Proof", offer: "Offer", objection: "Answers a doubt", how: "How it works",
+};
+const SIZES = Object.keys(AD_SIZES) as AdSize[];
+
+/** What a good-performing ad gets right, checked for this one. */
+function checks(v: AdVariant, hasLogo: boolean, photoReady: boolean): { ok: boolean; text: string }[] {
+  const words = v.hook.replace(/\*/g, "").trim().split(/\s+/).filter(Boolean).length;
+  const firstSentence = v.meta.primaryText.split(/(?<=[.?!])\s/)[0] ?? "";
+  return [
+    { ok: words <= 7, text: words <= 7 ? `Headline is ${words} words: readable at a glance` : `Headline is ${words} words: aim for 7 or fewer` },
+    { ok: firstSentence.length <= 125, text: firstSentence.length <= 125 ? "The hook shows before “See more”" : "The first sentence is cut off on phones: shorten it" },
+    { ok: true, text: `One clear button: ${v.cta}` },
+    { ok: hasLogo, text: hasLogo ? "Your logo is on every size" : "Add your logo in the Brand kit so people know it's you" },
+    { ok: true, text: "Story size keeps text clear of the app's buttons" },
+    { ok: v.linkedin.introText.length <= 150, text: v.linkedin.introText.length <= 150 ? "LinkedIn text fits without being cut" : "LinkedIn text is over 150 characters" },
+    ...(v.proof ? [{ ok: false, text: `Check this is true before you run it: “${v.proof}”` }] : []),
+    ...(photoReady ? [] : [{ ok: false, text: "The photo is still being made" }]),
+  ];
+}
+
+function copyText(ad: AdSet, v: AdVariant, i: number): string {
+  return [
+    `Ad ${i + 1}: ${ANGLES[v.angle]}`, "",
+    "FACEBOOK AND INSTAGRAM", `Primary text: ${v.meta.primaryText}`, `Headline: ${v.meta.headline}`, `Description: ${v.meta.description}`, `Button: ${v.cta}`, `Link: ${ad.link}`, "",
+    "LINKEDIN", `Introductory text: ${v.linkedin.introText}`, `Headline: ${v.linkedin.headline}`, `Button: ${v.cta}`, `Link: ${ad.link}`, "",
+    "SIZES", ...SIZES.map((s) => `${AD_SIZES[s].label} (${AD_SIZES[s].w}x${AD_SIZES[s].h}): ${AD_SIZES[s].use}`),
+  ].join("\n");
+}
+
+const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "ad";
+
+function CopyField({ label, text, limit }: { label: string; text: string; limit?: number }) {
+  const [done, setDone] = useState(false);
+  return (
+    <div className="adcopy">
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <span className="small muted">{label}{limit ? ` · ${text.length}/${limit}` : ""}</span>
+        <button type="button" className="linkbtn" onClick={async () => { await navigator.clipboard.writeText(text).catch(() => undefined); setDone(true); setTimeout(() => setDone(false), 1500); }}>{done ? "Copied" : "Copy"}</button>
+      </div>
+      <p>{text || <span className="muted">(none)</span>}</p>
+    </div>
+  );
+}
+
+export function AdSetView({ brand, initial, photos }: { brand: Brand; initial: AdSet; photos: LibraryItem[] }) {
+  const router = useRouter();
+  const [ad, setAd] = useState(initial);
+  const [size, setSize] = useState<AdSize>("portrait");
+  const [editing, setEditing] = useState<number | null>(null);
+  const [draft, setDraft] = useState<AdVariant | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [message, setMessage] = useState("");
+  const refs = useRef<(HTMLDivElement | null)[]>([]);
+  const hidden = useRef<HTMLDivElement>(null);
+  const hasLogo = !!(brand.logo_on_light || brand.logo_on_dark);
+  const photoReady = !!ad.image_url;
+  useEffect(() => { ensureFonts([brand.profile.fonts.display, brand.profile.fonts.body]); }, [brand.profile.fonts.display, brand.profile.fonts.body]);
+
+  // While the photo is being made, check on it every 5 seconds.
+  useEffect(() => {
+    if (ad.image_url || !ad.media_id || ad.photo_status === "failed") return;
+    const t = setTimeout(async () => {
+      await fetch(`/api/media/${ad.media_id}`).catch(() => undefined);
+      const res = await fetch(`/api/ads/${ad.id}`);
+      if (res.ok) setAd(await res.json());
+    }, 5000);
+    return () => clearTimeout(t);
+  }, [ad]);
+
+  async function save(spec: AdSpec) {
+    setBusy("save");
+    const res = await fetch(`/api/ads/${ad.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ spec }) });
+    const data = await res.json().catch(() => ({}));
+    setBusy(null);
+    if (!res.ok) return setMessage(data.error ?? "Could not save.");
+    setAd(data); setEditing(null); setDraft(null); setMessage("Saved.");
+  }
+
+  async function newPhoto(mediaId?: string) {
+    setBusy("photo"); setMessage("");
+    const res = await fetch(`/api/ads/${ad.id}/photo`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(mediaId ? { mediaId } : {}) });
+    const data = await res.json().catch(() => ({}));
+    setBusy(null);
+    if (!res.ok) return setMessage(data.error ?? "Could not change the photo.");
+    setAd(data);
+  }
+
+  const node = (el: HTMLElement | null | undefined) => (el?.firstElementChild as HTMLElement | null) ?? null;
+
+  async function downloadOne(i: number) {
+    const el = node(refs.current[i]);
+    if (!el) return;
+    setBusy(`one-${i}`); setMessage("");
+    try {
+      const { w, h } = AD_SIZES[size];
+      downloadBlob(await exportNode(el, w, h, "jpeg"), `${slug(ad.spec.title)}-ad${i + 1}-${size}.jpg`);
+    } catch (e) { setMessage(e instanceof Error ? e.message : "Could not make the image."); }
+    setBusy(null);
+  }
+
+  async function downloadAll() {
+    if (!hidden.current) return;
+    setBusy("all"); setMessage("");
+    try {
+      const files: Record<string, Blob | string> = {};
+      for (const [i, v] of ad.spec.variants.entries()) {
+        for (const s of SIZES) {
+          const el = hidden.current.querySelector<HTMLElement>(`[data-ad="${i}-${s}"]`);
+          const target = node(el);
+          if (!target) continue;
+          files[`ad${i + 1}-${slug(ANGLES[v.angle])}/${s}-${AD_SIZES[s].w}x${AD_SIZES[s].h}.jpg`] = await exportNode(target, AD_SIZES[s].w, AD_SIZES[s].h, "jpeg");
+        }
+        files[`ad${i + 1}-${slug(ANGLES[v.angle])}/ad-text.txt`] = copyText(ad, v, i);
+      }
+      files["HOW-TO-RUN.txt"] = HOW_TO_RUN;
+      downloadBlob(await zipFiles(files), `${slug(ad.spec.title)}-ads.zip`);
+    } catch (e) { setMessage(e instanceof Error ? e.message : "Could not make the files."); }
+    setBusy(null);
+  }
+
+  async function remove() {
+    if (!confirm("Delete this ad set?")) return;
+    await fetch(`/api/ads/${ad.id}`, { method: "DELETE" });
+    router.push(`/b/${brand.id}/ads`);
+  }
+
+  return (
+    <div className="wrap">
+      <p className="small"><Link href={`/b/${brand.id}/ads`}>← All ads</Link></p>
+      <div className="head">
+        <div>
+          <h1 className="title">{ad.spec.title}</h1>
+          <p className="sub">{AD_GOALS[ad.goal]} · {ad.spec.audience}</p>
+        </div>
+        <div className="row" style={{ gap: 8 }}>
+          <button className="btn btn-ink" type="button" onClick={downloadAll} disabled={busy !== null || !photoReady}>{busy === "all" ? "Making files…" : "Download all (ZIP)"}</button>
+          <button className="btn btn-ghost btn-danger" type="button" onClick={remove}>Delete</button>
+        </div>
+      </div>
+
+      <details className="card adtips">
+        <summary><strong>How to get the best results from these ads</strong></summary>
+        <pre>{HOW_TO_RUN}</pre>
+      </details>
+
+      <div className="row adbar">
+        <div className="seg" role="group" aria-label="Size">
+          {SIZES.map((s) => <button key={s} type="button" aria-pressed={size === s} onClick={() => setSize(s)} title={AD_SIZES[s].label}>{AD_SIZES[s].label.split(" ")[0]}</button>)}
+        </div>
+        <div className="row" style={{ gap: 8 }}>
+          <select aria-label="Use another photo" style={{ maxWidth: 260 }} value="" onChange={(e) => e.target.value && newPhoto(e.target.value)} disabled={busy !== null}>
+            <option value="">Use another photo…</option>
+            {photos.map((p) => <option key={p.id} value={p.id}>{p.source === "upload" ? "Your upload: " : ""}{(p.description || "Photo").slice(0, 60)}</option>)}
+          </select>
+          <button className="btn btn-ghost" type="button" onClick={() => newPhoto()} disabled={busy !== null}>{busy === "photo" ? "Starting…" : "New AI photo"}</button>
+        </div>
+      </div>
+      <p className="small muted" style={{ margin: "0 0 12px" }}>{AD_SIZES[size].label} · {AD_SIZES[size].w}×{AD_SIZES[size].h} · {AD_SIZES[size].use}.</p>
+      {ad.photo_status === "failed" && !ad.image_url && <p className="error">The photo could not be made. Choose another photo or try a new AI photo.</p>}
+      {message && <p className="small" role="status">{message}</p>}
+
+      <div className="adgrid">
+        {ad.spec.variants.map((v, i) => {
+          const shown = editing === i && draft ? draft : v;
+          return (
+            <section key={i} className="card stack advar">
+              <div className="row" style={{ justifyContent: "space-between" }}>
+                <strong>Ad {i + 1} · {ANGLES[v.angle]}</strong>
+                <span className="chip">{v.cta}</span>
+              </div>
+              <ScaledAd brand={brand.profile} variant={shown} size={size} photo={ad.image_url} logoOnLight={brand.logo_on_light} logoOnDark={brand.logo_on_dark} canvasRef={(el) => { refs.current[i] = el; }} />
+              <p className="small muted" style={{ margin: 0 }}>{v.why}</p>
+              <ul className="adchecks">
+                {checks(shown, hasLogo, photoReady).map((c) => <li key={c.text} className={c.ok ? "ok" : "warn"}>{c.text}</li>)}
+              </ul>
+
+              {editing === i && draft ? (
+                <div className="stack adedit">
+                  <label>Headline on the ad<input type="text" value={draft.hook} maxLength={70} onChange={(e) => setDraft({ ...draft, hook: e.target.value })} /></label>
+                  <label>Line under it<input type="text" value={draft.support} maxLength={90} onChange={(e) => setDraft({ ...draft, support: e.target.value })} /></label>
+                  <label>Offer badge<input type="text" value={draft.badge} maxLength={40} onChange={(e) => setDraft({ ...draft, badge: e.target.value })} /></label>
+                  <label>Button<select value={draft.cta} onChange={(e) => setDraft({ ...draft, cta: e.target.value as AdVariant["cta"] })}>{AD_CTAS.map((c) => <option key={c}>{c}</option>)}</select></label>
+                  <label>Facebook and Instagram text<textarea rows={4} value={draft.meta.primaryText} onChange={(e) => setDraft({ ...draft, meta: { ...draft.meta, primaryText: e.target.value } })} /></label>
+                  <label>Facebook and Instagram headline<input type="text" value={draft.meta.headline} maxLength={40} onChange={(e) => setDraft({ ...draft, meta: { ...draft.meta, headline: e.target.value } })} /></label>
+                  <label>LinkedIn text<textarea rows={3} value={draft.linkedin.introText} maxLength={150} onChange={(e) => setDraft({ ...draft, linkedin: { ...draft.linkedin, introText: e.target.value } })} /></label>
+                  <label>LinkedIn headline<input type="text" value={draft.linkedin.headline} maxLength={70} onChange={(e) => setDraft({ ...draft, linkedin: { ...draft.linkedin, headline: e.target.value } })} /></label>
+                  <div className="row" style={{ gap: 8, justifyContent: "flex-end" }}>
+                    <button className="btn btn-ghost" type="button" onClick={() => { setEditing(null); setDraft(null); }}>Cancel</button>
+                    <button className="btn btn-ink" type="button" disabled={busy !== null} onClick={() => save({ ...ad.spec, variants: ad.spec.variants.map((x, j) => (j === i ? draft : x)) })}>{busy === "save" ? "Saving…" : "Save"}</button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <h3 className="adh">Facebook and Instagram</h3>
+                  <CopyField label="Primary text" text={v.meta.primaryText} />
+                  <CopyField label="Headline" text={v.meta.headline} limit={40} />
+                  {v.meta.description && <CopyField label="Description" text={v.meta.description} limit={30} />}
+                  <h3 className="adh">LinkedIn</h3>
+                  <CopyField label="Introductory text" text={v.linkedin.introText} limit={150} />
+                  <CopyField label="Headline" text={v.linkedin.headline} limit={70} />
+                  <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                    <button className="btn" type="button" onClick={() => downloadOne(i)} disabled={busy !== null || !photoReady}>{busy === `one-${i}` ? "Making…" : `Download ${AD_SIZES[size].label.split(" ")[0].toLowerCase()}`}</button>
+                    <button className="btn btn-ghost" type="button" onClick={() => { setEditing(i); setDraft(v); }} disabled={busy !== null}>Edit text</button>
+                  </div>
+                </>
+              )}
+            </section>
+          );
+        })}
+      </div>
+
+      {/* Every ad at every size, off screen, for "Download all". */}
+      <div ref={hidden} aria-hidden="true" style={{ position: "fixed", left: -30000, top: 0, pointerEvents: "none" }}>
+        {photoReady && ad.spec.variants.map((v, i) => SIZES.map((s) => (
+          <div key={`${i}-${s}`} data-ad={`${i}-${s}`}>
+            <AdCanvas brand={brand.profile} variant={v} size={s} photo={ad.image_url} logoOnLight={brand.logo_on_light} logoOnDark={brand.logo_on_dark} />
+          </div>
+        )))}
+      </div>
+    </div>
+  );
+}
+
+const HOW_TO_RUN = `1. Test all three ads at once. Put them in one ad set with the same budget, so the platform shows each to similar people.
+2. Leave them alone for 5-7 days. Changing an ad restarts the platform's learning; judge on cost per result, not clicks.
+3. Keep the winner, switch off the others, and make a new set to beat it.
+4. Use the right size for each placement: Portrait 4:5 for Facebook and Instagram feeds, Story 9:16 for Stories and Reels, Square for anywhere, Landscape for LinkedIn and link ads.
+5. Match the button and the page: the link should open on what the ad promised (the offer, the product, the booking form).
+6. Check every claim, number and offer is true before you run it.`;

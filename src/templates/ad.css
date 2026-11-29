@@ -1,0 +1,109 @@
+/* Ad designs. Drawn at the ad's real size (set inline), scaled for preview.
+   --u is the short side ÷ 1080, so every measure below is calc(var(--u) * Npx).
+   Story (9:16): no text in the top 14% or the bottom 35% (Instagram and Facebook put their own UI there). */
+.ad { position: relative; overflow: hidden; box-sizing: border-box; font-family: var(--body); color: #fff; background: var(--dark);
+  --pad: calc(var(--u) * 64px); --top: var(--pad); --bottom: var(--pad); }
+.ad *, .ad *::before, .ad *::after { box-sizing: border-box; }
+.ad-story { --top: calc(14% + 24px); --bottom: calc(35% + 24px); }
+
+.ad-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.ad-nophoto { display: grid; place-items: center; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--dark) 88%, #fff) 0 calc(var(--u) * 24px), var(--dark) 0 calc(var(--u) * 48px)); }
+.ad-nophoto span { font-size: calc(var(--u) * 34px); color: rgba(255,255,255,.7); }
+
+.ad-mark { position: absolute; z-index: 4; left: var(--pad); top: var(--top); display: flex; align-items: center; }
+.ad-logo { height: calc(var(--u) * 56px); width: auto; max-width: calc(var(--u) * 360px); object-fit: contain; display: block; }
+.ad-word { font-family: var(--display); font-weight: 800; font-size: calc(var(--u) * 40px); letter-spacing: -0.5px; }
+
+.ad-badge { position: absolute; z-index: 4; right: var(--pad); top: var(--top); background: var(--a); color: var(--on-a); font-weight: 800;
+  font-size: calc(var(--u) * 32px); padding: calc(var(--u) * 14px) calc(var(--u) * 24px); border-radius: 999px; letter-spacing: .2px;
+  box-shadow: 0 calc(var(--u) * 8px) calc(var(--u) * 24px) rgba(0,0,0,.25); max-width: 60%; text-align: center; }
+
+.ad-hook { margin: 0; font-family: var(--display); font-weight: 800; line-height: 1.02; letter-spacing: -0.02em; text-wrap: balance;
+  font-size: calc(var(--u) * 100px); }
+.ad-long .ad-hook { font-size: calc(var(--u) * 80px); }
+.ad-hook .acc { color: var(--a); }
+.ad-support { margin: 0; font-size: calc(var(--u) * 38px); line-height: 1.3; font-weight: 500; opacity: .9; text-wrap: pretty; }
+.ad-pf { display: inline-flex; align-self: flex-start; justify-self: start; align-items: center; gap: calc(var(--u) * 12px); font-weight: 700; font-size: calc(var(--u) * 30px);
+  background: rgba(255,255,255,.16); backdrop-filter: blur(6px); padding: calc(var(--u) * 10px) calc(var(--u) * 20px); border-radius: 999px; }
+.ad-pf b { color: var(--a); }
+.ad-cta { display: inline-flex; align-self: flex-start; align-items: center; gap: calc(var(--u) * 16px); background: var(--p); color: var(--on-p);
+  font-weight: 800; font-size: calc(var(--u) * 38px); padding: calc(var(--u) * 22px) calc(var(--u) * 40px); border-radius: calc(var(--u) * 999px);
+  box-shadow: 0 calc(var(--u) * 10px) calc(var(--u) * 30px) rgba(0,0,0,.25); }
+.ad-cta i { font-style: normal; }
+.lk-cn-sharp .ad-cta, .lk-cn-sharp .ad-badge, .lk-cn-sharp .ad-pf, .lk-cn-sharp .ad-pill { border-radius: calc(var(--u) * 6px); }
+
+.ad-copy { position: absolute; z-index: 3; left: var(--pad); right: var(--pad); bottom: var(--bottom); display: flex; flex-direction: column; gap: calc(var(--u) * 26px); }
+
+/* hero: photo, shade, copy at the bottom (left half on landscape) */
+.ad-shade { position: absolute; inset: 0; z-index: 2; background: linear-gradient(180deg, rgba(0,0,0,.35) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 38%, rgba(0,0,0,.82) 78%, rgba(0,0,0,.9) 100%); }
+.ad-story .ad-shade { background: linear-gradient(180deg, rgba(0,0,0,.35) 0%, rgba(0,0,0,0) 18%, rgba(0,0,0,.25) 35%, rgba(0,0,0,.85) 55%, rgba(0,0,0,.7) 100%); }
+.ad-landscape.ad-hero .ad-shade { background: linear-gradient(90deg, rgba(0,0,0,.88) 0%, rgba(0,0,0,.7) 45%, rgba(0,0,0,0) 75%); }
+.ad-landscape.ad-hero .ad-copy { right: 42%; top: 50%; bottom: auto; transform: translateY(-38%); }
+
+/* split: photo beside (or above) a colour panel; the panel centres its copy */
+.ad-split { display: flex; flex-direction: column; background: var(--p); color: var(--on-p); }
+.ad-split .ad-media { position: relative; flex: 0 0 44%; }
+.ad-portrait.ad-split .ad-media { flex-basis: 48%; }
+.ad-story.ad-split .ad-media { flex-basis: 40%; }
+.ad-split .ad-panel { position: relative; flex: 1; display: flex; flex-direction: column; justify-content: center; padding: var(--pad); }
+.ad-story.ad-split .ad-panel { justify-content: flex-start; padding-top: calc(var(--u) * 40px); padding-bottom: 35%; }
+.ad-split .ad-copy { position: static; gap: calc(var(--u) * 22px); }
+.ad-split .ad-hook { font-size: calc(var(--u) * 84px); }
+.ad-split.ad-long .ad-hook { font-size: calc(var(--u) * 70px); }
+.ad-split .ad-support { font-size: calc(var(--u) * 34px); }
+.ad-split .ad-hook .acc { color: inherit; text-decoration: underline; text-decoration-color: var(--a); text-decoration-thickness: calc(var(--u) * 10px); text-underline-offset: calc(var(--u) * 10px); }
+.ad-split .ad-cta { background: var(--dark); color: #fff; }
+.ad-split .ad-pf { background: color-mix(in srgb, var(--on-p) 14%, transparent); }
+.ad-landscape.ad-split { flex-direction: row; }
+.ad-landscape.ad-split .ad-media { flex-basis: 46%; }
+
+/* proof: the proof line big on the brand colour; the photo fills the bottom (on Story, the bottom 35%
+   where text can't go anyway; on landscape, the right side) */
+.ad.ad-proof { background: var(--p); color: var(--on-p); }
+.ad-proofbox { position: absolute; z-index: 3; left: var(--pad); right: var(--pad); top: calc(var(--top) + var(--u) * 100px); display: flex; flex-direction: column; gap: calc(var(--u) * 20px); }
+.ad-bigproof { margin: 0; font-family: var(--display); font-weight: 800; line-height: 1; font-size: calc(var(--u) * 104px); letter-spacing: -0.03em; text-wrap: balance; }
+.ad.ad-proof .ad-hook { font-size: calc(var(--u) * 54px); line-height: 1.08; }
+.ad.ad-proof .ad-hook .acc { color: inherit; text-decoration: underline; text-decoration-color: var(--a); text-underline-offset: calc(var(--u) * 8px); }
+.ad.ad-proof .ad-support { display: none; }
+.ad.ad-proof .ad-cta { background: var(--dark); color: #fff; }
+.ad.ad-proof .ad-media { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 30%; }
+.ad-portrait.ad-proof .ad-media { height: 36%; }
+.ad-story.ad-proof .ad-media { height: 35%; }
+.ad-story.ad-proof .ad-proofbox { top: calc(var(--top) + var(--u) * 110px); }
+.ad-story.ad-proof .ad-support { display: block; }
+.ad-landscape.ad-proof .ad-proofbox { top: 50%; transform: translateY(-50%); right: 44%; }
+.ad-landscape.ad-proof .ad-media { top: 0; bottom: 0; left: auto; right: 0; width: 40%; height: 100%; }
+.ad-landscape.ad-proof .ad-mark { display: none; }
+.ad-landscape.ad-proof .ad-badge { right: calc(40% + var(--pad)); }
+
+/* note: text-first, like a native post or a recommendation */
+.ad-note { background: color-mix(in srgb, var(--light) 70%, #fff); color: #15171c; }
+.ad-card { position: absolute; left: var(--pad); right: var(--pad); top: var(--top); bottom: var(--bottom); background: #fff; border-radius: calc(var(--u) * 36px);
+  box-shadow: 0 calc(var(--u) * 20px) calc(var(--u) * 60px) rgba(0,0,0,.12); padding: calc(var(--u) * 48px); display: flex; flex-direction: column; gap: calc(var(--u) * 22px); }
+.ad-story .ad-card { top: calc(14% + 8px); bottom: calc(35% + 8px); }
+.ad-who { display: flex; align-items: center; gap: calc(var(--u) * 18px); font-size: calc(var(--u) * 30px); }
+.ad-who b { display: block; font-size: calc(var(--u) * 34px); }
+.ad-who small { display: block; color: #6b7080; font-size: calc(var(--u) * 26px); }
+.ad-avatar { width: calc(var(--u) * 84px); height: calc(var(--u) * 84px); border-radius: 50%; background: var(--p); color: var(--on-p); display: grid; place-items: center;
+  font-weight: 800; font-size: calc(var(--u) * 40px); overflow: hidden; flex: none; border: calc(var(--u) * 2px) solid #eee; }
+.ad-avatar img { width: 80%; height: 80%; object-fit: contain; background: #fff; }
+.ad-note .ad-hook { font-family: var(--body); font-weight: 700; font-size: calc(var(--u) * 64px); line-height: 1.15; letter-spacing: -0.01em; }
+.ad-note.ad-long .ad-hook { font-size: calc(var(--u) * 54px); }
+.ad-note .ad-hook .acc { color: inherit; background: color-mix(in srgb, var(--a) 35%, transparent); padding: 0 calc(var(--u) * 6px); border-radius: calc(var(--u) * 6px); }
+.ad-note .ad-support { color: #4a4f5c; opacity: 1; font-size: calc(var(--u) * 34px); }
+.ad-note .ad-pf { background: color-mix(in srgb, var(--p) 12%, #fff); color: #15171c; backdrop-filter: none; }
+.ad-note .ad-pf b { color: var(--p); }
+.ad-note .ad-media { position: relative; flex: 1; min-height: 0; border-radius: calc(var(--u) * 22px); overflow: hidden; }
+.ad-note .ad-badge { top: calc(var(--u) * 20px); right: calc(var(--u) * 20px); }
+.ad-note .ad-cta { box-shadow: none; }
+.ad-landscape .ad-card { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto 1fr auto; column-gap: calc(var(--u) * 40px); }
+.ad-landscape .ad-card > :not(.ad-media) { grid-column: 1; }
+.ad-landscape .ad-card .ad-media { grid-column: 2; grid-row: 1 / -1; }
+.ad-landscape.ad-note .ad-card { top: var(--pad); bottom: var(--pad); }
+
+/* split: the logo sits on the photo on a white pill, so it reads on any photo */
+.ad-pill { background: #fff; padding: calc(var(--u) * 14px) calc(var(--u) * 22px); border-radius: calc(var(--u) * 999px); box-shadow: 0 calc(var(--u) * 6px) calc(var(--u) * 20px) rgba(0,0,0,.18); }
+.ad-pill .ad-logo { height: calc(var(--u) * 44px); }
+.ad-split .ad-mark { top: var(--pad); }
+.ad-story.ad-split .ad-mark, .ad-story.ad-split .ad-badge { top: calc(var(--u) * 300px); }
+.ad-split .ad-badge { top: var(--pad); }

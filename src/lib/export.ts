@@ -124,6 +124,28 @@ export async function exportPng(node: HTMLElement, format: "png" | "jpeg" = "png
   }
 }
 
+/** Any design at its own pixel size (ads: 1080×1080, 1080×1350, 1080×1920, 1200×628) as JPEG or PNG. */
+export async function exportNode(node: HTMLElement, width: number, height: number, format: "png" | "jpeg" = "jpeg"): Promise<Blob> {
+  await document.fonts.ready;
+  const css = await getFontEmbedCSS(node);
+  const restoreImages = await inlineImages(node);
+  try {
+    const o = { ...opts(css), width, height };
+    const url = format === "jpeg" ? await toJpeg(node, { ...o, quality: 0.92 }) : await toPng(node, o);
+    return (await fetch(url)).blob();
+  } finally {
+    restoreImages();
+  }
+}
+
+/** Several files in one ZIP (stored, not compressed: images are compressed already). */
+export async function zipFiles(files: Record<string, Blob | string>): Promise<Blob> {
+  const { zipSync, strToU8 } = await import("fflate");
+  const out: Record<string, Uint8Array> = {};
+  for (const [name, f] of Object.entries(files)) out[name] = typeof f === "string" ? strToU8(f) : new Uint8Array(await f.arrayBuffer());
+  return new Blob([zipSync(out, { level: 0 }) as Uint8Array<ArrayBuffer>], { type: "application/zip" });
+}
+
 function animationsOf(node: HTMLElement): Animation[] {
   return node.getAnimations({ subtree: true });
 }
