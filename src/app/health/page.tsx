@@ -34,6 +34,7 @@ export default async function HealthPage() {
       <div className="head"><div>
         <h1 className="title">System health</h1>
         <p className="sub">{h.openAlerts} open alerts · {h.failedMedia7d} failed generations in the last 7 days</p>
+        <p className="small"><Link href="/health/lab">Model lab: compare talking-video models →</Link></p>
       </div></div>
 
       <section className="card stack">
