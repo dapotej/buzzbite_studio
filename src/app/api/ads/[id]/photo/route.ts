@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getAdSet, getBrand, getMediaRow, insertMedia } from "@/lib/db";
+import { getAdSet, getBrand, getMediaRow, insertMedia, stillFor } from "@/lib/db";
 import { handle, notFound } from "@/lib/http";
 import { assertExtrasAllowed } from "@/lib/limits";
 import { describeFalError } from "@/lib/media";
@@ -22,7 +22,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const sql = neon(process.env.DATABASE_URL!);
   if (mediaId) {
     const m = await getMediaRow(mediaId);
-    const url = m && m.brand_id === ad.brand_id && m.status === "ready" ? (m.kind === "video" ? m.poster_url : m.url) : null;
+    const url = m && m.brand_id === ad.brand_id && m.status === "ready" ? await stillFor(m) : null;
     if (!url) return NextResponse.json({ error: "That photo can't be used." }, { status: 400 });
     await sql`update ad_sets set image_url = ${url}, video_url = ${m!.kind === "video" ? m!.url : null}, media_id = null, issue = null where id = ${id}`;
     return NextResponse.json(await getAdSet(id));

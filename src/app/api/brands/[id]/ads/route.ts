@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { draftAds } from "@/lib/ai";
-import { createAdSet, getBrand, getMediaRow, getPost, insertMedia, listAdSets } from "@/lib/db";
+import { createAdSet, getBrand, getMediaRow, getPost, insertMedia, listAdSets, stillFor } from "@/lib/db";
 import { handle, notFound } from "@/lib/http";
 import { assertAdAllowed } from "@/lib/limits";
 import { describeFalError } from "@/lib/media";
@@ -51,7 +51,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   if (b.mediaId) {
     const m = await getMediaRow(b.mediaId);
     if (!m || m.brand_id !== id || m.status !== "ready") return NextResponse.json({ error: "That photo can't be used." }, { status: 400 });
-    image = m.kind === "video" ? m.poster_url : m.url;
+    image = await stillFor(m);
     video = m.kind === "video" ? m.url : null;
     if (!image) return NextResponse.json({ error: "That clip has no still to use. Choose a photo." }, { status: 400 });
     photoNote = m.description;

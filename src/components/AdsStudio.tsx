@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ScaledAd } from "./AdPreview";
+import { MediaChoice, MediaPicker } from "./MediaPicker";
 import { AD_GOALS, type AdGoal, type AdSet, type Brand, type LibraryItem } from "@/lib/types";
 
 /** The Ads page: start an ad set, and every ad set made so far. */
@@ -13,6 +14,8 @@ export function AdsStudio({ brand, ads, photos, allowance, fromPost }: { brand: 
   const [offer, setOffer] = useState("");
   const [link, setLink] = useState("");
   const [mediaId, setMediaId] = useState("");
+  const [picking, setPicking] = useState(false);
+  const chosen = photos.find((p) => p.id === mediaId) ?? null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [seconds, setSeconds] = useState(0);
@@ -68,13 +71,14 @@ export function AdsStudio({ brand, ads, photos, allowance, fromPost }: { brand: 
             <input type="url" maxLength={300} value={link} onChange={(e) => setLink(e.target.value)} placeholder={brand.profile.website || "https://"} />
           </label>
         </div>
-        {!fromPost && <label className="stack" style={{ gap: 6 }}>
-          <span className="small muted">Photo</span>
-          <select value={mediaId} onChange={(e) => setMediaId(e.target.value)}>
-            <option value="">Buzzbite makes one for these ads</option>
-            {photos.map((p) => <option key={p.id} value={p.id}>{p.source === "upload" ? "Your upload: " : ""}{(p.description || "Photo").slice(0, 70)}</option>)}
-          </select>
-        </label>}
+        {!fromPost && (
+          <div className="stack" style={{ gap: 6 }}>
+            <span className="small muted">Photo or video</span>
+            <MediaChoice item={chosen} onChange={() => setPicking(true)} emptyLabel="Buzzbite makes a new photo" />
+            {chosen?.kind === "video" && <span className="small muted">The animated versions play your clip behind the text; the still images use a frame from it.</span>}
+          </div>
+        )}
+        <MediaPicker items={photos} open={picking} allowNew onClose={() => setPicking(false)} onPick={(m) => { setMediaId(m?.id ?? ""); setPicking(false); }} />
         {error && <p className="error" role="alert">{error}</p>}
         {busy && (
           <div className="adstatus" role="status">

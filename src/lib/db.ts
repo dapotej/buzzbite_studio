@@ -378,3 +378,34 @@ export async function deleteAdSet(id: string): Promise<void> {
 export async function setAdLaunch(id: string, launch: AdLaunch | null): Promise<void> {
   await client()`update ad_sets set launch = ${launch ? JSON.stringify(launch) : null}::jsonb where id = ${id} and brand_id in (select id from brands where workspace_id = ${await currentWorkspace()})`;
 }
+
+/**
+ * A still for each AI clip, from the photo it was animated from (a video post's photo, or a reel
+ * scene's photo). Uploaded clips have their own still (poster_url).
+ */
+export async function clipStills(brandId: string): Promise<Map<string, string>> {
+  const rows = await client()`select spec from posts where brand_id = ${brandId} and brand_id in (select id from brands where workspace_id = ${await currentWorkspace()})`;
+  const out = new Map<string, string>();
+  for (const r of rows) {
+    const s = r.spec as PostSpec & { reel?: { scenes?: { image?: string | null; clip?: string | null }[] } | null };
+    if (s.clip?.url && s.media?.url) out.set(s.clip.url, s.media.url);
+    for (const sc of s.reel?.scenes ?? []) if (sc.clip && sc.image) out.set(sc.clip, sc.image);
+  }
+  return out;
+}
+
+/** Photos and clips an ad can use: every ready photo, and every clip that has a still. */
+export async function adMedia(brandId: string): Promise<LibraryItem[]> {
+  const [library, stills] = await Promise.all([mediaLibrary(brandId), clipStills(brandId)]);
+  return library
+    .filter((m) => m.status === "ready" && !m.older && (m.kind === "image" || m.kind === "video"))
+    .map((m) => (m.kind === "video" && !m.poster_url && m.url ? { ...m, poster_url: stills.get(m.url) ?? null } : m))
+    .filter((m) => m.kind === "image" || !!m.poster_url);
+}
+
+/** The still to use for a library item in an ad: the photo itself, or a clip's still. */
+export async function stillFor(m: Media): Promise<string | null> {
+  if (m.kind === "image") return m.url;
+  if (m.poster_url) return m.poster_url;
+  return m.url ? (await clipStills(m.brand_id)).get(m.url) ?? null : null;
+}

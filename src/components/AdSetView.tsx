@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { upload } from "@vercel/blob/client";
 import { ScaledAd } from "./AdPreview";
 import { MetaLaunch } from "./MetaLaunch";
+import { MediaPicker } from "./MediaPicker";
 import { AdCanvas } from "@/templates/AdCanvas";
 import { downloadBlob, ensureFonts, exportMp4, exportNode, zipFiles } from "@/lib/export";
 import { AD_CTAS, AD_GOALS, AD_SIZES, type AdSet, type AdSize, type AdSpec, type AdVariant, type Brand, type LibraryItem } from "@/lib/types";
@@ -69,6 +70,7 @@ export function AdSetView({ brand, initial, photos, owner, country }: { brand: B
   const [draft, setDraft] = useState<AdVariant | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  const [picking, setPicking] = useState(false);
   const refs = useRef<(HTMLDivElement | null)[]>([]);
   const stageRef = useRef<HTMLDivElement>(null);
 
@@ -213,6 +215,8 @@ export function AdSetView({ brand, initial, photos, owner, country }: { brand: B
         <pre>{HOW_TO_RUN}</pre>
       </details>
 
+      <MediaPicker items={photos} open={picking} onClose={() => setPicking(false)} onPick={(m) => { setPicking(false); if (m) void newPhoto(m.id); }} title="Use another photo or video" />
+      {ad.video_url && <p className="small muted" style={{ margin: "0 0 12px" }}>These ads use your video: the animated versions play it behind the text.</p>}
       <MetaLaunch brandId={brand.id} ad={ad} owner={owner} country={country} ready={photoReady} exportImages={exportForMeta} onLaunched={(launch) => setAd({ ...ad, launch })} />
 
       <div className="row adbar">
@@ -224,10 +228,7 @@ export function AdSetView({ brand, initial, photos, owner, country }: { brand: B
           {SIZES.map((s) => <button key={s} type="button" aria-pressed={size === s} onClick={() => { setSize(s); setReplay((n) => n + 1); }} title={AD_SIZES[s].label}>{AD_SIZES[s].label.split(" ")[0]}</button>)}
         </div>
         <div className="row" style={{ gap: 8 }}>
-          <select aria-label="Use another photo" style={{ maxWidth: 260 }} value="" onChange={(e) => e.target.value && newPhoto(e.target.value)} disabled={busy !== null}>
-            <option value="">Use another photo…</option>
-            {photos.map((p) => <option key={p.id} value={p.id}>{p.source === "upload" ? "Your upload: " : ""}{(p.description || "Photo").slice(0, 60)}</option>)}
-          </select>
+          <button className="btn" type="button" onClick={() => setPicking(true)} disabled={busy !== null}>{busy === "photo" ? "Changing…" : "Change photo or video"}</button>
           <button className="btn btn-ghost" type="button" onClick={() => newPhoto()} disabled={busy !== null}>{busy === "photo" ? "Starting…" : "New AI photo"}</button>
         </div>
       </div>
