@@ -3,7 +3,7 @@ import { neon } from "@neondatabase/serverless";
 import { requireSession } from "./accounts";
 import { noteAlert, resolveAlerts } from "./alerts";
 import { recordFal } from "./usage";
-import { DEFAULT_LOOK, EMPTY_PUBLISHING, type Brand, type BrandProfile, type BrandSettings, type BrandSocial, type AdGoal, type AdLaunch, type Presenter, type AdSet, type AdSpec, type Idea, type LibraryItem, type Media, type Post, type PostSpec, type PostStatus, type Publishing, type TrendItem, type TrendReport } from "./types";
+import { DEFAULT_LOOK, EMPTY_PUBLISHING, friendlyIssue, type Brand, type BrandProfile, type BrandSettings, type BrandSocial, type AdGoal, type AdLaunch, type Presenter, type AdSet, type AdSpec, type Idea, type LibraryItem, type Media, type Post, type PostSpec, type PostStatus, type Publishing, type TrendItem, type TrendReport } from "./types";
 
 function client() {
   const url = process.env.DATABASE_URL;
@@ -58,7 +58,7 @@ function toPost(r: Row): Post {
     idea_id: (r.idea_id as string) ?? null,
     publish_on: day(r.publish_on),
     status,
-    issue: (r.issue as string) ?? null,
+    issue: friendlyIssue((r.issue as string) ?? null),
     title: (r.title as string) ?? "",
     pillar: (r.pillar as string) ?? "",
     spec: normalizeSpec(r.spec as Partial<PostSpec>),
@@ -351,7 +351,7 @@ function toAdSet(r: Record<string, unknown>): AdSet {
   return {
     id: r.id as string, brand_id: r.brand_id as string, post_id: (r.post_id as string) ?? null,
     goal: r.goal as AdGoal, brief: r.brief as string, offer: r.offer as string, link: r.link as string,
-    spec: r.spec as AdSpec, image_url: ((r.image_url ?? r.photo_url) as string) ?? null, video_url: (r.video_url as string) ?? null, issue: (r.issue as string) ?? null, launch: (r.launch as AdLaunch) ?? null, media_id: (r.media_id as string) ?? null,
+    spec: r.spec as AdSpec, image_url: ((r.image_url ?? r.photo_url) as string) ?? null, video_url: (r.video_url as string) ?? null, issue: friendlyIssue((r.issue as string) ?? null), launch: (r.launch as AdLaunch) ?? null, media_id: (r.media_id as string) ?? null,
     photo_status: (r.photo_status as AdSet["photo_status"]) ?? (r.image_url ? "ready" : null),
     created_at: new Date(r.created_at as string).toISOString(),
   };

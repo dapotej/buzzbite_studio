@@ -112,10 +112,10 @@ export async function openAlerts() {
     where a.resolved_at is null order by a.created_at desc limit 100`) as { id: string; kind: string; message: string; created_at: string; brand: string; workspace: string; workspace_id: string; post: string | null }[];
 }
 
-export async function recentFailures() {
+export async function recentFailures(from: Date, to: Date) {
   return (await sql()`select m.id, m.kind, m.role, m.error, m.fal_endpoint, m.created_at, b.name as brand, w.name as workspace
     from media m join brands b on b.id = m.brand_id join workspaces w on w.id = b.workspace_id
-    where m.status = 'failed' and m.created_at > now() - interval '7 days' order by m.created_at desc limit 50`) as { id: string; kind: string; role: string | null; error: string | null; fal_endpoint: string | null; created_at: string; brand: string; workspace: string }[];
+    where m.status = 'failed' and m.created_at >= ${from.toISOString()} and m.created_at < ${to.toISOString()} order by m.created_at desc limit 100`) as { id: string; kind: string; role: string | null; error: string | null; fal_endpoint: string | null; created_at: string; brand: string; workspace: string }[];
 }
 
 /** Sign-ups per day for the last `days` days (oldest first), not counting complimentary ones. */
@@ -142,4 +142,48 @@ export async function emailStats() {
 export async function unsubscribedCount(): Promise<number> {
   const [r] = (await sql()`select count(*)::int as n from users where emails_off`) as { n: number }[];
   return Number(r?.n ?? 0);
+}
+
+// ---------- Money over a date range ----------
+export type Economics = {
+  workspace_id: string; workspace: string; plan: string; country: string | null; extra_brands: number; plan_status: string; billing: WorkspaceRow["billing"];
+  ai: number; claude: number; media: number; accounts: number; made: number; approved: number; published: number;
+};
+
+/** Per workspace between two dates: AI cost (Claude and photo/video/sound) and the posts made, approved and published. */
+export async function economicsBetween(from: Date, to: Date): Promise<Economics[]> {
+  const f = from.toISOString(), t = to.toISOString();
+  return (await sql()`
+    select w.id as workspace_id, w.name as workspace, w.plan, w.plan_status, w.billing, w.country, coalesce((w.billing->>'extraBrands')::int, 0) as extra_brands,
+      (select coalesce(sum(cost_usd), 0)::float from usage_events u where u.workspace_id = w.id and u.created_at >= ${f} and u.created_at < ${t}) as ai,
+      (select coalesce(sum(cost_usd), 0)::float from usage_events u where u.workspace_id = w.id and u.provider = 'anthropic' and u.created_at >= ${f} and u.created_at < ${t}) as claude,
+      (select coalesce(sum(cost_usd), 0)::float from usage_events u where u.workspace_id = w.id and u.provider <> 'anthropic' and u.created_at >= ${f} and u.created_at < ${t}) as media,
+      (select coalesce(sum(jsonb_array_length(coalesce(b.social->'accounts', '[]'::jsonb))), 0)::int from brands b where b.workspace_id = w.id) as accounts,
+      (select count(*)::int from posts p join brands b on b.id = p.brand_id where b.workspace_id = w.id and p.created_at >= ${f} and p.created_at < ${t}) as made,
+      (select count(*)::int from posts p join brands b on b.id = p.brand_id where b.workspace_id = w.id and p.created_at >= ${f} and p.created_at < ${t} and p.status in ('approved', 'posted')) as approved,
+      (select count(*)::int from posts p join brands b on b.id = p.brand_id where b.workspace_id = w.id and p.created_at >= ${f} and p.created_at < ${t} and p.status = 'posted') as published
+    from workspaces w order by ai desc`) as Economics[];
+}
+
+/** Where the AI money went between two dates, by what it was for. */
+export async function spendByKind(from: Date, to: Date): Promise<{ kind: string; provider: string; jobs: number; cost: number }[]> {
+  return ((await sql()`select coalesce(nullif(action, ''), model) as kind, provider, count(*)::int as jobs, coalesce(sum(cost_usd), 0)::float as cost
+    from usage_events where created_at >= ${from.toISOString()} and created_at < ${to.toISOString()}
+    group by 1, 2 order by cost desc limit 30`) as { kind: string; provider: string; jobs: number; cost: number }[]).map((r) => ({ ...r, cost: Number(r.cost) }));
+}
+
+export async function costliestPostsBetween(from: Date, to: Date, limit = 10) {
+  return (await sql()`select p.id, p.title, b.name as brand, w.name as workspace, sum(u.cost_usd)::float as cost, count(*)::int as jobs
+    from usage_events u join posts p on p.id = u.post_id join brands b on b.id = p.brand_id join workspaces w on w.id = b.workspace_id
+    where u.created_at >= ${from.toISOString()} and u.created_at < ${to.toISOString()} group by p.id, b.name, w.name order by cost desc limit ${limit}`) as { id: string; title: string; brand: string; workspace: string; cost: number; jobs: number }[];
+}
+
+/** Sign-ups per day between two dates (oldest first), not counting complimentary ones; at most 120 bars. */
+export async function signupsBetween(from: Date, to: Date): Promise<{ day: string; n: number }[]> {
+  const days = Math.min(120, Math.max(1, Math.ceil((to.getTime() - from.getTime()) / 86400_000)));
+  const start = new Date(Math.max(from.getTime(), to.getTime() - days * 86400_000)).toISOString().slice(0, 10);
+  const rows = (await sql()`select to_char(d, 'YYYY-MM-DD') as day,
+      (select count(*)::int from workspaces w where w.plan not in ('internal', 'free') and w.created_at >= d and w.created_at < d + interval '1 day') as n
+    from generate_series(${start}::date, ${to.toISOString().slice(0, 10)}::date, interval '1 day') d order by d`) as { day: string; n: number }[];
+  return rows.map((r) => ({ day: r.day, n: Number(r.n) }));
 }

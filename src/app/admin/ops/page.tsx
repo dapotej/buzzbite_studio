@@ -2,20 +2,25 @@ import Link from "next/link";
 import { openAlerts, recentFailures } from "@/lib/admin";
 import { health } from "@/lib/system";
 import { PageHead, Panel, Stat, ago } from "../_parts/PageHead";
+import { RangePicker } from "../_parts/RangePicker";
+import { rangeOf } from "../_parts/range";
 
 export const metadata = { title: "Operations" };
 
 /** What's broken or stuck across every customer, newest first. */
-export default async function Ops() {
-  const [h, alerts, failures] = await Promise.all([health(), openAlerts(), recentFailures()]);
+export default async function Ops({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
+  const range = rangeOf((await searchParams).range, "7d");
+  const [h, alerts, failures] = await Promise.all([health(), openAlerts(), recentFailures(range.from, range.to)]);
   return (
     <>
-      <PageHead title="Operations" sub="Problems across every customer. Most fix themselves; these are the ones that didn't." />
+      <PageHead title="Operations" sub="Problems across every customer. Most fix themselves; these are the ones that didn't.">
+        <RangePicker value={range.key} />
+      </PageHead>
       <div className="adm-stats">
         <Stat label="Open alerts" value={alerts.length} tone={alerts.length ? "bad" : "good"} note={alerts.length ? "need a look" : "all clear"} />
         <Stat label="Stuck making media" value={h.stuck.length} tone={h.stuck.length ? "bad" : "good"} note="over an hour" />
         <Stat label="Overdue scheduled posts" value={h.overdue.length} tone={h.overdue.length ? "bad" : "good"} note="past their date" />
-        <Stat label="Failed generations" value={h.failedMedia7d} tone={h.failedMedia7d > 5 ? "warn" : undefined} note="last 7 days" />
+        <Stat label="Failed generations" value={failures.length} tone={failures.length > 5 ? "warn" : undefined} note={range.label.toLowerCase()} />
       </div>
 
       <Panel title="Open alerts" flush>
@@ -56,7 +61,7 @@ export default async function Ops() {
         </Panel>
       </div>
 
-      <Panel title="Failed generations" sub="Photos, clips and sound that failed in the last 7 days. A few are normal (safety filters, provider hiccups); many from one model means trouble." flush>
+      <Panel title="Failed generations" sub="Photos, clips and sound that failed in the chosen range. A few are normal (safety filters, provider hiccups); many from one model means trouble." flush>
         <table className="adm-table">
           <thead><tr><th>Type</th><th>Customer</th><th>Model</th><th>Error</th><th>When</th></tr></thead>
           <tbody>

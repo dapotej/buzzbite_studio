@@ -1,15 +1,21 @@
 import Link from "next/link";
 import { health } from "@/lib/system";
-import { listWorkspaces, monthlyUsd, overview, signupsByDay, stageOf, trialsEndingSoon } from "@/lib/admin";
+import { listWorkspaces, monthlyUsd, overview, signupsBetween, spendByKind, stageOf, trialsEndingSoon } from "@/lib/admin";
 import { isComplimentary } from "@/lib/plans";
 import { PageHead, Panel, Stat, ago, usd } from "./_parts/PageHead";
+import { RangePicker } from "./_parts/RangePicker";
+import { rangeOf } from "./_parts/range";
 
 export const metadata = { title: "Overview" };
 
 /** The business at a glance: revenue, the trial funnel, what needs attention and the newest sign-ups. */
-export default async function AdminHome() {
+export default async function AdminHome({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
+  const range = rangeOf((await searchParams).range, "30d");
   const rows = await listWorkspaces();
-  const [o, days, ending, h] = await Promise.all([overview(rows), signupsByDay(30), trialsEndingSoon(), health()]);
+  const [o, days, ending, h, kinds] = await Promise.all([overview(rows), signupsBetween(range.from, range.to), trialsEndingSoon(), health(), spendByKind(range.from, range.to)]);
+  const aiRange = kinds.reduce((n, k) => n + k.cost, 0);
+  const signups = days.reduce((n, d) => n + d.n, 0);
+  const inRange = rows.filter((w) => !isComplimentary(w.plan) && new Date(w.created_at) >= range.from && new Date(w.created_at) < range.to);
   const recent = rows.filter((w) => !isComplimentary(w.plan)).slice(0, 8);
   const pastDue = rows.filter((w) => stageOf(w) === "past due");
   const max = Math.max(1, ...days.map((d) => d.n));
@@ -22,25 +28,27 @@ export default async function AdminHome() {
   ];
   return (
     <>
-      <PageHead title="Overview" sub={new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} />
+      <PageHead title="Overview" sub={`${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} · showing ${range.label.toLowerCase()}`}>
+        <RangePicker value={range.key} />
+      </PageHead>
 
       <div className="adm-stats">
         <Stat label="Monthly revenue" value={usd(o.mrr)} note={`${o.paying} paying customer${o.paying === 1 ? "" : "s"}`} />
         <Stat label="On free trial" value={o.trials} note={o.trialsEnded ? `${o.trialsEnded} ended without a plan` : "none ended yet"} tone={o.trialsEnded ? "warn" : undefined} />
         <Stat label="Trial → paid" value={o.conversion === null ? "–" : `${Math.round(o.conversion * 100)}%`} note="of trials that have ended" />
-        <Stat label="AI cost this month" value={usd(o.aiMonth)} note={o.mrr ? `${Math.round((o.aiMonth / o.mrr) * 100)}% of revenue` : "no revenue yet"} tone={o.mrr && o.aiMonth / o.mrr > 0.35 ? "bad" : undefined} />
+        <Stat label={`AI cost · ${range.label.toLowerCase()}`} value={usd(aiRange, true)} note={`${inRange.length} sign-up${inRange.length === 1 ? "" : "s"} in this range`} />
       </div>
 
       <div className="adm-grid-2">
-        <Panel title="Sign-ups" sub={`${o.signups7} this week · ${o.signups30} in the last 30 days`}>
-          <div className="adm-bars" role="img" aria-label={`Sign-ups per day for the last 30 days: ${o.signups30} in all`}>
+        <Panel title="Sign-ups" sub={`${signups} in ${range.label.toLowerCase()} · ${o.signups7} in the last 7 days`}>
+          <div className="adm-bars" role="img" aria-label={`Sign-ups per day, ${range.label.toLowerCase()}: ${signups} in all`}>
             {days.map((d) => (
               <div key={d.day} className="adm-bar" title={`${new Date(d.day).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}: ${d.n}`}>
                 <div style={{ height: `${(d.n / max) * 100}%` }} />
               </div>
             ))}
           </div>
-          <div className="adm-bars-axis"><span>30 days ago</span><span>Today</span></div>
+          <div className="adm-bars-axis"><span>{days[0] ? new Date(days[0].day).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : ""}</span><span>{range.key === "last-month" ? new Date(range.to.getTime() - 1).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "Today"}</span></div>
         </Panel>
 
         <Panel title="Needs attention" sub={attention.length ? undefined : "All clear."}>

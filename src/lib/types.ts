@@ -418,3 +418,16 @@ export type AdLaunch = {
   objective: string; status: "paused" | "active"; launchedAt: string; placementSizes: boolean;
 };
 export type AdResult = { variant: number; status: string; review: string; spend: number; impressions: number; clicks: number; conversions: number };
+
+/**
+ * What a customer sees for a problem on our side (an AI provider out of credit, a wrong key, a
+ * missing model): a plain message, never the provider's raw error. The raw text stays stored for
+ * the admin's Operations page and alerts.
+ */
+export function friendlyIssue(issue: string | null): string | null {
+  if (!issue) return issue;
+  if (/fal\.ai|FAL_|Vercel|API key|balance|top up|refused the request|does not know the model|Zernio plan|key is wrong/i.test(issue)) {
+    return "We couldn't make this just now because of a problem on our side. We've been alerted and are fixing it: tap Try again in a little while.";
+  }
+  return issue;
+}

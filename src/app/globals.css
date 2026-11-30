@@ -746,3 +746,8 @@ table.leads th { font-size: 12px; text-transform: uppercase; letter-spacing: .04
   .adm-grid-2 { grid-template-columns: minmax(0, 1fr); }
   .adm-stat-value { font-size: 26px; }
 }
+.adm-table tfoot td { background: #FAF9FD; border-top: 2px solid var(--adm-line, #E4E1EE); padding: 12px 16px; }
+.adm-range { display: inline-flex; align-items: center; gap: 8px; background: #fff; border: 1px solid #E4E1EE; border-radius: 10px; padding: 0 10px; color: #4A4366; }
+.adm-range select { border: 0; background: transparent; font: inherit; font-size: 14px; font-weight: 600; color: #17122A; padding: 9px 2px; cursor: pointer; }
+.adm-range select:focus { outline: none; }
+.adm-range:focus-within { border-color: #5B26CF; }

@@ -388,12 +388,18 @@ export async function createStripePromo(code: string, percentOff: number, months
     ...(months ? { duration: "repeating", duration_in_months: String(months) } : { duration: "forever" }),
     ...Object.fromEntries(products.map((p, i) => [`applies_to[products][${i}]`, p])),
   });
-  const promo = await stripe<{ id: string }>("/promotion_codes", {
-    coupon: coupon.id, code,
+  const limits = {
+    code,
     ...(opts.maxUses ? { max_redemptions: String(opts.maxUses) } : {}),
     ...(opts.expiresAt ? { expires_at: String(Math.floor(new Date(opts.expiresAt).getTime() / 1000)) } : {}),
-  });
-  return promo.id;
+  };
+  // Newer Stripe API versions take the coupon as promotion[coupon]; older ones as coupon.
+  try {
+    return (await stripe<{ id: string }>("/promotion_codes", { "promotion[type]": "coupon", "promotion[coupon]": coupon.id, ...limits })).id;
+  } catch (e) {
+    if (!(e instanceof PaymentError) || !/promotion/i.test(e.message)) throw e;
+    return (await stripe<{ id: string }>("/promotion_codes", { coupon: coupon.id, ...limits })).id;
+  }
 }
 
 /** Discounted naira plans for a % off code (Paystack has no coupons: each discount is its own plan). */
