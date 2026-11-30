@@ -466,7 +466,7 @@ function drawPhone(ctx: CanvasRenderingContext2D, beat: Beat, t: number, dur: nu
   ctx.fillText(title.lines[0] ?? "", sx + sw / 2, sy + 105);
   ctx.textAlign = "left";
   const area = { x: sx + 30, y: sy + 180, w: sw - 60, h: sh - 210 };
-  const lines = (m.lines.length ? m.lines : beat.items.map((i) => i.text)).slice(0, 4);
+  const lines = (m.lines.length ? m.lines : beat.items.map((i) => i.text)).slice(0, 5);
   const screen = SCREENS[m.screen] ?? SCREENS.list;
   // Steps inside the screen are spread over the beat, so short beats still show every line.
   screen(ctx, area, lines, Math.max(0, t - 0.35), clamp((dur - 1.1) / Math.max(1, lines.length), 0.25, 0.75), th);
@@ -492,7 +492,237 @@ function textIn(ctx: CanvasRenderingContext2D, text: string, x: number, y: numbe
   return f.lines.length * f.size * 1.2;
 }
 
+
+/** A stand-in photo: a soft colour field with hills and a sun, so a picture reads as a picture. */
+function photo(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, seed: number, th: Theme, r = 18) {
+  const tints = [th.primary, "#3EC1F3", "#7BD389", "#FFD23F", "#B58CFF", "#FF8FB1"];
+  const base = tints[seed % tints.length], hill = tints[(seed + 2) % tints.length];
+  ctx.save();
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.clip();
+  const g = ctx.createLinearGradient(x, y, x, y + h);
+  g.addColorStop(0, `${base}55`); g.addColorStop(1, `${base}AA`);
+  ctx.fillStyle = "#FFFFFF"; ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = "#FFFFFFCC"; ctx.beginPath(); ctx.arc(x + w * 0.74, y + h * 0.3, Math.min(w, h) * 0.12, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = `${hill}CC`;
+  ctx.beginPath(); ctx.moveTo(x, y + h); ctx.lineTo(x, y + h * 0.72); ctx.quadraticCurveTo(x + w * 0.3, y + h * 0.45, x + w * 0.58, y + h * 0.75); ctx.lineTo(x + w * 0.58, y + h); ctx.fill();
+  ctx.fillStyle = `${base}`;
+  ctx.beginPath(); ctx.moveTo(x + w * 0.3, y + h); ctx.quadraticCurveTo(x + w * 0.7, y + h * 0.5, x + w, y + h * 0.68); ctx.lineTo(x + w, y + h); ctx.fill();
+  ctx.restore();
+}
+
+/** Hearts that float up and fade, starting at `at`. */
+function hearts(ctx: CanvasRenderingContext2D, x: number, y: number, t: number, at: number, th: Theme, n = 6) {
+  for (let k = 0; k < n; k++) {
+    const life = (t - at - k * 0.22) / 1.3;
+    if (life <= 0 || life >= 1) continue;
+    const hx = x + Math.sin(life * 6 + k) * 22 - k * 3, hy = y - life * 300;
+    ctx.save(); ctx.globalAlpha *= 1 - life;
+    ctx.fillStyle = k % 2 ? th.primary : "#FF4D6D";
+    ctx.translate(hx, hy); ctx.scale(1.6 + (k % 3) * 0.4, 1.6 + (k % 3) * 0.4); ctx.translate(-12, -12);
+    ctx.fill(new Path2D("M12 20s-7-4.4-9-8.6C1.6 8.2 3.6 5 6.8 5c2 0 3.3 1 4.2 2.4C11.9 6 13.2 5 15.2 5c3.2 0 5.2 3.2 3.8 6.4C19 15.6 12 20 12 20z"));
+    ctx.restore();
+  }
+}
+
+/** A filled heart that pops when liked. */
+function likeHeart(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, p: number, th: Theme) {
+  if (p <= 0) { drawIcon(ctx, "heart", x, y, size, th.dark); return; }
+  const s = (size / 24) * (1 + 0.35 * Math.sin(Math.PI * clamp(p)));
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.translate(-12, -12.5);
+  ctx.fillStyle = "#FF3B5C"; ctx.fill(new Path2D("M12 20s-7-4.4-9-8.6C1.6 8.2 3.6 5 6.8 5c2 0 3.3 1 4.2 2.4C11.9 6 13.2 5 15.2 5c3.2 0 5.2 3.2 3.8 6.4C19 15.6 12 20 12 20z"));
+  ctx.restore();
+}
+
+const count = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}K` : String(Math.round(n)));
+
+const SOCIAL: Record<"video" | "feed" | "gallery" | "reel" | "composer", Screen> = {
+  video(ctx, a, lines, t, step, th) {
+    const vh = a.w * 0.62;
+    photo(ctx, a.x, a.y, a.w, vh, 1, th);
+    const tapAt = 0.5;
+    const playing = t > tapAt + 0.15;
+    if (!playing) {
+      ctx.fillStyle = "rgba(0,0,0,0.25)"; ctx.beginPath(); ctx.roundRect(a.x, a.y, a.w, vh, 18); ctx.fill();
+      const pb = easeBack(prog(t, 0, 0.35));
+      scaled(ctx, a.x + a.w / 2, a.y + vh / 2, pb * (t > tapAt ? 0.9 : 1), 1, () => {
+        ctx.fillStyle = "#FFFFFF"; ctx.beginPath(); ctx.arc(a.x + a.w / 2, a.y + vh / 2, 56, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = th.dark; ctx.beginPath(); ctx.moveTo(a.x + a.w / 2 - 16, a.y + vh / 2 - 26); ctx.lineTo(a.x + a.w / 2 + 28, a.y + vh / 2); ctx.lineTo(a.x + a.w / 2 - 16, a.y + vh / 2 + 26); ctx.fill();
+      });
+      drawPointer(ctx, a.x + a.w / 2 + 10 + 120 * (1 - easeOut(prog(t, 0, tapAt))), a.y + vh / 2 + 10 + 140 * (1 - easeOut(prog(t, 0, tapAt))), th);
+    } else {
+      // Playing: a slow zoom feel, the progress bar runs and a sound wave pulses.
+      const pt = t - tapAt;
+      for (let k = 0; k < 5; k++) { const bh = 12 + Math.abs(Math.sin(pt * 7 + k * 1.3)) * 34; bar(ctx, a.x + 24 + k * 16, a.y + vh - 30 - bh, 9, bh, "#FFFFFF"); }
+      bar(ctx, a.x + 14, a.y + vh - 16, a.w - 28, 8, "rgba(255,255,255,0.5)");
+      bar(ctx, a.x + 14, a.y + vh - 16, (a.w - 28) * clamp(pt / 4), 8, th.primary);
+    }
+    let y = a.y + vh + 24;
+    y += textIn(ctx, lines[0] ?? "", a.x, y, a.w, 32, 800, th.dark, th.display) + 8;
+    ctx.font = `600 24px "${th.body}", sans-serif`; ctx.fillStyle = "#6B7280"; ctx.textBaseline = "top";
+    ctx.fillText(`${count(12400 * easeOut(prog(t, tapAt, 1.5)))} views`, a.x, y);
+    const lk = prog(t, tapAt + 0.9, 0.4);
+    likeHeart(ctx, a.x + a.w - 120, y + 12, 34, lk, th);
+    ctx.fillStyle = th.dark; ctx.font = `700 24px "${th.body}", sans-serif`; ctx.fillText(count(840 * easeOut(lk) + (lk > 0 ? 1 : 0)), a.x + a.w - 92, y);
+    hearts(ctx, a.x + a.w - 120, y, t, tapAt + 0.9, th, 4);
+    y += 56;
+    lines.slice(1, 4).forEach((l, i) => {
+      const p = easeOut(prog(t, tapAt + 0.6 + i * step, 0.35));
+      ctx.save(); ctx.globalAlpha *= p; ctx.translate(0, (1 - p) * 30);
+      ctx.fillStyle = ["#3EC1F3", "#7BD389", "#FFD23F"][i % 3]; ctx.beginPath(); ctx.arc(a.x + 22, y + 22, 22, 0, Math.PI * 2); ctx.fill();
+      textIn(ctx, l, a.x + 58, y + 6, a.w - 60, 24, 600, th.dark, th.body);
+      ctx.restore();
+      y += 62;
+    });
+  },
+  feed(ctx, a, lines, t, step, th) {
+    ctx.fillStyle = th.primary; ctx.beginPath(); ctx.arc(a.x + 28, a.y + 28, 28, 0, Math.PI * 2); ctx.fill();
+    drawIcon(ctx, "person", a.x + 28, a.y + 28, 32, inkOn(th.primary));
+    textIn(ctx, lines[0] ?? "", a.x + 72, a.y + 12, a.w - 120, 28, 800, th.dark, th.body);
+    for (let d = 0; d < 3; d++) { ctx.fillStyle = th.dark; ctx.beginPath(); ctx.arc(a.x + a.w - 40 + d * 12, a.y + 28, 4, 0, Math.PI * 2); ctx.fill(); }
+    const ph = a.w * 0.82, py = a.y + 72;
+    const pin = easeOut(prog(t, 0, 0.4));
+    ctx.save(); ctx.globalAlpha *= pin; photo(ctx, a.x, py, a.w, ph, 0, th, 14); ctx.restore();
+    // Double-tap like: a big heart pops on the photo.
+    const likeAt = 0.4 + step;
+    const big = prog(t, likeAt, 0.7);
+    if (big > 0 && big < 1) {
+      const s = easeBack(clamp(big * 2.5)) * (1 - clamp((big - 0.6) / 0.4) * 0.2);
+      ctx.save(); ctx.globalAlpha *= 1 - clamp((big - 0.6) / 0.4);
+      ctx.translate(a.x + a.w / 2, py + ph / 2); ctx.scale(5 * s, 5 * s); ctx.translate(-12, -12.5);
+      ctx.fillStyle = "#FFFFFF"; ctx.fill(new Path2D("M12 20s-7-4.4-9-8.6C1.6 8.2 3.6 5 6.8 5c2 0 3.3 1 4.2 2.4C11.9 6 13.2 5 15.2 5c3.2 0 5.2 3.2 3.8 6.4C19 15.6 12 20 12 20z"));
+      ctx.restore();
+    }
+    let y = py + ph + 22;
+    likeHeart(ctx, a.x + 22, y + 20, 40, prog(t, likeAt, 0.4), th);
+    drawIcon(ctx, "comment", a.x + 92, y + 20, 38, th.dark);
+    drawIcon(ctx, "send", a.x + 160, y + 20, 36, th.dark);
+    ctx.font = `800 26px "${th.body}", sans-serif`; ctx.fillStyle = th.dark; ctx.textBaseline = "top";
+    ctx.fillText(`${count(1180 * easeOut(prog(t, likeAt, 1.4)) + 24)} likes`, a.x, y + 52);
+    y += 92;
+    if (lines[1]) y += textIn(ctx, lines[1], a.x, y, a.w, 24, 600, th.dark, th.body) + 10;
+    lines.slice(2, 4).forEach((l, i) => {
+      const p = prog(t, likeAt + 0.4 + i * step, 0.3);
+      ctx.save(); ctx.globalAlpha *= p;
+      textIn(ctx, l, a.x, y, a.w, 22, 600, "#6B7280", th.body);
+      ctx.restore();
+      y += 40;
+    });
+  },
+  gallery(ctx, a, lines, t, step, th) {
+    const cols = 3, gap = 10, cell = (a.w - gap * (cols - 1)) / cols;
+    const pick = 4;
+    for (let i = 0; i < 9; i++) {
+      const x = a.x + (i % cols) * (cell + gap), y = a.y + Math.floor(i / cols) * (cell + gap);
+      const p = easeBack(prog(t, i * Math.min(0.12, step * 0.3), 0.35));
+      scaled(ctx, x + cell / 2, y + cell / 2, p, 1, () => {
+        photo(ctx, x, y, cell, cell, i, th, 12);
+        if (i % 4 === 1) { ctx.fillStyle = "rgba(0,0,0,0.35)"; ctx.beginPath(); ctx.arc(x + cell / 2, y + cell / 2, 26, 0, Math.PI * 2); ctx.fill(); drawIcon(ctx, "play", x + cell / 2, y + cell / 2, 40, "#FFFFFF"); }
+      });
+      const sel = prog(t, 1.3 + (i === pick ? 0 : 9), 0.3);
+      if (i === pick && sel > 0) {
+        ctx.strokeStyle = th.primary; ctx.lineWidth = 8; ctx.beginPath(); ctx.roundRect(x + 4, y + 4, cell - 8, cell - 8, 10); ctx.stroke();
+        scaled(ctx, x + cell - 26, y + 26, easeBack(sel), 1, () => {
+          ctx.fillStyle = th.primary; ctx.beginPath(); ctx.arc(x + cell - 26, y + 26, 20, 0, Math.PI * 2); ctx.fill();
+          drawIcon(ctx, "check", x + cell - 26, y + 26, 24, inkOn(th.primary));
+        });
+      }
+    }
+    if (t > 0.8 && t < 1.5) {
+      const x = a.x + (pick % cols) * (cell + gap) + cell * 0.6, y = a.y + Math.floor(pick / cols) * (cell + gap) + cell * 0.6;
+      drawPointer(ctx, x + 100 * (1 - easeOut(prog(t, 0.8, 0.45))), y + 120 * (1 - easeOut(prog(t, 0.8, 0.45))), th);
+    }
+    let y = a.y + 3 * (cell + gap) + 16;
+    lines.slice(0, Math.max(1, Math.floor((a.y + a.h - y) / 64))).forEach((l, i) => {
+      ctx.save(); ctx.globalAlpha *= prog(t, 0.6 + i * step * 0.6, 0.3);
+      ctx.fillStyle = GREY; ctx.beginPath(); ctx.roundRect(a.x, y, a.w, 54, 14); ctx.fill();
+      drawIcon(ctx, i === 0 ? "image" : i === 1 ? "video" : "sparkle", a.x + 30, y + 27, 28, th.primary);
+      textIn(ctx, l, a.x + 60, y + 14, a.w - 70, 24, 700, th.dark, th.body);
+      ctx.restore();
+      y += 64;
+    });
+  },
+  reel(ctx, a, lines, t, _step, th) {
+    // Full-bleed vertical video under the title bar.
+    const x = a.x - 30, y = a.y - 30, w = a.w + 60, h = a.h + 60;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    const z = 1 + t * 0.03;
+    ctx.translate(x + w / 2, y + h / 2); ctx.scale(z, z); ctx.translate(-(x + w / 2), -(y + h / 2));
+    photo(ctx, x, y, w, h, 3, th, 0);
+    ctx.restore();
+    const g = ctx.createLinearGradient(0, y + h * 0.5, 0, y + h);
+    g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,0.6)");
+    ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+    bar(ctx, x + 20, y + 16, w - 40, 6, "rgba(255,255,255,0.45)");
+    bar(ctx, x + 20, y + 16, (w - 40) * clamp(t / 4), 6, "#FFFFFF");
+    // Side buttons with counts.
+    const sx = x + w - 60;
+    const likeAt = 0.5;
+    const items: [string, number][] = [["heart", 24800], ["comment", 1300], ["share", 3100]];
+    items.forEach(([icon, n], i) => {
+      const iy = y + h * 0.42 + i * 110;
+      if (icon === "heart") likeHeart(ctx, sx, iy, 50, prog(t, likeAt, 0.4), th);
+      else drawIcon(ctx, icon, sx, iy, 46, "#FFFFFF");
+      if (icon === "heart" && t < likeAt) drawIcon(ctx, "heart", sx, iy, 50, "#FFFFFF");
+      ctx.font = `800 22px "${th.body}", sans-serif`; ctx.fillStyle = "#FFFFFF"; ctx.textAlign = "center"; ctx.textBaseline = "top";
+      ctx.fillText(count(n * easeOut(prog(t, 0.2, 2))), sx, iy + 32);
+      ctx.textAlign = "left";
+    });
+    hearts(ctx, sx, y + h * 0.42, t, likeAt, th, 8);
+    // Caption and sound line.
+    ctx.fillStyle = th.primary; ctx.beginPath(); ctx.arc(x + 50, y + h - 170, 26, 0, Math.PI * 2); ctx.fill();
+    drawIcon(ctx, "person", x + 50, y + h - 170, 30, inkOn(th.primary));
+    textIn(ctx, lines[0] ?? "", x + 30, y + h - 128, w - 140, 26, 700, "#FFFFFF", th.body, Math.round(80 * prog(t, 0.3, 1.2)));
+    if (lines[1]) {
+      drawIcon(ctx, "music", x + 44, y + h - 46, 26, "#FFFFFF");
+      textIn(ctx, lines[1], x + 66, y + h - 60, w - 180, 22, 600, "#FFFFFF", th.body);
+    }
+  },
+  composer(ctx, a, lines, t, step, th) {
+    const text = lines[0] ?? "";
+    ctx.strokeStyle = MID; ctx.lineWidth = 4; ctx.beginPath(); ctx.roundRect(a.x, a.y, a.w, 170, 18); ctx.stroke();
+    const chars = Math.round(text.length * prog(t, 0.1, Math.max(0.7, Math.min(1.6, text.length * 0.04))));
+    textIn(ctx, text, a.x + 20, a.y + 20, a.w - 40, 28, 600, th.dark, th.body, chars);
+    // The picture is attached.
+    const att = easeBack(prog(t, 0.9, 0.4));
+    scaled(ctx, a.x + 80, a.y + 280, att, 1, () => photo(ctx, a.x, a.y + 200, 160, 160, 2, th, 16));
+    scaled(ctx, a.x + 260, a.y + 280, easeBack(prog(t, 1.05, 0.4)), 1, () => {
+      photo(ctx, a.x + 180, a.y + 200, 160, 160, 4, th, 16);
+      ctx.fillStyle = "rgba(0,0,0,0.35)"; ctx.beginPath(); ctx.arc(a.x + 260, a.y + 280, 26, 0, Math.PI * 2); ctx.fill();
+      drawIcon(ctx, "play", a.x + 260, a.y + 280, 40, "#FFFFFF");
+    });
+    // Channels: generic round badges, ticked on.
+    const ch = lines.slice(2, 5);
+    const names = ch.length ? ch : ["Feed", "Stories", "Pages"];
+    names.forEach((n, i) => {
+      const cx = a.x + i * (a.w / 3), cy = a.y + 390;
+      const on = prog(t, 1.2 + i * step * 0.5, 0.3);
+      ctx.fillStyle = on > 0 ? th.primary : GREY; ctx.beginPath(); ctx.roundRect(cx, cy, a.w / 3 - 12, 56, 28); ctx.fill();
+      const f = fit(ctx, n, 700, th.body, 22, a.w / 3 - 40, 1, 14);
+      ctx.font = `700 ${f.size}px "${th.body}", sans-serif`; ctx.fillStyle = on > 0 ? inkOn(th.primary) : th.dark; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(f.lines[0] ?? "", cx + (a.w / 3 - 12) / 2, cy + 29);
+      ctx.textAlign = "left";
+    });
+    const sy = a.y + 470;
+    ctx.save(); ctx.globalAlpha *= prog(t, 1.5, 0.3);
+    ctx.fillStyle = GREY; ctx.beginPath(); ctx.roundRect(a.x, sy, a.w, 60, 14); ctx.fill();
+    drawIcon(ctx, "calendar", a.x + 32, sy + 30, 28, th.primary);
+    textIn(ctx, lines[1] || "Tomorrow, 9:00", a.x + 62, sy + 16, a.w - 70, 24, 700, th.dark, th.body);
+    ctx.restore();
+    const at = 1.9;
+    const press = prog(t, at, 0.3);
+    const by = Math.min(sy + 80, a.y + a.h - 90);
+    ctx.fillStyle = press >= 1 ? "#22A55B" : th.dark; ctx.beginPath(); ctx.roundRect(a.x, by, a.w, 80, 40); ctx.fill();
+    ctx.font = `800 30px "${th.body}", sans-serif`; ctx.fillStyle = "#FFFFFF"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(press >= 1 ? "Scheduled ✓" : "Schedule post", a.x + a.w / 2, by + 42);
+    ctx.textAlign = "left";
+    if (t > at - 0.5 && t < at + 0.6) drawPointer(ctx, a.x + a.w * 0.78, by + 40 + 60 * (1 - easeOut(prog(t, at - 0.5, 0.45))), th);
+  },
+};
+
 const SCREENS: Record<Beat["mockup"]["screen"], Screen> = {
+  ...SOCIAL,
   chat(ctx, a, lines, t, step, th) {
     let y = a.y;
     lines.forEach((l, i) => {
