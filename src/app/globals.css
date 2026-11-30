@@ -633,3 +633,10 @@ table.leads th { font-size: 12px; text-transform: uppercase; letter-spacing: .04
 .reel-wait .make-bar > div { background: #fff; }
 .create-progress { display: flex; flex-direction: column; gap: 6px; }
 .create-progress-head { display: flex; justify-content: space-between; font-size: .85rem; color: var(--muted); }
+
+/* "Improve with AI" under Brand kit fields. */
+.improve { display: flex; flex-direction: column; gap: 6px; }
+.improve-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.improve-row input { flex: 1 1 240px; min-width: 0; }
+.improve-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--accent-soft); color: var(--accent-ink, var(--accent)); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; }
+.improve-btn:hover { border-color: var(--accent); }

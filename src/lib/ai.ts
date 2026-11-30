@@ -319,6 +319,36 @@ export async function writeExplainer(brand: BrandProfile, post: { title: string;
   });
 }
 
+/** What each Brand kit field is for, and the format it must keep, for "Improve with AI". */
+export const IMPROVABLE_FIELDS = {
+  imageStyle: "Photo style: art direction for every AI photo and video of this brand. Describe subjects and people, settings, light, colour palette (tie it to the brand colours), composition and camera feel, energy and mood, and what to avoid. Concrete and visual, 60-110 words, one paragraph. No text, logos or signage in images.",
+  offerings: "Products and services: one per line, as Name: a short, concrete description of what it is and who it's for.",
+  audience: "Audience: 3-6 lines, one audience per line, each specific (who they are, what they want).",
+  pillars: "Content pillars: 3-6 recurring themes, one per line, as Name: what posts in this theme cover.",
+  traits: "Voice: 3-5 personality traits of how the brand sounds, one per line, each a short phrase.",
+  do: "Always: 3-6 writing rules the brand always follows, one per line, practical and specific.",
+  dont: "Never: 3-6 things the brand never says or does in posts, one per line, practical and specific.",
+  ctas: "Calls to action: 3-6 short calls to action, one per line, in the brand's voice.",
+  hashtags: "Hashtags: 5-10 relevant hashtags, one per line, each starting with #, mixing brand, niche and broader tags.",
+} as const;
+export type ImprovableField = keyof typeof IMPROVABLE_FIELDS;
+
+/** Rewrites one Brand kit field (or writes it, if empty), keeping its format. */
+export async function improveField(brand: BrandProfile, field: ImprovableField, current: string, direction: string): Promise<string> {
+  const out = await structured({
+    action: "improve brand field",
+    system:
+      "You help a business owner fill in their brand kit for an AI social media manager. Improve one field: make it clearer, more specific and more useful for making posts, in the brand's own spirit. " +
+      "Keep everything true: build on what the owner wrote and the brand profile, and never invent facts, prices, numbers, awards or claims. Keep the field's format exactly. Plain text, no markdown.",
+    prompt: `Brand profile:\n${brandBrief(brand)}\n\nField: ${IMPROVABLE_FIELDS[field]}\n\nWhat the owner wrote${current.trim() ? `:\n${current.trim()}` : ": nothing yet, so write it from the brand profile."}` +
+      (direction.trim() ? `\n\nThe owner's direction: ${direction.trim()}` : ""),
+    schema: z.object({ text: z.string().describe("The improved field, in its format.") }),
+    effort: "low",
+    maxTokens: 6000,
+  });
+  return out.text.trim();
+}
+
 /** Writes one finished post from a brief (a trend idea or the owner's request). */
 export async function draftOne(brand: BrandProfile, brief: string, date: string, avoidTemplate?: string, uploads: UploadOption[] = [], allowance?: Allowance): Promise<PostDraft> {
   return structured({

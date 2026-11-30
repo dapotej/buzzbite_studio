@@ -1,4 +1,5 @@
 "use client";
+import { ImproveField } from "./ImproveField";
 import { Presenters } from "./Presenters";
 import { upload } from "@vercel/blob/client";
 import { useRouter } from "next/navigation";
@@ -167,6 +168,9 @@ export function ColourPicker({ colors, onChange }: { colors: BrandProfile["color
 }
 
 type Tab = "look" | "words" | "photos" | "posting" | "more" | "presenters";
+// Fields "Improve with AI" can rewrite. Not facts: AI must never invent those.
+const IMPROVABLE = new Set(["imageStyle", "offerings", "audience", "pillars", "traits", "do", "dont", "ctas", "hashtags"]);
+
 const TABS: [Tab, string][] = [["look", "Look"], ["words", "Business and voice"], ["photos", "Photos"], ["presenters", "Presenters"], ["posting", "Accounts and posting"], ["more", "More"]];
 
 export function BrandKit({ brand }: { brand: Brand }) {
@@ -215,7 +219,10 @@ export function BrandKit({ brand }: { brand: Brand }) {
     router.push("/");
   }
   const area = (name: string, label: string, value: string, hint?: string, rows = 4) => (
-    <label className="field" htmlFor={name}>{label}{hint && <span className="hint">{hint}</span>}<textarea id={name} name={name} defaultValue={value} rows={rows} /></label>
+    <div className="stack" style={{ gap: 6 }}>
+      <label className="field" htmlFor={name}>{label}{hint && <span className="hint">{hint}</span>}<textarea id={name} name={name} defaultValue={value} rows={rows} /></label>
+      {IMPROVABLE.has(name) && <ImproveField brandId={brand.id} field={name} />}
+    </div>
   );
   const preview: BrandProfile = { ...p, colors, fonts, look };
 
@@ -279,7 +286,7 @@ export function BrandKit({ brand }: { brand: Brand }) {
       <div className="stack" hidden={tab !== "photos"}>
         <section className="card stack">
           <h2>Photo style</h2>
-          {area("imageStyle", "How AI photos should look", p.imageStyle, "Places, people, light and mood.", 5)}
+          {area("imageStyle", "How AI photos should look", p.imageStyle, "People, places, light, colours and mood. Stuck? Use Improve with AI.", 5)}
         </section>
         <ProductPhotos brandId={brand.id} refs={refs} onChange={setRefs} />
       </div>
