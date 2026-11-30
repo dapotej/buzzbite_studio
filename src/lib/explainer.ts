@@ -265,13 +265,14 @@ function drawSubtitle(ctx: CanvasRenderingContext2D, text: string, local: number
 // ---------- visuals ----------
 function drawVisual(ctx: CanvasRenderingContext2D, beat: Beat, t: number, dur: number, th: Theme, brand: BrandProfile) {
   const items = beat.items.slice(0, 3);
-  switch (beat.visual) {
+  switch ((beat.visual || "").trim().toLowerCase()) {
     case "cards": return drawCards(ctx, items, t, th);
     case "stats": return drawStats(ctx, items, t, th);
     case "checklist": return drawChecklist(ctx, items, t, th);
     case "quote": return drawQuote(ctx, items[0]?.text || beat.subtitle.replace(/\*/g, ""), t, th);
     case "cta": return drawCta(ctx, items[0]?.text || "Get started", items[0]?.sub || brand.website, t, th);
     case "mockup": return drawPhone(ctx, beat, t, dur, th);
+    default: return beat.mockup?.lines?.length ? drawPhone(ctx, beat, t, dur, th) : drawCards(ctx, items, t, th);
   }
 }
 
@@ -467,7 +468,7 @@ function drawPhone(ctx: CanvasRenderingContext2D, beat: Beat, t: number, dur: nu
   ctx.textAlign = "left";
   const area = { x: sx + 30, y: sy + 180, w: sw - 60, h: sh - 210 };
   const lines = (m.lines.length ? m.lines : beat.items.map((i) => i.text)).slice(0, 5);
-  const screen = SCREENS[m.screen] ?? SCREENS.list;
+  const screen = SCREENS[(m.screen || "").trim().toLowerCase()] ?? SCREENS.list;
   // Steps inside the screen are spread over the beat, so short beats still show every line.
   screen(ctx, area, lines, Math.max(0, t - 0.35), clamp((dur - 1.1) / Math.max(1, lines.length), 0.25, 0.75), th);
   ctx.restore();
@@ -721,7 +722,7 @@ const SOCIAL: Record<"video" | "feed" | "gallery" | "reel" | "composer", Screen>
   },
 };
 
-const SCREENS: Record<Beat["mockup"]["screen"], Screen> = {
+const SCREENS: Record<string, Screen> = {
   ...SOCIAL,
   chat(ctx, a, lines, t, step, th) {
     let y = a.y;

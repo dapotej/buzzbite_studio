@@ -3,7 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { recordClaude } from "./usage";
-import { AD_GOALS, AdSpecSchema, BrandProfileSchema, LOOK_OPTIONS, LookSchema, PostSpecSchema, TEMPLATES, TEMPLATE_IDS, TrendReportSchema, type AdGoal, type AdSpec, type BrandProfile, type Look, type Post } from "./types";
+import { AD_GOALS, AdSpecSchema, ExplainerSchema, type Explainer, BrandProfileSchema, LOOK_OPTIONS, LookSchema, PostSpecSchema, TEMPLATES, TEMPLATE_IDS, TrendReportSchema, type AdGoal, type AdSpec, type BrandProfile, type Look, type Post } from "./types";
 
 const MODEL = "claude-opus-5-5";
 const client = new Anthropic();
@@ -292,6 +292,31 @@ ${context.trends ? `\nWhat is happening now (from today's trend research):\n${co
   });
   const allowed = new Set(dates);
   return out.posts.filter((p) => allowed.has(p.date));
+}
+
+/**
+ * Writes an explainer's script, chapters and screens. A separate call keeps the post schema small
+ * (the API caps how complex one output schema may be). With `current`, changes only what is asked.
+ */
+export async function writeExplainer(brand: BrandProfile, post: { title: string; headline: string; cta: string; brief: string; caption: string }, opts: { instruction?: string; current?: Explainer } = {}): Promise<Explainer> {
+  return structured({
+    action: "write explainer",
+    system:
+      "You write the script for a short vertical animated explainer video (20-45 seconds) for a brand's social media. " +
+      "A voice-over explains while bold cards, big numbers, checklists and simple drawn phone screens animate in, with subtitles. " +
+      "Nothing is a real screenshot: screens are simple illustrations drawn from shapes and icons, so describe them with short labels.\n\n" +
+      "Rules:\n" +
+      "- 6-9 beats. Each voiceover is 8-22 natural spoken words with one idea; together they read as one script: a hook first, a call to action last.\n" +
+      "- chapters: 3-5 one-word labels ONLY when the video moves through distinct stages (step-by-step how it works, numbered tips, problem then solution then proof, before and after). Otherwise an empty list and no chapter bar. Beat chapter is the 0-based chapter index (0 when there are no chapters).\n" +
+      "- title: 2-5 words in capitals on the first beat of each chapter or section; empty on the beats that continue it.\n" +
+      "- subtitle: 3-7 words from the voiceover with the key word in *asterisks*.\n" +
+      "- Mix the visuals; use mockup screens whenever the product, an app, social media or a process is being shown (chat, form, list, dashboard, notification, inbox, calendar, checkout, search, profile, video, feed, gallery, reel, composer). The last beat is visual cta with the button text and the website.\n" +
+      "- stats only with numbers from the brand facts; never invent figures.\n\n" +
+      VOICE_RULES + "\n\n" + brandStyle(brand),
+    prompt: `Brand profile:\n${brandBrief(brand)}\n\nPost: ${post.title}\nHeadline (the video's title): ${post.headline}\nEnd card line: ${post.cta}\nWhat it covers: ${post.brief || post.caption}` +
+      (opts.current?.beats.length ? `\n\nCurrent script:\n${JSON.stringify(opts.current)}\n\nChange request: ${opts.instruction ?? ""}\nApply the request and keep every other beat exactly as it is (same words), so unchanged voice lines can be reused.` : opts.instruction ? `\n\nAlso: ${opts.instruction}` : ""),
+    schema: ExplainerSchema,
+  });
 }
 
 /** Writes one finished post from a brief (a trend idea or the owner's request). */

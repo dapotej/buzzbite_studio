@@ -1,5 +1,5 @@
 import "server-only";
-import { planPosts, type PostDraft, type UploadOption } from "./ai";
+import { planPosts, writeExplainer, type PostDraft, type UploadOption } from "./ai";
 import {
   createPost, unusedUploads, finishMedia, getPost, insertMedia, latestTrendReport, listPendingMedia, listPostsBetween, recentPostTitles, updatePost,
 } from "./db";
@@ -78,7 +78,14 @@ export async function fillDates(brand: Brand, from: string, to: string, limit = 
 export async function savePost(brand: Brand, draft: PostDraft, date: string | null, ideaId?: string, upload?: Media): Promise<Post> {
   const { useUpload: _ignored, ...clean } = draft;
   void _ignored;
-  let spec: PostSpec = { ...clean.spec, media: null, clip: null };
+  let spec: PostSpec = { ...clean.spec, explainer: { chapters: [], beats: [] }, media: null, clip: null };
+  if (spec.template === "explainer") {
+    try {
+      spec.explainer = await writeExplainer(brand.profile, { title: clean.title, headline: spec.headline, cta: spec.cta, brief: spec.explainerBrief, caption: clean.instagram });
+    } catch (e) {
+      console.error("explainer script failed:", e instanceof Error ? e.message : e);
+    }
+  }
   if (upload?.url) {
     if (upload.kind === "video") {
       spec = {
