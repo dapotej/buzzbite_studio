@@ -6,7 +6,7 @@ import { getBrand, getMediaRow, listPostsBetween } from "@/lib/db";
 import { handle, notFound } from "@/lib/http";
 import { emptyDates, planningAllowance, savePost, uploadOptions } from "@/lib/pipeline";
 
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 const Body = z.object({
   /** Without a date, the next posting day that has no post yet. */

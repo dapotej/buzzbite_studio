@@ -9,7 +9,7 @@ import { startMedia } from "@/lib/pipeline";
 import { unschedulePost } from "@/lib/publish";
 import { TEMPLATES } from "@/lib/types";
 
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 const QUICK: Record<string, string> = {
   new_photo: "Use a different photo: write a fresh imagePrompt for a new scene that fits the post, and set newPhoto true.",

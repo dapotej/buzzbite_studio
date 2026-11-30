@@ -14,7 +14,10 @@ function apiError(e: unknown): never {
   if (e instanceof AIError) throw e;
   if (e instanceof Anthropic.AuthenticationError) throw new AIError("The Claude API key is missing or invalid.");
   if (e instanceof Anthropic.RateLimitError) throw new AIError("Claude is busy. Wait a minute and try again.");
-  if (e instanceof Anthropic.APIError) throw new AIError(`Claude API error (${e.status}). Try again.`);
+  if (e instanceof Anthropic.APIError) {
+    console.error("Claude API error:", e.status, e.message);
+    throw new AIError(e.status === 400 ? "Claude couldn't take this request. We've logged it; try again or pick another type of post." : `Claude API error (${e.status}). Try again.`);
+  }
   throw e;
 }
 
@@ -55,12 +58,13 @@ async function structured<T extends z.ZodType>(opts: {
       })
       .finalMessage();
     await recordClaude(opts.action, res.model, res.usage);
-    if (res.stop_reason === "refusal") throw new AIError("Claude declined this request. Try rewording it.");
-    if (res.stop_reason === "max_tokens") throw new AIError("The answer was too long. Try fewer posts at once.");
+    if (res.stop_reason === "refusal") { console.error(`${opts.action}: refused`, JSON.stringify(res.stop_details ?? null)); throw new AIError("Claude declined this request. Try rewording it."); }
+    if (res.stop_reason === "max_tokens") { console.error(`${opts.action}: hit max_tokens`, res.usage.output_tokens); throw new AIError("The answer was too long. Try fewer posts at once."); }
     const text = res.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("");
     try {
       return format.parse(text) as z.infer<T>;
-    } catch {
+    } catch (err) {
+      console.error(`${opts.action}: answer did not match the schema:`, err instanceof Error ? err.message.slice(0, 1500) : err);
       throw new AIError("Claude's answer could not be read. Try again.");
     }
   } catch (e) {
@@ -297,6 +301,8 @@ export async function draftOne(brand: BrandProfile, brief: string, date: string,
     system: "You are the social media lead for a brand. Turn the brief into one finished post.\n\n" + VOICE_RULES + "\n\n" + DESIGN_GUIDE + "\n\n" + CAPTION_RULES + "\n\n" + brandStyle(brand),
     prompt: `Brand profile:\n${brandBrief(brand)}\n\nPublish date: ${date}\nBrief: ${brief}${avoidTemplate ? `\nUse a different template from "${avoidTemplate}".` : ""}${uploadsBlock(uploads)}${allowanceBlock(allowance)}`,
     schema: PostDraftSchema.extend({ useUpload: useUploadField }),
+    // Thinking counts toward the limit, and an explainer's or reel's script is long.
+    maxTokens: 32000,
   });
 }
 
@@ -319,6 +325,7 @@ ${media ? "The post currently has a photo." : ""}${clip ? " It also has a video 
 Request: ${instruction}`,
     schema: RevisionSchema,
     effort: "low",
+    maxTokens: 32000,
   });
 }
 

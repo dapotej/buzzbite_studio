@@ -355,42 +355,57 @@ export function Calendar({ brand, posts: serverPosts, ideas, today, view, monthS
       </div>
       {pick && (
         <div className="dialog-back" onClick={(e) => { if (e.target === e.currentTarget && !busy) setPick(null); }}>
-          <form className="dialog card stack" role="dialog" aria-modal="true" aria-labelledby="day-title" onSubmit={(e) => { e.preventDefault(); createFor(pick); }}>
-            <h2 id="day-title">Create a post for {fmt(pick, { weekday: "long", day: "numeric", month: "long" })}</h2>
-            {ideas.length > 0 ? (
+          <form className="dialog sheet-dialog card" role="dialog" aria-modal="true" aria-labelledby="day-title" onSubmit={(e) => { e.preventDefault(); createFor(pick); }}>
+            <div className="sheet-head">
+              <h2 id="day-title">New post <span className="muted">· {fmt(pick, { weekday: "short", day: "numeric", month: "short" })}</span></h2>
+              <button type="button" className="sheet-x" onClick={() => setPick(null)} disabled={busy !== null} aria-label="Close">&times;</button>
+            </div>
+            <div className="sheet-body stack">
+              <label className="field">What should it be about? <span className="hint">Optional. Leave empty and Buzzbite picks the best topic for the day.</span>
+                <textarea rows={3} value={brief} onChange={(e) => setBrief(e.target.value)} maxLength={1000} placeholder="e.g. Our new airport screens in Abuja" />
+              </label>
               <div className="stack" style={{ gap: 8 }}>
-                <span className="small" style={{ fontWeight: 600 }}>Ideas from Trend radar</span>
-                <div className="idea-pick">
-                  {ideas.slice(0, 6).map((i) => (
-                    <button key={`${i.reportId}-${i.index}`} type="button" onClick={() => createFromIdea(i, pick)} disabled={busy !== null}>
-                      <span className="row" style={{ gap: 6 }}>
-                        <span className={`chip ${i.urgency === "this week" ? "chip-wait" : ""}`}>{i.urgency}</span>
-                        <span className="chip">{i.format}</span>
-                      </span>
-                      <b>{i.title}</b>
-                      <span className="small muted">{i.recommendation}</span>
+                <span className="small" style={{ fontWeight: 600 }}>Type of post</span>
+                <div className="fmt-grid" role="group" aria-label="Type of post">
+                  {([
+                    ["any", "Let Buzzbite choose", "The best fit for the topic"],
+                    ["photo", "Photo", "A photo with your words"],
+                    ["video", "Video", "A photo brought to life"],
+                    ["reel", "Reel", "Scenes, voice-over, music"],
+                    ["carousel", "Carousel", "Swipeable slides"],
+                    ["graphic", "Graphic", "Bold design, no photo"],
+                    ["explainer", "Explainer", "Animated, with a voice-over"],
+                    ...(brand.presenters.length ? [["talk", "Talking video", "Your presenter on camera"] as const] : []),
+                  ] as const).map(([k, l, d]) => (
+                    <button key={k} type="button" aria-pressed={format === k} onClick={() => setFormat(k)} className={k === "any" ? "fmt-wide" : undefined}>
+                      <b>{l}</b><span>{d}</span>
                     </button>
                   ))}
                 </div>
               </div>
-            ) : (
-              <p className="small muted">No trend ideas yet. <Link href={`/b/${brand.id}/trends`}>Find ideas in Trend radar</Link>, or describe the post below.</p>
-            )}
-            <label className="field">{ideas.length ? "Or say what it should be about" : "What should it be about?"} <span className="hint">Optional. Leave empty and Buzzbite picks the best topic for the day.</span>
-              <textarea rows={3} value={brief} onChange={(e) => setBrief(e.target.value)} maxLength={1000} placeholder="e.g. Our new airport screens in Abuja" autoFocus />
-            </label>
-            <div className="stack" style={{ gap: 6 }}>
-              <span className="small" style={{ fontWeight: 600 }}>Type of post</span>
-              <div className="seg" role="group" aria-label="Type of post">
-                {([["any", "Let Buzzbite choose"], ["photo", "Photo"], ["video", "Video"], ["reel", "Reel"], ["carousel", "Carousel"], ["graphic", "Graphic"], ["explainer", "Explainer"], ...(brand.presenters.length ? [["talk", "Talking video"] as const] : [])] as const).map(([k, l]) => (
-                  <button key={k} type="button" aria-pressed={format === k} onClick={() => setFormat(k)}>{l}</button>
-                ))}
-              </div>
+              {ideas.length > 0 ? (
+                <div className="stack" style={{ gap: 8 }}>
+                  <span className="small" style={{ fontWeight: 600 }}>Or start from a Trend radar idea</span>
+                  <div className="idea-pick">
+                    {ideas.slice(0, 6).map((i) => (
+                      <button key={`${i.reportId}-${i.index}`} type="button" onClick={() => createFromIdea(i, pick)} disabled={busy !== null}>
+                        <span className="row" style={{ gap: 6 }}>
+                          <span className={`chip ${i.urgency === "this week" ? "chip-wait" : ""}`}>{i.urgency}</span>
+                          <span className="chip">{i.format}</span>
+                        </span>
+                        <b>{i.title}</b>
+                        <span className="small muted idea-rec">{i.recommendation}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <p className="small muted">No trend ideas yet. <Link href={`/b/${brand.id}/trends`}>Find ideas in Trend radar</Link>.</p>
+              )}
             </div>
-            {error && <p className="error" role="alert">{error}</p>}
-            <div className="row">
+            <div className="sheet-foot">
+              {error && <p className="error" role="alert">{error}</p>}
               <button className="btn btn-ink" type="submit" disabled={busy !== null}>{busy ? "Creating the post… (about 30 seconds)" : "Create post"}</button>
-              <button className="btn btn-ghost" type="button" onClick={() => setPick(null)} disabled={busy !== null}>Cancel</button>
             </div>
           </form>
         </div>
