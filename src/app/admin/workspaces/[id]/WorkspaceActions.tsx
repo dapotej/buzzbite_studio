@@ -18,8 +18,7 @@ export function WorkspaceActions({ id, plan }: { id: string; plan: string }) {
   }
   if (plan === "internal") return null;
   return (
-    <section className="card stack">
-      <h2 style={{ margin: 0, fontSize: 18 }}>Actions</h2>
+    <section className="adm-panel"><div className="adm-panel-head"><div><h2>Actions</h2></div></div><div className="adm-panel-body">
       <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
         {plan === "trial" && <>
           <button type="button" className="btn" disabled={!!busy} onClick={() => act("extend", { days: 7 })}>{busy === "extend" ? "Extending…" : "Extend trial 7 days"}</button>
@@ -29,7 +28,7 @@ export function WorkspaceActions({ id, plan }: { id: string; plan: string }) {
           ? <button type="button" className="btn" disabled={!!busy || plan !== "trial"} title={plan !== "trial" ? "Cancel their paid plan first." : undefined} onClick={() => act("complimentary", { on: true })}>Make complimentary</button>
           : <button type="button" className="btn" disabled={!!busy} onClick={() => act("complimentary", { on: false })}>End complimentary (back to a 7-day trial)</button>}
       </div>
-      {msg && <p className="small muted" role="status" style={{ margin: 0 }}>{msg}</p>}
-    </section>
+      {msg && <p className="adm-note" role="status">{msg}</p>}
+    </div></section>
   );
 }

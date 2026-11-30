@@ -1,73 +1,92 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { getSession } from "@/lib/accounts";
-import { listWorkspaces, monthlyUsd, overview, stageOf } from "@/lib/admin";
+import { health } from "@/lib/system";
+import { listWorkspaces, monthlyUsd, overview, signupsByDay, stageOf, trialsEndingSoon } from "@/lib/admin";
 import { isComplimentary } from "@/lib/plans";
-import { AdminNav } from "./AdminNav";
+import { PageHead, Panel, Stat, ago, usd } from "./_parts/PageHead";
 
-export const dynamic = "force-dynamic";
-export const metadata = { title: "Admin · Buzzbite" };
+export const metadata = { title: "Overview" };
 
-const usd = (n: number) => `$${n.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
-const ago = (iso: string | null) => {
-  if (!iso) return "never";
-  const h = (Date.now() - new Date(iso).getTime()) / 3600_000;
-  return h < 1 ? "just now" : h < 24 ? `${Math.round(h)}h ago` : `${Math.round(h / 24)}d ago`;
-};
-
-/** Internal: the business at a glance, and the newest sign-ups. */
+/** The business at a glance: revenue, the trial funnel, what needs attention and the newest sign-ups. */
 export default async function AdminHome() {
-  const s = await getSession();
-  if (s?.workspace.plan !== "internal") notFound();
   const rows = await listWorkspaces();
-  const o = await overview(rows);
-  const recent = rows.filter((w) => !isComplimentary(w.plan)).slice(0, 12);
-  const tiles: [string, string, string?][] = [
-    ["Monthly revenue", usd(o.mrr), `${o.paying} paying${o.pastDue ? `, ${o.pastDue} past due` : ""}`],
-    ["On free trial", String(o.trials), `${o.trialsEnded} ended without a plan`],
-    ["Trial to paid", o.conversion === null ? "–" : `${Math.round(o.conversion * 100)}%`, "of trials that have ended"],
-    ["Sign-ups", String(o.signups7), `this week · ${o.signups30} in 30 days`],
-    ["AI cost this month", usd(o.aiMonth), o.mrr ? `${Math.round((o.aiMonth / o.mrr) * 100)}% of revenue` : ""],
-    ["People", String(o.users), `in ${o.workspaces} workspaces`],
+  const [o, days, ending, h] = await Promise.all([overview(rows), signupsByDay(30), trialsEndingSoon(), health()]);
+  const recent = rows.filter((w) => !isComplimentary(w.plan)).slice(0, 8);
+  const pastDue = rows.filter((w) => stageOf(w) === "past due");
+  const max = Math.max(1, ...days.map((d) => d.n));
+  const attention: { text: string; href: string; tone: "bad" | "warn" }[] = [
+    ...(h.openAlerts ? [{ text: `${h.openAlerts} open alert${h.openAlerts === 1 ? "" : "s"}`, href: "/admin/ops", tone: "bad" as const }] : []),
+    ...(h.stuck.length ? [{ text: `${h.stuck.length} post${h.stuck.length === 1 ? "" : "s"} stuck making media`, href: "/admin/ops", tone: "bad" as const }] : []),
+    ...(h.overdue.length ? [{ text: `${h.overdue.length} scheduled post${h.overdue.length === 1 ? "" : "s"} past their date`, href: "/admin/ops", tone: "bad" as const }] : []),
+    ...pastDue.map((w) => ({ text: `${w.name}: payment failed`, href: `/admin/workspaces/${w.id}`, tone: "bad" as const })),
+    ...ending.map((w) => ({ text: `${w.name}: trial ends ${ago(w.trial_ends_at).replace(" ago", "")}${w.accounts ? "" : " (no accounts connected)"}`.replace(/ends (\d+)/, "ends in $1"), href: `/admin/workspaces/${w.id}`, tone: "warn" as const })),
   ];
   return (
-    <main className="wrap stack" style={{ paddingTop: 32, paddingBottom: 48 }}>
-      <AdminNav active="/admin" title="Admin" sub="Your customers, revenue and the system behind Buzzbite." />
+    <>
+      <PageHead title="Overview" sub={new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} />
 
-      <section className="admin-tiles">
-        {tiles.map(([label, value, note]) => (
-          <div key={label} className="card admin-tile"><span className="small muted">{label}</span><b>{value}</b>{note && <span className="small muted">{note}</span>}</div>
-        ))}
-      </section>
+      <div className="adm-stats">
+        <Stat label="Monthly revenue" value={usd(o.mrr)} note={`${o.paying} paying customer${o.paying === 1 ? "" : "s"}`} />
+        <Stat label="On free trial" value={o.trials} note={o.trialsEnded ? `${o.trialsEnded} ended without a plan` : "none ended yet"} tone={o.trialsEnded ? "warn" : undefined} />
+        <Stat label="Trial → paid" value={o.conversion === null ? "–" : `${Math.round(o.conversion * 100)}%`} note="of trials that have ended" />
+        <Stat label="AI cost this month" value={usd(o.aiMonth)} note={o.mrr ? `${Math.round((o.aiMonth / o.mrr) * 100)}% of revenue` : "no revenue yet"} tone={o.mrr && o.aiMonth / o.mrr > 0.35 ? "bad" : undefined} />
+      </div>
 
-      <section className="card stack">
-        <h2 style={{ margin: 0, fontSize: 18 }}>Paying, by plan</h2>
-        <div className="row" style={{ gap: 18, flexWrap: "wrap" }}>
-          {o.plans.map((p) => <span key={p.plan}><b>{p.count}</b> <span className="muted">{p.plan}</span></span>)}
-          {o.cancelled > 0 && <span><b>{o.cancelled}</b> <span className="muted">cancelled</span></span>}
-        </div>
-      </section>
+      <div className="adm-grid-2">
+        <Panel title="Sign-ups" sub={`${o.signups7} this week · ${o.signups30} in the last 30 days`}>
+          <div className="adm-bars" role="img" aria-label={`Sign-ups per day for the last 30 days: ${o.signups30} in all`}>
+            {days.map((d) => (
+              <div key={d.day} className="adm-bar" title={`${new Date(d.day).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}: ${d.n}`}>
+                <div style={{ height: `${(d.n / max) * 100}%` }} />
+              </div>
+            ))}
+          </div>
+          <div className="adm-bars-axis"><span>30 days ago</span><span>Today</span></div>
+        </Panel>
 
-      <section className="card stack" style={{ overflowX: "auto" }}>
-        <div className="row" style={{ justifyContent: "space-between" }}>
-          <h2 style={{ margin: 0, fontSize: 18 }}>Newest sign-ups</h2>
-          <Link href="/admin/workspaces" className="small">All customers →</Link>
-        </div>
-        <table className="health"><thead><tr><th>Workspace</th><th>Owner</th><th>Stage</th><th>Signed up</th><th>Brands</th><th>Accounts</th><th>Posts</th><th>Last seen</th><th>$/mo</th></tr></thead><tbody>
-          {recent.map((w) => (
-            <tr key={w.id}>
-              <td><Link href={`/admin/workspaces/${w.id}`}>{w.name}</Link></td>
-              <td>{w.owner_name || "–"}<br /><span className="small muted">{w.owner_email}</span></td>
-              <td><span className={`chip stage-${stageOf(w).replace(" ", "-")}`}>{stageOf(w)}</span></td>
-              <td>{new Date(w.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</td>
-              <td>{w.brands}</td><td>{w.accounts}</td><td>{w.posts_total}</td>
-              <td>{ago(w.last_seen)}</td>
-              <td>{monthlyUsd(w) ? usd(monthlyUsd(w)) : "–"}</td>
-            </tr>
-          ))}
-          {!recent.length && <tr><td colSpan={9} className="muted">No sign-ups yet.</td></tr>}
-        </tbody></table>
-      </section>
-    </main>
+        <Panel title="Needs attention" sub={attention.length ? undefined : "All clear."}>
+          {attention.length ? (
+            <ul className="adm-list">
+              {attention.slice(0, 8).map((a) => <li key={a.text}><span className={`adm-dot ${a.tone}`} /><Link href={a.href}>{a.text}</Link></li>)}
+            </ul>
+          ) : <p className="adm-empty">Nothing stuck, overdue or failing. Nice.</p>}
+        </Panel>
+      </div>
+
+      <div className="adm-grid-2">
+        <Panel title="Paying customers by plan">
+          <div className="adm-plan-split">
+            {o.plans.map((p) => <div key={p.plan}><b>{p.count}</b><span>{p.plan}</span></div>)}
+            <div><b>{o.cancelled}</b><span>Cancelled</span></div>
+          </div>
+        </Panel>
+        <Panel title="People" sub={`${o.users} people in ${o.workspaces} customer workspaces`}>
+          <div className="adm-plan-split">
+            <div><b>{o.trials}</b><span>On trial</span></div>
+            <div><b>{o.paying}</b><span>Paying</span></div>
+            <div><b>{o.trialsEnded}</b><span>Trial ended</span></div>
+            <div><b>{o.pastDue}</b><span>Past due</span></div>
+          </div>
+        </Panel>
+      </div>
+
+      <Panel title="Newest sign-ups" action={<Link href="/admin/workspaces" className="adm-link">All customers →</Link>} flush>
+        <table className="adm-table">
+          <thead><tr><th>Customer</th><th>Stage</th><th>Signed up</th><th>Brands</th><th>Accounts</th><th>Posts</th><th>Last seen</th><th className="num">Pays</th></tr></thead>
+          <tbody>
+            {recent.map((w) => (
+              <tr key={w.id}>
+                <td><Link href={`/admin/workspaces/${w.id}`} className="adm-cust"><b>{w.name}</b><span>{w.owner_email ?? "–"}</span></Link></td>
+                <td><span className={`adm-pill stage-${stageOf(w).replace(" ", "-")}`}>{stageOf(w)}</span></td>
+                <td>{ago(w.created_at)}</td>
+                <td>{w.brands}</td><td>{w.accounts}</td><td>{w.posts_total}</td>
+                <td>{ago(w.last_seen)}</td>
+                <td className="num">{monthlyUsd(w) ? `${usd(monthlyUsd(w))}/mo` : "–"}</td>
+              </tr>
+            ))}
+            {!recent.length && <tr><td colSpan={8} className="adm-empty">No sign-ups yet.</td></tr>}
+          </tbody>
+        </table>
+      </Panel>
+    </>
   );
 }

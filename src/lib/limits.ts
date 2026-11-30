@@ -152,7 +152,7 @@ async function alertTeam(s: Session, level: string, title: string, body: string)
   const month = monthStart().slice(0, 7);
   const admins = await client()`select id from workspaces where plan = 'internal'`;
   for (const a of admins) {
-    await notifyWorkspace(a.id as string, { kind: "failed", dedupe: `spend-${level}:${s.workspace.id}:${month}`, link: "/health", title, body });
+    await notifyWorkspace(a.id as string, { kind: "failed", dedupe: `spend-${level}:${s.workspace.id}:${month}`, link: "/admin/money", title, body });
   }
 }
 

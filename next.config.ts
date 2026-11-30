@@ -21,6 +21,8 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       { source: "/b/:id/ads", destination: "/b/:id/promote", permanent: true },
+      { source: "/health", destination: "/admin/ops", permanent: false },
+      { source: "/health/lab", destination: "/admin/lab", permanent: false },
       { source: "/b/:id/ads/:adId", destination: "/b/:id/promote/:adId", permanent: true },
     ];
   },

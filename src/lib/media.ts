@@ -67,7 +67,7 @@ async function tellTeamFalIsDown(reason: string) {
     const day = new Date().toISOString().slice(0, 10);
     for (const a of admins) {
       await notifyWorkspace(a.id as string, {
-        kind: "failed", dedupe: `fal-down:${day}`, link: "/health",
+        kind: "failed", dedupe: `fal-down:${day}`, link: "/admin/ops",
         title: "Photos and videos can't be made: fal.ai refused",
         body: `${reason}\n\nNo customer can get new photos, videos, voice-overs or music until this is fixed. Top up at fal.ai/dashboard/billing.`,
       });

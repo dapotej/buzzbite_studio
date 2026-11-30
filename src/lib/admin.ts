@@ -95,3 +95,51 @@ export async function setComplimentary(id: string, on: boolean): Promise<void> {
   if (on) await sql()`update workspaces set plan = 'free', plan_status = 'active' where id = ${id} and plan not in ('internal')`;
   else await sql()`update workspaces set plan = 'trial', plan_status = 'trialing', trial_ends_at = greatest(coalesce(trial_ends_at, now()), now() + interval '7 days') where id = ${id} and plan = 'free'`;
 }
+
+// ---------- Operations ----------
+export async function opsCounts(): Promise<{ issues: number }> {
+  const [r] = (await sql()`select
+    (select count(*)::int from alerts where resolved_at is null) +
+    (select count(*)::int from posts where status = 'making' and updated_at < now() - interval '1 hour') +
+    (select count(*)::int from posts where publishing->>'state' in ('scheduled', 'publishing') and publish_on < current_date) +
+    (select count(*)::int from workspaces where plan_status = 'past_due') as issues`) as { issues: number }[];
+  return { issues: Number(r?.issues ?? 0) };
+}
+
+export async function openAlerts() {
+  return (await sql()`select a.id, a.kind, a.message, a.created_at, b.name as brand, w.name as workspace, w.id as workspace_id, p.title as post
+    from alerts a join brands b on b.id = a.brand_id join workspaces w on w.id = a.workspace_id left join posts p on p.id = a.post_id
+    where a.resolved_at is null order by a.created_at desc limit 100`) as { id: string; kind: string; message: string; created_at: string; brand: string; workspace: string; workspace_id: string; post: string | null }[];
+}
+
+export async function recentFailures() {
+  return (await sql()`select m.id, m.kind, m.role, m.error, m.fal_endpoint, m.created_at, b.name as brand, w.name as workspace
+    from media m join brands b on b.id = m.brand_id join workspaces w on w.id = b.workspace_id
+    where m.status = 'failed' and m.created_at > now() - interval '7 days' order by m.created_at desc limit 50`) as { id: string; kind: string; role: string | null; error: string | null; fal_endpoint: string | null; created_at: string; brand: string; workspace: string }[];
+}
+
+/** Sign-ups per day for the last `days` days (oldest first), not counting complimentary ones. */
+export async function signupsByDay(days = 30): Promise<{ day: string; n: number }[]> {
+  const rows = (await sql()`select to_char(d, 'YYYY-MM-DD') as day,
+      (select count(*)::int from workspaces w where w.plan not in ('internal', 'free') and w.created_at >= d and w.created_at < d + interval '1 day') as n
+    from generate_series(current_date - (${days - 1})::int, current_date, interval '1 day') d order by d`) as { day: string; n: number }[];
+  return rows.map((r) => ({ day: r.day, n: Number(r.n) }));
+}
+
+export async function trialsEndingSoon() {
+  return (await sql()`select w.id, w.name, w.trial_ends_at,
+      (select count(*)::int from brands b where b.workspace_id = w.id) as brands,
+      (select coalesce(sum(jsonb_array_length(coalesce(b.social->'accounts', '[]'::jsonb))), 0)::int from brands b where b.workspace_id = w.id) as accounts
+    from workspaces w where w.plan = 'trial' and w.trial_ends_at between now() and now() + interval '4 days' order by w.trial_ends_at`) as { id: string; name: string; trial_ends_at: string; brands: number; accounts: number }[];
+}
+
+// ---------- Emails ----------
+export async function emailStats() {
+  return (await sql()`select regexp_replace(key, ':.*$', '') as email, count(*)::int as sent, max(sent_at) as last_sent,
+      count(*) filter (where sent_at > now() - interval '30 days')::int as last30
+    from email_log group by 1 order by sent desc`) as { email: string; sent: number; last_sent: string; last30: number }[];
+}
+export async function unsubscribedCount(): Promise<number> {
+  const [r] = (await sql()`select count(*)::int as n from users where emails_off`) as { n: number }[];
+  return Number(r?.n ?? 0);
+}

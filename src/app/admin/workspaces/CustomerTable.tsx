@@ -24,8 +24,8 @@ export function CustomerTable({ rows }: { rows: CustomerRow[] }) {
     && (!q.trim() || `${r.name} ${r.owner} ${r.email} ${r.country} ${r.promo ?? ""}`.toLowerCase().includes(q.trim().toLowerCase()))), [rows, q, stage]);
   const counts = useMemo(() => Object.fromEntries(STAGES.map((s) => [s, s === "all" ? rows.length : rows.filter((r) => r.stage === s).length])), [rows]);
   return (
-    <section className="card stack" style={{ overflowX: "auto" }}>
-      <div className="row" style={{ gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+    <section className="adm-panel">
+      <div className="adm-panel-head adm-filters">
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, email, country or promo code" aria-label="Search customers" style={{ flex: "1 1 260px", maxWidth: 380 }} />
         <div className="seg" role="group" aria-label="Stage">
           {STAGES.filter((s) => s === "all" || counts[s]).map((s) => (
@@ -33,25 +33,25 @@ export function CustomerTable({ rows }: { rows: CustomerRow[] }) {
           ))}
         </div>
       </div>
-      <table className="health">
-        <thead><tr><th>Workspace</th><th>Owner</th><th>Stage</th><th>Signed up</th><th>Trial ends / renews</th><th>Brands</th><th>Accounts</th><th>Posts this month</th><th>Approved</th><th>AI this month</th><th>$/mo</th><th>Last seen</th></tr></thead>
+      <div className="adm-panel-body flush"><table className="adm-table">
+        <thead><tr><th>Customer</th><th>Country</th><th>Stage</th><th>Signed up</th><th>Trial ends / renews</th><th>Brands</th><th>Accounts</th><th>Posts this month</th><th>Approved</th><th className="num">AI this month</th><th className="num">Pays</th><th>Last seen</th></tr></thead>
         <tbody>
           {shown.map((r) => (
             <tr key={r.id}>
-              <td><Link href={`/admin/workspaces/${r.id}`}><b>{r.name}</b></Link>{r.country && <span className="small muted"> · {r.country}</span>}{r.promo && <><br /><span className="small muted">code {r.promo}</span></>}</td>
-              <td>{r.owner || "–"}<br /><span className="small muted">{r.email}</span>{r.members > 1 && <span className="small muted"> +{r.members - 1}</span>}</td>
-              <td><span className={`chip stage-${r.stage.replace(" ", "-")}`}>{r.stage}</span>{r.stage !== "trial" && r.stage !== "trial ended" && <><br /><span className="small muted">{r.plan}</span></>}</td>
+              <td><Link href={`/admin/workspaces/${r.id}`} className="adm-cust"><b>{r.name}</b><span>{r.owner || "–"} · {r.email}{r.members > 1 ? ` +${r.members - 1}` : ""}</span></Link></td>
+              <td>{r.country || "–"}{r.promo && <span className="adm-sub"> · {r.promo}</span>}</td>
+              <td><span className={`adm-pill stage-${r.stage.replace(" ", "-")}`}>{r.stage}</span>{r.stage !== "trial" && r.stage !== "trial ended" && <><span className="adm-sub"> {r.plan}</span></>}</td>
               <td>{day(r.created)}</td>
               <td>{r.stage.startsWith("trial") ? day(r.trialEnds) : r.renews ? `${day(r.renews)}${r.cancelling ? " (ends)" : ""}` : "–"}</td>
               <td>{r.brands}</td><td>{r.accounts}</td><td>{r.postsMonth}</td><td>{r.approved}</td>
-              <td>${r.aiMonth.toFixed(2)}</td>
-              <td>{r.monthly ? `$${Math.round(r.monthly)}` : "–"}</td>
+              <td className="num">${r.aiMonth.toFixed(2)}</td>
+              <td className="num">{r.monthly ? `$${Math.round(r.monthly)}` : "–"}</td>
               <td>{ago(r.lastSeen)}</td>
             </tr>
           ))}
-          {!shown.length && <tr><td colSpan={12} className="muted">No customers match.</td></tr>}
+          {!shown.length && <tr><td colSpan={12} className="adm-empty">No customers match.</td></tr>}
         </tbody>
-      </table>
+      </table></div>
     </section>
   );
 }
