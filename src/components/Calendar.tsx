@@ -405,7 +405,8 @@ export function Calendar({ brand, posts: serverPosts, ideas, today, view, monthS
             </div>
             <div className="sheet-foot">
               {error && <p className="error" role="alert">{error}</p>}
-              <button className="btn btn-ink" type="submit" disabled={busy !== null}>{busy ? "Creating the post… (about 30 seconds)" : "Create post"}</button>
+              {busy?.startsWith("day-") && <CreateProgress format={format} />}
+              <button className="btn btn-ink" type="submit" disabled={busy !== null}>{busy ? "Creating the post…" : "Create post"}</button>
             </div>
           </form>
         </div>
@@ -445,3 +446,26 @@ export function Calendar({ brand, posts: serverPosts, ideas, today, view, monthS
     </div>
   );
 }
+
+/** An estimate of how far along writing a new post is (the server answers in one go, so this goes by typical times). */
+function CreateProgress({ format }: { format: string }) {
+  const [t, setT] = useState(0);
+  useEffect(() => {
+    const start = Date.now();
+    const id = setInterval(() => setT((Date.now() - start) / 1000), 250);
+    return () => clearInterval(id);
+  }, []);
+  const expected = format === "explainer" ? 90 : format === "reel" || format === "talk" || format === "carousel" ? 50 : 35;
+  const f = Math.min(0.95, 1 - Math.exp(-2.2 * (t / expected)));
+  const steps = format === "explainer"
+    ? ["Writing the post", "Writing the explainer script", "Starting the voice-over"]
+    : ["Writing the post", "Designing it", "Starting its photo or video"];
+  const step = steps[f < 0.45 ? 0 : f < 0.85 ? 1 : 2];
+  return (
+    <div className="create-progress" role="status" aria-live="polite">
+      <div className="create-progress-head"><span>{step}…</span><span>{Math.round(f * 100)}%</span></div>
+      <div className="make-bar" style={{ marginTop: 0 }}><div style={{ width: `${Math.max(3, f * 100)}%` }} /></div>
+    </div>
+  );
+}
+

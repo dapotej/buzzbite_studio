@@ -621,3 +621,15 @@ table.leads th { font-size: 12px; text-transform: uppercase; letter-spacing: .04
   .dialog-back:has(.sheet-dialog) { align-items: flex-end; padding: 0; }
   .sheet-dialog { width: 100%; max-height: 92dvh; border-radius: 20px 20px 0 0; }
 }
+
+/* Progress while a post's media is being made. */
+.make-progress { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); margin-top: 10px; }
+.make-progress-head { display: flex; justify-content: space-between; gap: 8px; font-size: .9rem; }
+.make-progress-head span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.make-bar { height: 8px; border-radius: 99px; background: var(--sunk); overflow: hidden; margin-top: 10px; }
+.make-progress .make-bar { margin-top: 0; }
+.make-bar > div { height: 100%; border-radius: 99px; background: var(--accent); transition: width .6s ease; }
+.reel-wait .make-bar { background: rgba(255,255,255,.25); }
+.reel-wait .make-bar > div { background: #fff; }
+.create-progress { display: flex; flex-direction: column; gap: 6px; }
+.create-progress-head { display: flex; justify-content: space-between; font-size: .85rem; color: var(--muted); }

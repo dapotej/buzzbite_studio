@@ -1,13 +1,14 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { REEL_H, REEL_W, drawReelFrame, loadReel, mixAudio, sceneAt, type LoadedReel } from "@/lib/reel";
+import { soundtrack } from "@/lib/playback";
 import { reelReady, type BrandProfile, type PostSpec } from "@/lib/types";
 
 /** Plays a reel in the review screen: the same drawing as the exported MP4, with sound. */
 export function ReelPlayer({ spec, brand, logo }: { spec: PostSpec; brand: BrandProfile; logo: string | null }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const reel = useRef<LoadedReel | null>(null);
-  const audio = useRef<{ ctx: AudioContext; src: AudioBufferSourceNode; startedAt: number } | null>(null);
+  const sound = useRef<ReturnType<typeof soundtrack> | null>(null);
   const raf = useRef(0);
   const [state, setState] = useState<"loading" | "ready" | "playing" | "error">("loading");
   const [progress, setProgress] = useState(0);
@@ -21,38 +22,38 @@ export function ReelPlayer({ spec, brand, logo }: { spec: PostSpec; brand: Brand
     loadReel({ spec, brand, logo }).then(async (r) => {
       if (cancelled) return;
       reel.current = r;
+      // Mixed now, so play starts the sound straight from the tap (phones require that).
+      sound.current?.release();
+      sound.current = soundtrack(await mixAudio(r, 44100));
+      if (cancelled) return;
       const first = r.scenes[0];
       if (first) { first.video.currentTime = 0.4; await new Promise((res) => first.video.addEventListener("seeked", res, { once: true })); }
       const ctx = canvas.current?.getContext("2d");
       if (ctx) drawReelFrame(ctx, r, 0.4, { spec, brand, logo });
       setState("ready");
     }).catch(() => !cancelled && setState("error"));
-    return () => { cancelled = true; stop(); };
+    return () => { cancelled = true; stop(); sound.current?.release(); sound.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, ready]);
 
   function stop() {
     cancelAnimationFrame(raf.current);
-    if (audio.current) { try { audio.current.src.stop(); } catch { /* already stopped */ } void audio.current.ctx.close(); audio.current = null; }
+    sound.current?.audio.pause();
     reel.current?.scenes.forEach((s) => s.video.pause());
   }
 
-  async function play() {
+  function play() {
     const r = reel.current;
     const ctx2d = canvas.current?.getContext("2d");
     if (!r || !ctx2d) return;
     stop();
-    const ctx = new AudioContext();
-    const src = ctx.createBufferSource();
-    src.buffer = await mixAudio(r, ctx.sampleRate);
-    src.connect(ctx.destination);
-    const startedAt = ctx.currentTime + 0.05;
-    src.start(startedAt);
-    audio.current = { ctx, src, startedAt };
+    const audio = sound.current?.audio;
+    const started = performance.now();
+    if (audio) { audio.currentTime = 0; void audio.play().catch(() => undefined); }
     setState("playing");
     let current = -1;
     const tick = () => {
-      const t = Math.max(0, ctx.currentTime - startedAt);
+      const t = audio && !audio.paused && audio.currentTime > 0 ? audio.currentTime : (performance.now() - started) / 1000;
       if (t >= r.total) { stop(); setState("ready"); setProgress(0); return; }
       const at = sceneAt(r, t);
       if (at) {
@@ -79,8 +80,10 @@ export function ReelPlayer({ spec, brand, logo }: { spec: PostSpec; brand: Brand
     return (
       <div className="reel-frame reel-wait" style={first ? { backgroundImage: `url(${first})` } : undefined}>
         {spec.talk
-          ? <div><strong>Making your talking video</strong><span>{!parts[0]?.image ? "Taking the presenter's photo" : !parts[0]?.voice ? "Recording the voice" : "Bringing your presenter to life"}… This usually takes 3–5 minutes, and it carries on if you leave.</span></div>
-          : <div><strong>Making your reel</strong><span>{parts.length ? `${done} of ${parts.length} scenes ready` : "Starting…"}. Photos, clips and voice-overs take a few minutes.</span></div>}
+          ? <div><strong>Making your talking video</strong><span>{!parts[0]?.image ? "Taking the presenter's photo" : !parts[0]?.voice ? "Recording the voice" : "Bringing your presenter to life"}… This usually takes 3–5 minutes, and it carries on if you leave.</span>
+              <div className="make-bar"><div style={{ width: `${!parts[0]?.image ? 15 : !parts[0]?.voice ? 35 : !parts[0]?.clip ? 60 : 95}%` }} /></div></div>
+          : <div><strong>Making your reel</strong><span>{parts.length ? `${done} of ${parts.length} scenes ready` : "Starting…"}. Photos, clips and voice-overs take a few minutes.</span>
+              <div className="make-bar"><div style={{ width: `${Math.max(5, parts.length ? (parts.reduce((n, s) => n + (s.image ? 1 : 0) + (s.clip ? 1 : 0) + (s.voice ? 1 : 0), 0) / (parts.length * 3)) * 100 : 0)}%` }} /></div></div>}
       </div>
     );
   }
