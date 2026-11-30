@@ -3,7 +3,7 @@ import { z } from "zod";
 export const TEMPLATE_IDS = [
   "photo", "photo_band", "photo_frame", "photo_stat", "video",
   "statement", "stat", "list", "chat", "poster", "motion", "carousel", "reel",
-  "quote", "split", "versus", "note", "social",
+  "quote", "split", "versus", "note", "social", "explainer",
 ] as const;
 export type TemplateId = (typeof TEMPLATE_IDS)[number];
 
@@ -170,6 +170,7 @@ export const TEMPLATES: Record<TemplateId, { name: string; usesPhoto: boolean; v
   chat: { name: "Chat", usesPhoto: false, video: false, guide: "4-6 chat bubbles that dramatise the customer's problem, then a headline." },
   poster: { name: "Poster", usesPhoto: false, video: false, guide: "Huge 1-2 word title (big), bold colour shapes, a short line under it. Good for seasons and greetings." },
   motion: { name: "Route animation", usesPhoto: false, video: true, guide: "A line draws a route with a marker moving along it while 2-3 lines appear, then an end card. For journeys, routes, deliveries and step-by-step processes." },
+  explainer: { name: "Explainer", usesPhoto: false, video: true, guide: "A vertical 9:16 animated explainer of 20-45 seconds: a voice-over explains while bold cards, big numbers, checklists and simple drawn product screens (a chat, a form filling itself in, a list being ticked off, a dashboard, notifications) animate in, with a chapter bar along the top and subtitles. No photos. Best for how it works, why choose us, 3 tips, the numbers behind a result, myth vs fact, or showing what a product or app does. Fill explainer; headline is its title." },
   reel: { name: "Reel", usesPhoto: false, video: true, guide: "A vertical 9:16 video of 3-4 scenes, about 5 seconds each: every scene has its own photo animated into a clip, an on-screen caption and a voice-over line, with subtitles and background music. Best for stories, behind the scenes, launches, quick tips and anything worth narrating. Fill scenes and music; headline is the reel's title shown at the start." },
   carousel: { name: "Carousel", usesPhoto: true, video: false, guide: "5-8 swipeable slides: a cover that hooks, one point per slide, then a call-to-action slide. Best for how-tos, checklists, myths vs facts, step-by-step explainers and buyer education. The cover may use a photo (imagePrompt), or leave imagePrompt empty for a graphic cover." },
   quote: { name: "Quote", usesPhoto: false, video: false, guide: "A big pull quote with quotation marks and who said it (sub). For opinions, principles, customer words the brand has on record, or a line worth remembering." },
@@ -222,6 +223,26 @@ export const PostSpecSchema = z.object({
     )
     .describe("reel only: 3-4 scenes in order; the voice-over lines read as one script with a hook first and a call to action last. Empty for other templates."),
   music: z.string().describe("reel only: background music in a few words: genre, mood, tempo, instrumental. Empty for other templates."),
+  explainer: z.object({
+    chapters: z.array(z.string()).describe("explainer only: 3-5 chapter labels for the bar along the top, 1 word each in capitals, e.g. CLAIM, HOW, PROOF, TIP, START. Empty for other templates."),
+    beats: z.array(z.object({
+      chapter: z.number().int().describe("Index of the chapter this beat belongs to (0-based); beats go through the chapters in order."),
+      title: z.string().describe("A section title (2-5 words, capitals) on the first beat of each chapter; empty on the others."),
+      voiceover: z.string().describe("What the voice says during this beat: 8-22 words, natural spoken English, one idea. The beats read as one script: hook first, call to action last."),
+      subtitle: z.string().describe("The on-screen subtitle for this beat: 3-7 words taken from the voiceover, with the key word wrapped in *asterisks*."),
+      visual: z.enum(["cards", "stats", "checklist", "mockup", "quote", "cta"]).describe("What appears: cards (1-3 icon cards), stats (1-3 big numbers from the brand facts only), checklist (1-3 ticked lines), mockup (a simple drawn product screen), quote (one short line), cta (the call to action, last beat only)."),
+      items: z.array(z.object({
+        icon: z.enum(["document", "mail", "person", "people", "chart", "check", "clock", "money", "calendar", "star", "heart", "phone", "chat", "search", "bell", "cart", "rocket", "shield", "bolt", "pin", "camera", "play", "briefcase", "home", "gear", "trend", "target", "gift", "lock", "globe"]),
+        text: z.string().describe("cards: the headline, 1-4 words. stats: the number with its unit, e.g. 740 or 3x or 48h (brand facts only). checklist: the line. quote: the quote. cta: the button text, 1-4 words."),
+        sub: z.string().describe("cards: a short line under the headline, 2-6 words. stats: what it counts, 1-3 words. cta: the website or next step. Else empty."),
+      })).describe("1-3 items for cards, stats and checklist; 1 for quote and cta; empty for mockup."),
+      mockup: z.object({
+        screen: z.enum(["chat", "form", "list", "dashboard", "notification", "inbox", "calendar", "checkout", "search", "profile"]).describe("The kind of screen: a simple illustration of the product doing the thing being said."),
+        title: z.string().describe("The screen's title bar, 1-3 words, e.g. the product's name or the feature."),
+        lines: z.array(z.string()).describe("2-4 short labels shown on the screen (chat messages, form fields, list items, notification texts, chart labels...), 2-6 words each."),
+      }).describe("Only for visual mockup; otherwise screen chat, title and lines empty."),
+    })).describe("explainer only: 6-10 beats in order. Empty for other templates."),
+  }),
   talk: z.boolean().describe("reel only: true for a TALKING VIDEO: the brand's AI presenter speaks to camera, selfie style. Then use exactly 1 scene: its voiceover is the whole script (35-75 words, 15-30 seconds), its imagePrompt says where the presenter is, what they are wearing (an everyday outfit that suits the setting, season and topic; vary it from video to video) and what they hold or show (the brand's product if it fits), motionPrompt empty, caption empty; music empty. The presenter speaks as the brand's presenter, never as a customer: no invented personal experiences, reviews or results. Hook in the first sentence, one idea, call to action last. False for every other post."),
   animated: z.boolean().describe("Graphic designs only (statement, stat, list, chat, poster, quote, versus, note, social): true to post it as a short animation where the words and shapes move in. False for photo, video, carousel, reel and motion."),
 });
@@ -239,6 +260,8 @@ export const StoredPostSpecSchema = PostSpecSchema.extend({
   media: MediaRefSchema.nullable().optional(),
   clip: MediaRefSchema.nullable().optional(),
   reel: ReelAssetsSchema.nullable().optional(),
+  /** Explainers: the voice line of each beat, in order (null while it is being made). */
+  explainerAudio: z.array(z.string().nullable()).nullable().optional(),
 });
 export type PostSpec = z.infer<typeof StoredPostSpecSchema>;
 
@@ -265,7 +288,10 @@ export type Post = {
 /** Graphic designs that can also go out as a short animation. */
 export const ANIMATABLE = new Set<TemplateId>(["statement", "stat", "list", "chat", "poster", "quote", "versus", "note", "social"]);
 export const isAnimated = (spec: PostSpec) => !!spec.animated && ANIMATABLE.has(spec.template);
-export const isVideoPost = (spec: PostSpec) => spec.template === "motion" || spec.template === "video" || spec.template === "reel" || isAnimated(spec);
+export const isVideoPost = (spec: PostSpec) => spec.template === "motion" || spec.template === "video" || spec.template === "reel" || spec.template === "explainer" || isAnimated(spec);
+export const isExplainer = (spec: PostSpec) => spec.template === "explainer";
+/** An explainer is ready once every beat has its voice line. */
+export const explainerReady = (spec: PostSpec) => isExplainer(spec) && spec.explainer.beats.length > 0 && (spec.explainerAudio ?? []).length === spec.explainer.beats.length && (spec.explainerAudio ?? []).every(Boolean);
 export const isReel = (spec: PostSpec) => spec.template === "reel";
 /** A reel is ready to play once every scene has its clip and voice-over. Music is optional. */
 export const reelReady = (spec: PostSpec) => isReel(spec) && !!spec.reel && spec.reel.scenes.length > 0 && spec.reel.scenes.every((x) => x.clip && x.voice);

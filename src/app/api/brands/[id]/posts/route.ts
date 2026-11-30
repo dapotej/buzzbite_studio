@@ -14,7 +14,7 @@ const Body = z.object({
   /** Build the post around this photo or clip from the media library. */
   mediaId: z.uuid().optional(),
   brief: z.string().trim().max(1000).default(""),
-  format: z.enum(["any", "photo", "video", "reel", "carousel", "graphic", "talk"]).default("any"),
+  format: z.enum(["any", "photo", "video", "reel", "carousel", "graphic", "talk", "explainer"]).default("any"),
 });
 
 /** Creates one finished post for a chosen day, optionally about something specific. */
@@ -33,6 +33,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const date = body.date ?? (await emptyDates(brand, today, until))[0] ?? today;
   const sameDay = await listPostsBetween(id, date, date);
   const formatNote = format === "photo" ? " Use a photo template." : format === "video" ? " Use the video template." : format === "reel" ? " Use the reel template: 3-4 scenes with voice-over and a music brief." : format === "carousel" ? " Use the carousel template with 5-8 slides." : format === "graphic" ? " Use a graphic template (no photo)."
+    : format === "explainer" ? " Make this an explainer (template explainer): 3-5 one-word chapters, 6-9 beats whose voiceovers read as one 25-40 second script (a hook first, a call to action last), each beat with a short subtitle and a visual: icon cards, big numbers (brand facts only), checklists, simple drawn product screens (mockup) and a cta beat last. Headline is its title; cta is the end card line."
     : format === "talk" ? " Make this a talking video: template reel with talk true, exactly 1 scene whose voiceover is a 35-75 word script the brand's AI presenter says to camera (hook first, one idea, call to action last; spoken for the brand, never as a customer), imagePrompt saying where the presenter is and what they show, motionPrompt and caption empty, music empty." : "";
   const ask = (brief || "Choose the best topic for this date from the brand's pillars and the season.") + formatNote +
     (sameDay.length ? ` There is already a post that day: "${sameDay.map((p) => p.title).join('", "')}". Make this one different.` : "");

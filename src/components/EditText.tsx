@@ -13,7 +13,7 @@ const USES: Record<TemplateId, TextKey[]> = {
   photo_stat: ["kicker", "big", "bigLabel", "headline"], video: ["kicker", "headline"], statement: ["kicker", "headline", "sub"],
   stat: ["kicker", "big", "headline", "sub"], list: ["kicker", "headline"], chat: ["kicker", "headline"], poster: ["big", "headline", "note"],
   motion: ["kicker", "endline", "cta"], carousel: [], reel: ["kicker", "headline"],
-  quote: ["kicker", "quote", "sub"], split: ["kicker", "headline", "sub"], versus: ["kicker", "headline"], note: ["headline"], social: ["quote", "sub"],
+  quote: ["kicker", "quote", "sub"], split: ["kicker", "headline", "sub"], versus: ["kicker", "headline"], note: ["headline"], social: ["quote", "sub"], explainer: ["headline", "cta"],
 };
 
 /** Edits the words on a post's design. Changes preview live; Save stores them. */

@@ -17,9 +17,10 @@ const QUICK: Record<string, string> = {
   different_design: "Redesign this post with a different template that suits the message. Keep the message the same.",
   make_reel: "Turn this into a reel (template reel): 3-4 scenes, each with a vertical imagePrompt, a motionPrompt, a short on-screen caption and a voice-over line (6-14 words), reading as one script with a hook first and a call to action last; plus a music brief. Keep the topic and the headline as the reel's title.",
   make_talk: "Turn this into a talking video (template reel with talk true): exactly 1 scene whose voiceover is a 35-75 word script the brand's AI presenter says to camera (hook first, one idea, call to action last; spoken for the brand, never as a customer), imagePrompt describing where the presenter is and what they show, motionPrompt and caption empty, music empty. Keep the topic and the headline.",
+  make_explainer: "Turn this into an explainer (template explainer). 3-5 one-word chapters, 6-9 beats whose voiceovers read as one 25-40 second script (a hook first, a call to action last), each beat with a short subtitle and a visual: icon cards, big numbers (brand facts only), checklists, simple drawn product screens (mockup) and a cta beat last. Headline is its title; cta is the end card line. Keep the topic.",
   make_carousel: "Turn this into a carousel (template carousel) of 5-8 slides: a cover, the key points expanded one per slide, and a closing cta slide. Keep the topic. If the post has a photo, keep it for the cover and set newPhoto false.",
 };
-const Body = z.object({ instruction: z.string().trim().max(1000).optional(), action: z.enum(["new_photo", "shorter", "different_design", "make_video", "make_carousel", "make_reel", "make_talk"]).optional() });
+const Body = z.object({ instruction: z.string().trim().max(1000).optional(), action: z.enum(["new_photo", "shorter", "different_design", "make_video", "make_carousel", "make_reel", "make_talk", "make_explainer"]).optional() });
 
 export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
   const { id } = await ctx.params;
@@ -79,10 +80,10 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   }
   const updated = await updatePost(id, {
     title: r.title, pillar: r.pillar, linkedin: r.linkedin, instagram: r.instagram,
-    spec: { ...r.spec, media: keepMedia ? post.spec.media : null, clip: keepMedia && r.spec.template === "video" ? post.spec.clip : null, reel: r.spec.template === "reel" ? post.spec.reel ?? null : null },
+    spec: { ...r.spec, media: keepMedia ? post.spec.media : null, clip: keepMedia && r.spec.template === "video" ? post.spec.clip : null, reel: r.spec.template === "reel" ? post.spec.reel ?? null : null, explainerAudio: r.spec.template === "explainer" ? post.spec.explainerAudio ?? null : null },
   });
   // A new photo (or a photo design that has none yet) starts generating now.
   // A revised reel keeps the scenes, voices and music that didn't change.
-  const started = await startMedia(brand, updated!, post.spec.template === "reel" ? post.spec : undefined);
+  const started = await startMedia(brand, updated!, post.spec.template === "reel" || post.spec.template === "explainer" ? post.spec : undefined);
   return NextResponse.json(limitNote && !started.issue ? await updatePost(id, { issue: limitNote }) : started);
 });

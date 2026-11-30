@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { PostCanvas, POST_W } from "@/templates/PostCanvas";
 import { ensureFonts, exportMp4, exportPng, slidesPdf } from "./export";
 import { exportReel } from "./reel";
+import { exportExplainer } from "./explainer";
 import { designKey, isVideoPost, type Brand, type Post, type PublishFile } from "./types";
 
 const plain = (s: string) => s.replace(/\*/g, "").trim();
@@ -44,6 +45,11 @@ export async function makePostFiles(brand: Brand, post: Post, onProgress: (fract
       const { blob, audio } = await exportReel({ spec: post.spec, brand: brand.profile, logo: brand.logo_on_dark ?? brand.logo_on_light }, (f) => onProgress(f * 0.85));
       if (audio !== "aac") throw new Error("This browser can't record reel sound in the format Instagram needs. Approve this reel from Chrome or Safari.");
       const url = await put(blob, "reel.mp4");
+      files = { instagram: [{ url, type: "video" }], linkedin: [{ url, type: "video" }] };
+    } else if (post.spec.template === "explainer") {
+      const { blob, audio } = await exportExplainer({ spec: post.spec, brand: brand.profile, logo: brand.logo_on_light ?? brand.logo_on_dark }, (f) => onProgress(f * 0.85));
+      if (audio !== "aac") throw new Error("This browser can't record the voice-over in the format Instagram needs. Approve this explainer from Chrome or Safari.");
+      const url = await put(blob, "explainer.mp4");
       files = { instagram: [{ url, type: "video" }], linkedin: [{ url, type: "video" }] };
     } else if (isVideoPost(post.spec)) {
       const { blob } = await exportMp4(await draw(0), (f) => onProgress(f * 0.85));

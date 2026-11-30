@@ -136,6 +136,16 @@ export function PostCanvas({ brand, spec, logoOnLight, logoOnDark, animate = tru
         {foot("dark")}
       </>);
     }
+    case "explainer":
+      // The 4:5 cover for thumbnails: the explainer's title and its chapters. The video plays in ExplainerPlayer.
+      return wrap(bgClass, <>
+        <div className="bl-grid" />
+        <div className="bl-body bl-between">
+          <Kicker text={spec.explainer.chapters.slice(0, 5).join(" · ") || spec.kicker} />
+          <div className="bl-stack"><h1 className="bl-h bl-h-xl"><Md text={spec.headline} /></h1>{spec.explainer.beats[0]?.subtitle && <p className="bl-sub"><Md text={spec.explainer.beats[0].subtitle} /></p>}</div>
+        </div>
+        {foot(onBg)}
+      </>);
     case "statement":
       return wrap(bgClass, <>
         <div className="bl-grid" />

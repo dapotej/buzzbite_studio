@@ -4,11 +4,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { EditText } from "./EditText";
 import { ReelPlayer } from "./ReelPlayer";
+import { ExplainerPlayer } from "./ExplainerPlayer";
+import { exportExplainer } from "@/lib/explainer";
 import { exportReel } from "@/lib/reel";
 import { ScaledPost } from "./PostThumb";
 import { downloadBlob, exportMp4, exportPng, slidesPdf, slidesZip } from "@/lib/export";
 import { filesReady, makePostFiles } from "@/lib/deliver";
-import { ANIMATABLE, PLATFORM_NAMES, PLATFORMS, isVideoPost, type Brand, type Platform, type Post, type PostSpec, isReel, reelReady } from "@/lib/types";
+import { ANIMATABLE, PLATFORM_NAMES, PLATFORMS, isVideoPost, type Brand, type Platform, type Post, type PostSpec, isReel, reelReady, isExplainer, explainerReady } from "@/lib/types";
 
 const fmt = (s: string | null) => (s ? new Date(s + "T12:00:00Z").toLocaleDateString("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }) : "No date");
 
@@ -188,6 +190,18 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
   }
   async function download() {
     const base = `${brand.name}-${p.publish_on ?? p.id.slice(0, 8)}`.replace(/\W+/g, "-").toLowerCase();
+    if (isExplainer(p.spec)) {
+      if (!explainerReady(p.spec)) return setMessage("The voice-over is still being recorded.");
+      setMessage(""); setExporting(0);
+      try {
+        const { blob, audio } = await exportExplainer({ spec: p.spec, brand: brand.profile, logo: brand.logo_on_light ?? brand.logo_on_dark }, setExporting);
+        downloadBlob(blob, `${base}-explainer.mp4`);
+        if (audio !== "aac") setMessage("This browser recorded the sound in a format Instagram may not accept. For posting, download from Chrome or Safari.");
+      }
+      catch (e) { setMessage(e instanceof Error ? e.message : "Could not create the explainer."); }
+      finally { setExporting(null); }
+      return;
+    }
     if (isReel(p.spec)) {
       if (!reelReady(p.spec)) return setMessage("The reel is still being made.");
       setMessage(""); setExporting(0);
@@ -260,7 +274,7 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
             if (id) go(id);
           }}>
           <div className="stage-col">
-            {isReel(p.spec) ? <ReelPlayer spec={preview ?? p.spec} brand={brand.profile} logo={brand.logo_on_dark ?? brand.logo_on_light} /> : <ScaledPost key={p.id + p.updated_at} brand={brand.profile} spec={preview ?? p.spec} logoOnLight={brand.logo_on_light} logoOnDark={brand.logo_on_dark} canvasRef={canvasRef} slide={slide} badge={false} />}
+            {isExplainer(preview ?? p.spec) ? <ExplainerPlayer spec={preview ?? p.spec} brand={brand.profile} logo={brand.logo_on_light ?? brand.logo_on_dark} /> : isReel(p.spec) ? <ReelPlayer spec={preview ?? p.spec} brand={brand.profile} logo={brand.logo_on_dark ?? brand.logo_on_light} /> : <ScaledPost key={p.id + p.updated_at} brand={brand.profile} spec={preview ?? p.spec} logoOnLight={brand.logo_on_light} logoOnDark={brand.logo_on_dark} canvasRef={canvasRef} slide={slide} badge={false} />}
             {p.spec.template === "carousel" && p.spec.slides.length > 1 && (
               <div className="slides-nav">
                 <button className="btn btn-ghost" type="button" onClick={() => setSlide((s) => Math.max(0, s - 1))} disabled={slide === 0} aria-label="Previous slide">←</button>
@@ -310,7 +324,7 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
                 } catch (e) { setMessage(e instanceof Error ? e.message : "Could not change it."); }
               }}>{p.spec.animated ? "Make it still" : "Animate it"}</button>
             )}
-            {[["new_photo", "New photo"], ["make_video", "Make it a video"], ["make_carousel", "Make it a carousel"], ["make_reel", "Make it a reel"], ["make_talk", "Make it a talking video"], ["shorter", "Shorter caption"], ["different_design", "Different design"]].filter(([a]) => !(a === "make_carousel" && p.spec.template === "carousel") && !(a === "make_video" && isVideoPost(p.spec)) && !(a === "make_reel" && p.spec.template === "reel" && !p.spec.talk) && !(a === "make_talk" && (p.spec.talk || !brand.presenters.length))).map(([a, label]) => (
+            {[["new_photo", "New photo"], ["make_video", "Make it a video"], ["make_carousel", "Make it a carousel"], ["make_reel", "Make it a reel"], ["make_talk", "Make it a talking video"], ["make_explainer", "Make it an explainer"], ["shorter", "Shorter caption"], ["different_design", "Different design"]].filter(([a]) => !(a === "make_carousel" && p.spec.template === "carousel") && !(a === "make_video" && isVideoPost(p.spec)) && !(a === "make_reel" && p.spec.template === "reel" && !p.spec.talk) && !(a === "make_talk" && (p.spec.talk || !brand.presenters.length)) && !(a === "make_explainer" && p.spec.template === "explainer")).map(([a, label]) => (
               <button key={a} type="button" disabled={busy !== null || making} onClick={() => revise({ action: a }, a)}>{busy === a ? "Working…" : label}</button>
             ))}
             <Link href={`/b/${brand.id}/promote?post=${p.id}`} className="quick-link">Make an ad from this</Link>

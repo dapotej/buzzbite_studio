@@ -5,6 +5,7 @@ import {
 } from "./db";
 import { checkJob, describeFalError, queueImage, queueReferenceImage, queueVideo } from "./media";
 import { advanceReelMedia, startReelMedia } from "./reels";
+import { advanceExplainerMedia, startExplainerMedia } from "./explainers";
 import { notify } from "./notify";
 import { LimitError, assertRemakeAllowed, countRemake, reelsLeft, talksLeft, underSpendCeiling } from "./limits";
 import { performanceNotes } from "./results";
@@ -121,6 +122,7 @@ export async function queuePhoto(brand: Brand, imagePrompt: string, showsProduct
 /** Queues the photo a post needs (or a reel's scenes). Posts that need no photo go straight to review. */
 export async function startMedia(brand: Brand, post: Post, previous?: PostSpec): Promise<Post> {
   if (post.spec.template === "reel") return startReelMedia(brand, post, previous);
+  if (post.spec.template === "explainer") return startExplainerMedia(brand, post, previous);
   const t = TEMPLATES[post.spec.template];
   if (!t?.usesPhoto || post.spec.media || !post.spec.imagePrompt.trim()) {
     return (await updatePost(post.id, { status: "review", issue: null }))!;
@@ -156,6 +158,10 @@ export async function advance(brand: Brand): Promise<{ pending: number }> {
     if (!post) continue;
     if (m.role?.startsWith("scene:") || m.role === "music") {
       await advanceReelMedia(brand, post, m.role, out);
+      continue;
+    }
+    if (m.role?.startsWith("beat:")) {
+      await advanceExplainerMedia(post, m.role, out);
       continue;
     }
 
@@ -195,6 +201,7 @@ export async function advance(brand: Brand): Promise<{ pending: number }> {
 /** Tries again to make the photo, or the video clip, a post is missing. */
 export async function retryMedia(brand: Brand, post: Post): Promise<Post> {
   if (post.spec.template === "reel") return startReelMedia(brand, post, post.spec);
+  if (post.spec.template === "explainer") return startExplainerMedia(brand, post, post.spec);
   if (post.spec.template === "video" && post.spec.media?.url && !post.spec.clip) {
     try {
       const job = await queueVideo(post.spec.motionPrompt || "Slow, subtle camera push-in with natural movement in the scene.", post.spec.media.url);

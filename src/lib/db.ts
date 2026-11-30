@@ -42,7 +42,7 @@ function toBrand(r: Row): Brand {
 /** Fills fields added after a post was saved, so older posts render and revise safely. */
 function normalizeSpec(s: Partial<PostSpec>): PostSpec {
   return {
-    talk: !!s.talk, template: s.template ?? "statement", theme: s.theme ?? "dark", kicker: s.kicker ?? "", headline: s.headline ?? "", quote: s.quote ?? "", sub: s.sub ?? "",
+    talk: !!s.talk, explainer: s.explainer ?? { chapters: [], beats: [] }, template: s.template ?? "statement", theme: s.theme ?? "dark", kicker: s.kicker ?? "", headline: s.headline ?? "", quote: s.quote ?? "", sub: s.sub ?? "",
     note: s.note ?? "", big: s.big ?? "", bigLabel: s.bigLabel ?? "", items: s.items ?? [], bubbles: s.bubbles ?? [], lines: s.lines ?? [],
     endline: s.endline ?? "", cta: s.cta ?? "", imagePrompt: s.imagePrompt ?? "", motionPrompt: s.motionPrompt ?? "", showsProduct: s.showsProduct ?? false,
     slides: s.slides ?? [], scenes: s.scenes ?? [], music: s.music ?? "", animated: s.animated ?? false, reel: s.reel ?? null,
@@ -291,6 +291,11 @@ export async function setReelPart(postId: string, part: { scene: number; key: "i
   const path = part === "music" ? ["reel", "music"] : ["reel", "scenes", String(part.scene), part.key];
   await client()`update posts set spec = jsonb_set(spec, ${path}::text[], to_jsonb(${url}::text), true), updated_at = now()
     where id = ${postId} and spec->'reel' is not null and spec->'reel' <> 'null'::jsonb`;
+}
+/** Stores one beat's voice line on an explainer (the array is set up when its voices are queued). */
+export async function setExplainerAudio(postId: string, beat: number, url: string): Promise<void> {
+  await client()`update posts set spec = jsonb_set(spec, ${["explainerAudio", String(beat)]}::text[], to_jsonb(${url}::text), false), updated_at = now()
+    where id = ${postId} and jsonb_typeof(spec->'explainerAudio') = 'array'`;
 }
 export async function deleteMedia(id: string): Promise<MediaRow | null> {
   const row = await getMediaRow(id);
