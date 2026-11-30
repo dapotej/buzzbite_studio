@@ -464,7 +464,8 @@ export async function setupLiveStripe(): Promise<string[]> {
 
   // Customer portal: switch between the three plans, update card and details, cancel at period end.
   const portalForm: Record<string, string> = {
-    "business_profile[headline]": "Manage your Buzzbite plan", default_return_url: `${APP_URL}/settings#billing`, "metadata[app]": "buzzbite",
+    "business_profile[headline]": "Manage your Buzzbite plan", "business_profile[privacy_policy_url]": "https://buzzbite.io/privacy", "business_profile[terms_of_service_url]": "https://buzzbite.io/terms",
+    default_return_url: `${APP_URL}/settings#billing`, "metadata[app]": "buzzbite",
     "features[customer_update][enabled]": "true", "features[invoice_history][enabled]": "true", "features[payment_method_update][enabled]": "true",
     "features[subscription_cancel][enabled]": "true", "features[subscription_cancel][mode]": "at_period_end", "features[subscription_cancel][proration_behavior]": "none",
     "features[subscription_cancel][cancellation_reason][enabled]": "true",

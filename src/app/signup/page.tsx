@@ -123,6 +123,7 @@ export default async function SignUp({ searchParams }: { searchParams: Promise<{
         )}
         {error && <p className="error" role="alert">{ERRORS[error] ?? "Something went wrong. Try again."}</p>}
         <button className="btn btn-ink" type="submit">{team ? "Join the team" : "Create my account"}</button>
+        <p className="small muted" style={{ margin: 0 }}>By continuing you agree to our <a href="https://buzzbite.io/terms" target="_blank" rel="noopener">Terms of Service</a> and <a href="https://buzzbite.io/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>
       </form>
     </AuthShell>
   );
