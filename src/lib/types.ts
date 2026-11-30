@@ -224,7 +224,7 @@ export const PostSpecSchema = z.object({
     .describe("reel only: 3-4 scenes in order; the voice-over lines read as one script with a hook first and a call to action last. Empty for other templates."),
   music: z.string().describe("reel only: background music in a few words: genre, mood, tempo, instrumental. Empty for other templates."),
   explainer: z.object({
-    chapters: z.array(z.string()).describe("explainer only: 3-5 chapter labels for the bar along the top, 1 word each in capitals, e.g. CLAIM, HOW, PROOF, TIP, START. Empty for other templates."),
+    chapters: z.array(z.string()).describe("explainer only: labels for an optional chapter bar along the top, 1 word each in capitals, e.g. PROBLEM, HOW, PROOF, START. Use 3-5 chapters only when the video moves through distinct stages the viewer benefits from tracking: a step-by-step how-it-works, numbered tips, a problem → solution → proof journey, or a before/during/after. Leave it empty (no bar) for one simple idea, a single tip, a quick announcement, a story, a myth vs fact, or anything under about 20 seconds. Empty for other templates."),
     beats: z.array(z.object({
       chapter: z.number().int().describe("Index of the chapter this beat belongs to (0-based); beats go through the chapters in order."),
       title: z.string().describe("A section title (2-5 words, capitals) on the first beat of each chapter; empty on the others."),

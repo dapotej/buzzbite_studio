@@ -151,8 +151,8 @@ export function drawExplainerFrame(ctx: CanvasRenderingContext2D, ex: LoadedExpl
   for (let y = -48 + drift; y < EX_H; y += 48) for (let x = 24; x < EX_W; x += 48) { ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill(); }
 
   drawBrandLine(ctx, ex, brand, th);
-  drawChapters(ctx, ex, at, spec, th);
-  drawTitle(ctx, ex, at, th);
+  if (spec.explainer.chapters.length) drawChapters(ctx, ex, at, spec, th);
+  drawTitle(ctx, ex, at, th, spec.explainer.chapters.length > 0);
 
   // Each beat's visual pops in, and gently fades out in its last moments.
   const out = clamp((at.b.dur - at.local) / 0.22);
@@ -180,7 +180,7 @@ function drawBrandLine(ctx: CanvasRenderingContext2D, ex: LoadedExplainer, brand
 }
 
 function drawChapters(ctx: CanvasRenderingContext2D, ex: LoadedExplainer, at: { b: LoadedBeat; index: number; local: number }, spec: PostSpec, th: Theme) {
-  const chapters = spec.explainer.chapters.length ? spec.explainer.chapters : ["WHY", "HOW", "GO"];
+  const chapters = spec.explainer.chapters;
   const x0 = 60, w = EX_W - 120, y = 236, h = 76, n = chapters.length, seg = w / n;
   const current = clamp(at.b.beat.chapter, 0, n - 1);
   // How far through the current chapter we are (by time across its beats).
@@ -216,7 +216,7 @@ function drawChapters(ctx: CanvasRenderingContext2D, ex: LoadedExplainer, at: { 
   ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
 }
 
-function drawTitle(ctx: CanvasRenderingContext2D, ex: LoadedExplainer, at: { b: LoadedBeat; index: number; local: number }, th: Theme) {
+function drawTitle(ctx: CanvasRenderingContext2D, ex: LoadedExplainer, at: { b: LoadedBeat; index: number; local: number }, th: Theme, bar: boolean) {
   // The title of the chapter's first beat stays up for the whole chapter.
   let titled = at.index;
   while (titled > 0 && !ex.beats[titled].beat.title.trim() && ex.beats[titled - 1].beat.chapter === at.b.beat.chapter) titled--;
@@ -227,7 +227,7 @@ function drawTitle(ctx: CanvasRenderingContext2D, ex: LoadedExplainer, at: { b: 
   const { size, lines } = fit(ctx, title.toUpperCase(), 900, th.display, 64, 860, 1, 30);
   ctx.font = `900 ${size}px "${th.display}", sans-serif`;
   const w = ctx.measureText(lines[0] ?? "").width + 70, h = size + 50;
-  const cx = EX_W / 2, cy = 410;
+  const cx = EX_W / 2, cy = bar ? 410 : 330; // sits higher when there is no chapter bar
   scaled(ctx, cx, cy, 0.6 + 0.4 * p, p * 1.5, () => {
     ctx.translate(cx, cy); ctx.rotate(-0.035); ctx.translate(-cx, -cy);
     card(ctx, cx - w / 2, cy - h / 2, w, h, th.dark, th, 14, 0);
