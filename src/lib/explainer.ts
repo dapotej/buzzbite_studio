@@ -11,8 +11,8 @@ import type { BrandProfile, PostSpec } from "./types";
 
 export const EX_W = 1080;
 export const EX_H = 1920;
-const END_CARD = 2.6;
-const VOICE_DELAY = 0.15;
+const END_CARD = 2.0;
+const VOICE_DELAY = 0.1;
 
 type Beat = PostSpec["explainer"]["beats"][number];
 export type LoadedBeat = { beat: Beat; voice: AudioBuffer | null; start: number; dur: number };
@@ -43,7 +43,8 @@ export function layoutExplainer(spec: PostSpec, voices: (AudioBuffer | null)[], 
   let t = 0;
   const beats = spec.explainer.beats.map((beat, i) => {
     const words = beat.voiceover.split(/\s+/).filter(Boolean).length;
-    const dur = Math.max(2.4, (voices[i]?.duration ?? words * 0.36) + VOICE_DELAY + 0.3);
+    // Tight cuts: the next beat starts right after the voice line ends.
+    const dur = Math.max(1.8, (voices[i]?.duration ?? words * 0.32) + VOICE_DELAY + 0.12);
     const b: LoadedBeat = { beat, voice: voices[i] ?? null, start: t, dur };
     t += dur;
     return b;

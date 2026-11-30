@@ -1,6 +1,6 @@
 import "server-only";
 import { countPendingMedia, getPost, insertMedia, setExplainerAudio, setExplainerMusic, updatePost } from "./db";
-import { describeFalError, queueMusic, queueVoice } from "./media";
+import { VOICE_MODEL, describeFalError, queueMusic, queueVoice } from "./media";
 import { explainerReady, type Brand, type Post, type PostSpec } from "./types";
 
 // Explainers: animated cards, numbers and drawn product screens over a voice-over. The only paid part
@@ -23,7 +23,8 @@ export async function startExplainerMedia(brand: Brand, post: Post, previous?: P
   for (const [i, b] of beats.entries()) {
     if (audio[i]) continue;
     try {
-      const job = await queueVoice(b.voiceover, brand.settings.voice);
+      // ElevenLabs v3 takes delivery tags: an upbeat read suits short explainers.
+      const job = await queueVoice(VOICE_MODEL.includes("v3") ? `[cheerfully] ${b.voiceover}` : b.voiceover, brand.settings.voice);
       await insertMedia({ brand_id: brand.id, post_id: post.id, role: beatRole(i), kind: "audio", status: "pending", source: "ai", url: null, description: b.voiceover.slice(0, 300), fal_endpoint: job.endpoint, fal_request_id: job.requestId });
       queued++;
     } catch (e) {

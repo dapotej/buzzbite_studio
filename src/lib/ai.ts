@@ -302,11 +302,11 @@ export async function writeExplainer(brand: BrandProfile, post: { title: string;
   return structured({
     action: "write explainer",
     system:
-      "You write the script for a short vertical animated explainer video (20-45 seconds) for a brand's social media. " +
+      "You write the script for a short, fast-paced vertical animated explainer video (15-30 seconds) for a brand's social media. " +
       "A voice-over explains while bold cards, big numbers, checklists and simple drawn phone screens animate in, with subtitles. " +
       "Nothing is a real screenshot: screens are simple illustrations drawn from shapes and icons, so describe them with short labels.\n\n" +
       "Rules:\n" +
-      "- 6-9 beats. Each voiceover is 8-22 natural spoken words with one idea; together they read as one script: a hook first, a call to action last.\n" +
+      "- 5-7 beats. Each voiceover is 6-14 punchy spoken words with one idea: energetic, upbeat and conversational, no filler or long lead-ins. Together they read as one script: a hook in the first beat that grabs attention, a call to action last.\n" +
       "- chapters: 3-5 one-word labels ONLY when the video moves through distinct stages (step-by-step how it works, numbered tips, problem then solution then proof, before and after). Otherwise an empty list and no chapter bar. Beat chapter is the 0-based chapter index (0 when there are no chapters).\n" +
       "- title: 2-5 words in capitals on the first beat of each chapter or section; empty on the beats that continue it.\n" +
       "- subtitle: 3-7 words from the voiceover with the key word in *asterisks*.\n" +
