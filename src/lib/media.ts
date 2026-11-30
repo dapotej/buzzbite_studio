@@ -86,7 +86,8 @@ async function configure() {
 /** Queues an image generation and returns fal's request id. */
 export async function queueImage(prompt: string, aspect: "4:5" | "9:16" = "4:5"): Promise<{ endpoint: string; requestId: string }> {
   await configure();
-  const res = await submit(IMAGE_MODEL, { input: { prompt, aspect_ratio: aspect, num_images: 1 }, ...(await hook()) });
+  // A fresh seed every time, stated rather than left to the model.
+  const res = await submit(IMAGE_MODEL, { input: { prompt, aspect_ratio: aspect, num_images: 1, seed: Math.floor(Math.random() * 2_147_483_647) }, ...(await hook()) });
   return { endpoint: IMAGE_MODEL, requestId: res.request_id };
 }
 

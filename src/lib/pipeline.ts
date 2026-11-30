@@ -3,6 +3,7 @@ import { planPosts, writeExplainer, type PostDraft, type UploadOption } from "./
 import {
   createPost, unusedUploads, finishMedia, getPost, insertMedia, latestTrendReport, listPendingMedia, listPostsBetween, recentPostTitles, updatePost,
 } from "./db";
+import { castingFor } from "./casting";
 import { checkJob, describeFalError, queueImage, queueReferenceImage, queueVideo } from "./media";
 import { advanceReelMedia, startReelMedia } from "./reels";
 import { advanceExplainerMedia, startExplainerMedia } from "./explainers";
@@ -111,10 +112,11 @@ export async function savePost(brand: Brand, draft: PostDraft, date: string | nu
 export async function queuePhoto(brand: Brand, imagePrompt: string, showsProduct: boolean, aspect: "4:5" | "9:16") {
   const style = brand.profile.imageStyle || "natural, modern, premium photography";
   const refs = brand.settings.references;
+  const cast = castingFor(imagePrompt, brand.settings.tz);
   const frame = aspect === "9:16" ? "Vertical 9:16 frame for a phone screen, with calm space at the bottom for subtitles." : "Portrait 4:5 frame with calm space for a headline.";
   if (showsProduct && refs.length) {
     return queueReferenceImage(
-      `Create a new photograph: ${imagePrompt.trim()}\n\n` +
+      `Create a new photograph: ${imagePrompt.trim()}${cast}\n\n` +
       `The attached photo${refs.length > 1 ? "s show" : " shows"} the brand's real product. Draw the product exactly as it appears there: same shape, size, number, position and orientation. ` +
       `Copy only the product; the scene, place, people and light come from the description above.\n` +
       refs.map((r, i) => (r.note.trim() ? `Reference ${i + 1}: ${r.note.trim()}\n` : "")).join("") +
@@ -123,7 +125,7 @@ export async function queuePhoto(brand: Brand, imagePrompt: string, showsProduct
       aspect,
     );
   }
-  return queueImage(`${imagePrompt.trim()} Art direction: ${style}. ${frame} No text, letters, logos or signage.`, aspect);
+  return queueImage(`${imagePrompt.trim()}${cast} Art direction: ${style}. ${frame} No text, letters, logos or signage.`, aspect);
 }
 
 /** Queues the photo a post needs (or a reel's scenes). Posts that need no photo go straight to review. */

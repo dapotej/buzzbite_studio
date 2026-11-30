@@ -1,3 +1,4 @@
+import { castingFor } from "@/lib/casting";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getBrand, getMediaRow, insertMedia } from "@/lib/db";
@@ -23,7 +24,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     if (b.kind === "image") {
       if (b.brief.length < 3) return NextResponse.json({ error: "Describe the photo you want." }, { status: 400 });
       await assertPhotoAllowed(); // plan limit: photos made on demand per month
-      const prompt = `${b.brief}. Art direction: ${brand.profile.imageStyle || "natural, modern, premium photography"}. Portrait 4:5 framing. No text, letters, logos or signage.`;
+      const prompt = `${b.brief}.${castingFor(b.brief, brand.settings.tz)} Art direction: ${brand.profile.imageStyle || "natural, modern, premium photography"}. Portrait 4:5 framing. No text, letters, logos or signage.`;
       const job = await queueImage(prompt);
       return NextResponse.json(await insertMedia({ brand_id: id, kind: "image", status: "pending", source: "ai", url: null, description: b.brief, fal_endpoint: job.endpoint, fal_request_id: job.requestId }));
     }
