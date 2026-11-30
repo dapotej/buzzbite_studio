@@ -168,8 +168,17 @@ export const getSession = cache(async (): Promise<Session | null> => {
   const workspace = await getWorkspace(m.workspace_id);
   if (!workspace) return null;
   const { password_hash: _drop, session_version: _v, ...plain } = user;
+  noteSeen(userId);
   return { user: plain, workspace, role: m.role, plan: PLANS[workspace.plan] ?? PLANS.trial };
 });
+
+// When each user was last active, for the admin portal: written at most once an hour per user.
+const seen = new Map<string, number>();
+function noteSeen(userId: string) {
+  if (Date.now() - (seen.get(userId) ?? 0) < 3600_000) return;
+  seen.set(userId, Date.now());
+  void client()`update users set last_seen_at = now() where id = ${userId} and (last_seen_at is null or last_seen_at < now() - interval '1 hour')`.catch(() => undefined);
+}
 
 // Background work (webhooks, the daily check) runs for one workspace with no one signed in.
 // Every scoped query and plan limit then applies to that workspace, as for a signed-in owner.

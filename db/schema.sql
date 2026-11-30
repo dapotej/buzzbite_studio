@@ -293,3 +293,6 @@ create table if not exists email_log (
   primary key (workspace_id, key)
 );
 alter table users add column if not exists emails_off boolean not null default false;
+
+-- v22: when each user was last active (for the admin portal; updated at most hourly).
+alter table users add column if not exists last_seen_at timestamptz;

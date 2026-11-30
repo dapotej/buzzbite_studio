@@ -1,0 +1,97 @@
+import "server-only";
+import { neon } from "@neondatabase/serverless";
+import { PLANS, currencyForCountry, isComplimentary, monthlyBudgetUsd, providerForCountry, withExtraBrands, type PlanId } from "./plans";
+
+// The admin portal's reads: every workspace, its people, plan, usage and money. Internal only:
+// callers check that the signed-in workspace is Buzzbite's own.
+
+const sql = () => neon(process.env.DATABASE_URL!);
+
+export type WorkspaceRow = {
+  id: string; name: string; plan: PlanId; plan_status: string; country: string | null; created_at: string; trial_ends_at: string | null;
+  billing: { provider?: string; currentPeriodEnd?: string; cancelAtPeriodEnd?: boolean; extraBrands?: number; customerId?: string; subscriptionId?: string };
+  promo: string | null; owner_name: string | null; owner_email: string | null; members: number; brands: number; accounts: number;
+  posts_month: number; posts_total: number; approved_total: number; ai_month: number; last_seen: string | null;
+};
+
+export async function listWorkspaces(): Promise<WorkspaceRow[]> {
+  return (await sql()`
+    select w.id, w.name, w.plan, w.plan_status, w.country, w.created_at, w.trial_ends_at, w.billing, w.promo,
+      (select u.name from workspace_members m join users u on u.id = m.user_id where m.workspace_id = w.id and m.role = 'owner' order by m.created_at limit 1) as owner_name,
+      (select u.email from workspace_members m join users u on u.id = m.user_id where m.workspace_id = w.id and m.role = 'owner' order by m.created_at limit 1) as owner_email,
+      (select count(*)::int from workspace_members m where m.workspace_id = w.id) as members,
+      (select count(*)::int from brands b where b.workspace_id = w.id) as brands,
+      (select coalesce(sum(jsonb_array_length(coalesce(b.social->'accounts', '[]'::jsonb))), 0)::int from brands b where b.workspace_id = w.id) as accounts,
+      (select count(*)::int from posts p join brands b on b.id = p.brand_id where b.workspace_id = w.id and p.created_at >= date_trunc('month', now())) as posts_month,
+      (select count(*)::int from posts p join brands b on b.id = p.brand_id where b.workspace_id = w.id) as posts_total,
+      (select count(*)::int from posts p join brands b on b.id = p.brand_id where b.workspace_id = w.id and p.status in ('approved', 'posted')) as approved_total,
+      (select coalesce(sum(cost_usd), 0)::float from usage_events e where e.workspace_id = w.id and e.created_at >= date_trunc('month', now())) as ai_month,
+      (select max(u.last_seen_at) from workspace_members m join users u on u.id = m.user_id where m.workspace_id = w.id) as last_seen
+    from workspaces w order by w.created_at desc`) as WorkspaceRow[];
+}
+
+/** What a paying workspace brings in each month, in US dollars (0 for trials and complimentary). */
+export function monthlyUsd(w: Pick<WorkspaceRow, "plan" | "plan_status" | "country" | "billing">): number {
+  if (isComplimentary(w.plan) || w.plan === "trial" || w.plan_status === "canceled") return 0;
+  const plan = withExtraBrands(w.plan, w.billing.extraBrands ?? 0);
+  return monthlyBudgetUsd(plan, currencyForCountry(w.country, (w.billing.provider as "stripe" | "paystack") ?? providerForCountry(w.country))) ?? 0;
+}
+
+export type Stage = "trial" | "trial ended" | "paying" | "past due" | "cancelled" | "complimentary" | "internal";
+export function stageOf(w: Pick<WorkspaceRow, "plan" | "plan_status" | "trial_ends_at">): Stage {
+  if (w.plan === "internal") return "internal";
+  if (isComplimentary(w.plan)) return "complimentary";
+  if (w.plan === "trial") return w.trial_ends_at && new Date(w.trial_ends_at) < new Date() ? "trial ended" : "trial";
+  if (w.plan_status === "past_due") return "past due";
+  if (w.plan_status === "canceled") return "cancelled";
+  return "paying";
+}
+
+export async function overview(rows: WorkspaceRow[]) {
+  const since = (days: number) => rows.filter((w) => !isComplimentary(w.plan) && Date.now() - new Date(w.created_at).getTime() < days * 86400_000).length;
+  const by = (s: Stage) => rows.filter((w) => stageOf(w) === s).length;
+  const paying = rows.filter((w) => stageOf(w) === "paying" || stageOf(w) === "past due");
+  const mrr = paying.reduce((n, w) => n + monthlyUsd(w), 0);
+  const endedOrPaid = by("trial ended") + paying.length + by("cancelled");
+  const plans = (["starter", "growth", "agency"] as PlanId[]).map((p) => ({ plan: PLANS[p].name, count: paying.filter((w) => w.plan === p).length }));
+  const aiMonth = rows.reduce((n, w) => n + Number(w.ai_month), 0);
+  const [{ users }] = (await sql()`select count(*)::int as users from users`) as { users: number }[];
+  return {
+    users, workspaces: rows.filter((w) => !isComplimentary(w.plan)).length, signups7: since(7), signups30: since(30),
+    trials: by("trial"), trialsEnded: by("trial ended"), paying: paying.length, pastDue: by("past due"), cancelled: by("cancelled"),
+    conversion: endedOrPaid ? (paying.length + by("cancelled")) / endedOrPaid : null, mrr, plans, aiMonth,
+  };
+}
+
+export async function workspaceDetail(id: string) {
+  const db = sql();
+  const [members, brands, emails, posts, usage] = await Promise.all([
+    db`select u.id, u.name, u.email, m.role, m.created_at, u.last_seen_at, u.emails_off from workspace_members m join users u on u.id = m.user_id where m.workspace_id = ${id} order by m.role desc, m.created_at`,
+    db`select b.id, b.name, b.created_at, coalesce(b.social->'accounts', '[]'::jsonb) as accounts,
+         (select count(*)::int from posts p where p.brand_id = b.id) as posts,
+         (select count(*)::int from posts p where p.brand_id = b.id and p.status = 'posted') as posted
+       from brands b where b.workspace_id = ${id} order by b.created_at`,
+    db`select key, sent_at from email_log where workspace_id = ${id} order by sent_at desc limit 30`,
+    db`select p.id, p.title, p.status, p.publish_on, p.spec->>'template' as template, p.created_at, b.name as brand
+       from posts p join brands b on b.id = p.brand_id where b.workspace_id = ${id} order by p.created_at desc limit 15`,
+    db`select coalesce(nullif(action, ''), provider) as kind, count(*)::int as n, coalesce(sum(cost_usd), 0)::float as cost from usage_events
+       where workspace_id = ${id} and created_at >= date_trunc('month', now()) group by 1 order by cost desc`,
+  ]);
+  return { members, brands, emails, posts, usage } as {
+    members: { id: string; name: string; email: string; role: string; created_at: string; last_seen_at: string | null; emails_off: boolean }[];
+    brands: { id: string; name: string; created_at: string; accounts: { platform: string; username?: string; name?: string }[]; posts: number; posted: number }[];
+    emails: { key: string; sent_at: string }[];
+    posts: { id: string; title: string; status: string; publish_on: string | null; template: string; created_at: string; brand: string }[];
+    usage: { kind: string; n: number; cost: number }[];
+  };
+}
+
+/** Admin actions on a workspace. */
+export async function extendTrial(id: string, days: number): Promise<void> {
+  await sql()`update workspaces set trial_ends_at = greatest(coalesce(trial_ends_at, now()), now()) + make_interval(days => ${days}), plan_status = 'trialing'
+    where id = ${id} and plan = 'trial'`;
+}
+export async function setComplimentary(id: string, on: boolean): Promise<void> {
+  if (on) await sql()`update workspaces set plan = 'free', plan_status = 'active' where id = ${id} and plan not in ('internal')`;
+  else await sql()`update workspaces set plan = 'trial', plan_status = 'trialing', trial_ends_at = greatest(coalesce(trial_ends_at, now()), now() + interval '7 days') where id = ${id} and plan = 'free'`;
+}

@@ -7,6 +7,7 @@ import { health } from "@/lib/system";
 import { costliestPosts, economicsThisMonth } from "@/lib/usage";
 import { postingConfigured } from "@/lib/zernio";
 import { ConnectWebhooks } from "./ConnectWebhooks";
+import { AdminNav } from "../admin/AdminNav";
 import { TestEmail } from "./TestEmail";
 import { PromoCodes } from "./PromoCodes";
 import { StripeLive } from "./StripeLive";
@@ -14,7 +15,7 @@ import { stripeStatusSummary } from "@/lib/payments";
 import { listPromos } from "@/lib/promo";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "System health · Buzzbite" };
+export const metadata = { title: "System · Admin · Buzzbite" };
 
 const when = (d: string) => new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" });
 
@@ -34,12 +35,7 @@ export default async function HealthPage() {
   ];
   return (
     <main className="wrap stack" style={{ paddingTop: 32, paddingBottom: 48 }}>
-      <p className="small"><Link href="/">← Back to Buzzbite</Link></p>
-      <div className="head"><div>
-        <h1 className="title">System health</h1>
-        <p className="sub">{h.openAlerts} open alerts · {h.failedMedia7d} failed generations in the last 7 days</p>
-        <p className="small"><Link href="/health/lab">Model lab: compare talking-video models →</Link></p>
-      </div></div>
+      <AdminNav active="/health" title="System" sub={`${h.openAlerts} open alerts · ${h.failedMedia7d} failed generations in the last 7 days`} />
 
       <section className="card stack">
         <h2 style={{ margin: 0, fontSize: 18 }}>Set-up</h2>

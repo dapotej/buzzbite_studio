@@ -640,3 +640,16 @@ table.leads th { font-size: 12px; text-transform: uppercase; letter-spacing: .04
 .improve-row input { flex: 1 1 240px; min-width: 0; }
 .improve-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--accent-soft); color: var(--accent-ink, var(--accent)); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; }
 .improve-btn:hover { border-color: var(--accent); }
+
+/* Admin portal */
+.admin-tabs { align-self: flex-start; }
+.admin-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.admin-tile { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; }
+.admin-tile b { font-size: 24px; letter-spacing: -.01em; }
+.admin-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.chip.stage-trial { background: var(--making-soft); color: var(--making); }
+.chip.stage-trial-ended { background: var(--sunk); color: var(--muted); }
+.chip.stage-paying { background: var(--ok-soft); color: var(--ok); }
+.chip.stage-past-due, .chip.stage-cancelled { background: var(--wait-soft); color: var(--wait); }
+.chip.stage-complimentary { background: var(--accent-soft); color: var(--accent); }
+.chip.stage-internal { background: var(--sunk); color: var(--ink); }
