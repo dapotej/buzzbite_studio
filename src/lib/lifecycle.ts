@@ -101,7 +101,7 @@ export function renderEmail(e: Email, unsubscribeUrl?: string): { html: string; 
 </td></tr></table></body></html>`;
   const plain = (x: string) => x.replace(/\*\*(.+?)\*\*/g, "$1");
   const text = [`${e.heading}${e.accent ? ` ${e.accent}` : ""}`, "", ...e.paras.map(plain).flatMap((x) => [x, ""]),
-    ...(e.steps ?? []).flatMap((st, i) => [`${i + 1}. ${st.title}${st.text ? ` ${plain(st.text)}` : ""}`, ""]),
+    ...(e.steps ?? []).flatMap((st, i) => [`${i + 1}. ${st.title}${st.text ? `: ${plain(st.text)}` : ""}`, ""]),
     ...(e.checks ?? []).map((c) => `- ${c}`), ...(e.checks?.length ? [""] : []),
     ...(e.highlight ? [`${e.highlight.label}: ${e.highlight.value}`, ""] : []),
     ...(e.button ? [`${e.button.label}: ${e.button.url}`, ""] : []), ...(e.after ?? []).map(plain).flatMap((x) => [x, ""]),
