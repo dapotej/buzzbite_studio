@@ -30,7 +30,7 @@ function toBrand(r: Row): Brand {
     id: r.id as string,
     name: r.name as string,
     profile: normalizeProfile(r.profile as BrandProfile),
-    settings: { days: Array.isArray(s.days) && s.days.length ? s.days : [0, 2, 4], time: s.time || "10:00", tz: s.tz || "Africa/Lagos", references: Array.isArray(s.references) ? s.references : [], voice: s.voice || "Rachel" },
+    settings: { days: Array.isArray(s.days) && s.days.length ? s.days : [0, 2, 4], time: s.time || "10:00", timeMode: s.timeMode === "fixed" ? "fixed" : "best", tz: s.tz || "Africa/Lagos", references: Array.isArray(s.references) ? s.references : [], voice: s.voice || "Rachel" },
     logo_on_light: (r.logo_on_light as string) ?? null,
     logo_on_dark: (r.logo_on_dark as string) ?? null,
     presenters: Array.isArray(r.presenters) ? (r.presenters as Presenter[]) : [],

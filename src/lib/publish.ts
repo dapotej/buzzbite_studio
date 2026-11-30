@@ -1,6 +1,7 @@
 import "server-only";
 import { getBrand, listPostsInFlight, setPublishing, updatePost } from "./db";
 import { notify } from "./notify";
+import { postingTime } from "./timing";
 import { PLATFORMS, designKey, type Brand, type Platform, type Post } from "./types";
 import { PostingError, createPost, deletePost, getPost, postingConfigured, type ZTarget } from "./zernio";
 
@@ -32,7 +33,7 @@ export async function schedulePost(brand: Brand, post: Post, opts: { now?: boole
     return save({ error: "The post changed since its files were made. Open it and approve it again.", state: null });
   }
   if (!post.publish_on && !opts.now) return save({ error: "Give the post a date to schedule it.", state: null });
-  const when = opts.now ? null : `${post.publish_on}T${brand.settings.time}`;
+  const when = opts.now ? null : `${post.publish_on}T${(await postingTime(brand, post.id, post.publish_on!, targets, localNow(brand.settings.tz))).time}`;
   if (when && when <= localNow(brand.settings.tz)) {
     return save({ error: "This post's date and time have passed. Move it to another day, or post it now.", state: null });
   }

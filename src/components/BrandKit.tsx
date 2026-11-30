@@ -181,6 +181,7 @@ export function BrandKit({ brand }: { brand: Brand }) {
   const [fonts, setFonts] = useState(p.fonts);
   const [look, setLook] = useState<Look>(p.look);
   const [time, setTime] = useState(brand.settings.time);
+  const [timeMode, setTimeMode] = useState(brand.settings.timeMode);
   const [tz, setTz] = useState(brand.settings.tz);
   const [refs, setRefs] = useState<ProductReference[]>(brand.settings.references);
   const [voice, setVoice] = useState(brand.settings.voice);
@@ -209,7 +210,7 @@ export function BrandKit({ brand }: { brand: Brand }) {
     };
     setState("saving"); setError("");
     const res = await fetch(`/api/brands/${brand.id}`, { method: "PATCH", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ profile, settings: { ...brand.settings, time, tz, references: refs, voice }, logo_on_light: logos.light, logo_on_dark: logos.dark }) });
+      body: JSON.stringify({ profile, settings: { ...brand.settings, time, timeMode, tz, references: refs, voice }, logo_on_light: logos.light, logo_on_dark: logos.dark }) });
     if (!res.ok) { setState("idle"); return setError((await res.json().catch(() => ({}))).error ?? "Could not save."); }
     setState("saved"); router.refresh(); setTimeout(() => setState("idle"), 2000);
   }
@@ -300,8 +301,18 @@ export function BrandKit({ brand }: { brand: Brand }) {
 
       <section className="card stack">
         <h2>Posting</h2>
+        <div className="stack" style={{ gap: 8 }}>
+          <span className="small" style={{ fontWeight: 600 }}>When posts go out</span>
+        <div className="seg" role="group" aria-label="When posts go out">
+          <button type="button" aria-pressed={timeMode === "best"} onClick={() => setTimeMode("best")}>Best time (recommended)</button>
+          <button type="button" aria-pressed={timeMode === "fixed"} onClick={() => setTimeMode("fixed")}>Same time every day</button>
+        </div>
+          <span className="hint">{timeMode === "best"
+            ? "Each post goes out at the best time for its day and platforms: weekday mornings for LinkedIn, lunchtime and evenings for Instagram. Buzzbite then learns from your own results which times work best for your audience."
+            : "Every post goes out at the same time."}</span>
+        </div>
         <div className="row" style={{ alignItems: "flex-end" }}>
-          <label className="field" style={{ maxWidth: 200 }}>Posting time<input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
+          {timeMode === "fixed" && <label className="field" style={{ maxWidth: 200 }}>Posting time<input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>}
           <label className="field" style={{ minWidth: 220 }}>Time zone
             <select value={tz} onChange={(e) => setTz(e.target.value)}>
               {[...new Set([tz, ...ZONES])].map((z) => <option key={z} value={z}>{z.replace(/_/g, " ")}</option>)}

@@ -24,6 +24,7 @@ export function SetupWizard({ workspaceId, initialBrand, initialStep }: { worksp
   const [accounts, setAccounts] = useState<SocialAccount[]>(initialBrand?.social.accounts ?? []);
   const [days, setDays] = useState<number[]>(initialBrand?.settings.days ?? [0, 2, 4]);
   const [time, setTime] = useState(initialBrand?.settings.time ?? "10:00");
+  const [timeMode, setTimeMode] = useState<"best" | "fixed">(initialBrand?.settings.timeMode ?? "best");
   const [tz] = useState(() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "Africa/Lagos"; } catch { return "Africa/Lagos"; } });
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -85,7 +86,7 @@ export function SetupWizard({ workspaceId, initialBrand, initialStep }: { worksp
     if (!brand) return;
     setBusy("schedule"); setError("");
     const res = await fetch(`/api/brands/${brand.id}`, { method: "PATCH", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ settings: { ...brand.settings, days: [...days].sort(), time, tz } }) });
+      body: JSON.stringify({ settings: { ...brand.settings, days: [...days].sort(), time, timeMode, tz } }) });
     setBusy(null);
     if (!res.ok) return setError("Could not save. Try again.");
     go(6);
@@ -179,14 +180,18 @@ export function SetupWizard({ workspaceId, initialBrand, initialStep }: { worksp
   if (step === 5 && brand) return (
     <section className="card stack" style={{ gap: 18, padding: 26 }}>
       {bar}
-      {head(5, "When should we post?", "Pick the days and time. Three days a week is a good start; you can change it any time.")}
+      {head(5, "When should we post?", "Pick the days. Three a week is a good start. Buzzbite picks the best time of day and learns what works for your audience; you can change it any time.")}
       <div className="days" role="group" aria-label="Posting days">
         {DAYS.map((d, i) => (
           <button key={d} type="button" aria-pressed={days.includes(i)} onClick={() => setDays(days.includes(i) ? days.filter((x) => x !== i) : [...days, i])}>{d}</button>
         ))}
       </div>
       <div className="row" style={{ gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
-        <label className="field" style={{ maxWidth: 200 }}>Time<input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
+<div className="seg" role="group" aria-label="When posts go out">
+          <button type="button" aria-pressed={timeMode === "best"} onClick={() => setTimeMode("best")}>Best time (recommended)</button>
+          <button type="button" aria-pressed={timeMode === "fixed"} onClick={() => setTimeMode("fixed")}>Same time every day</button>
+        </div>
+        {timeMode === "fixed" && <label className="field" style={{ maxWidth: 200 }}>Time<input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>}
         <span className="small muted">Time zone: {tz.replace(/_/g, " ")}</span>
       </div>
       {error && <p className="error" role="alert">{error}</p>}

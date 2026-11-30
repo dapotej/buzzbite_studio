@@ -82,7 +82,7 @@ export type BrandProfile = z.infer<typeof BrandProfileSchema>;
 /** The posting plan: which weekdays to post on (0 = Monday) and at what time. */
 /** A photo of the brand's real product, copied by the image model whenever a post shows the product. */
 export type ProductReference = { url: string; note: string };
-export type BrandSettings = { days: number[]; time: string; /** IANA time zone posts go out in. */ tz: string; references: ProductReference[]; /** Narrator for reels. */ voice: string };
+export type BrandSettings = { days: number[]; time: string; /** "best": each post at the best time for its day (learned); "fixed": always `time`. */ timeMode: "best" | "fixed"; /** IANA time zone posts go out in. */ tz: string; references: ProductReference[]; /** Narrator for reels. */ voice: string };
 
 /** Narrator voices for reels (ElevenLabs voices on fal.ai). */
 export const VOICES: { id: string; label: string }[] = [

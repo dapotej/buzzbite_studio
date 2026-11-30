@@ -286,7 +286,7 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
         </div>
         <div className="panel">
           <div className="row" style={{ justifyContent: "space-between" }}>
-            <span className="chip">{fmt(p.publish_on)} · {brand.settings.time}</span>
+            <span className="chip">{fmt(p.publish_on)} · {p.publishing.scheduledFor?.slice(11, 16) ?? (brand.settings.timeMode === "best" ? "best time" : brand.settings.time)}</span>
             <span className={`chip ${p.status === "approved" || p.status === "posted" ? "chip-ok" : making ? "chip-making" : "chip-wait"}`}>
               {p.status === "posted" ? "Posted" : p.status === "approved" ? (p.publishing.state === "scheduled" ? "Scheduled" : "Approved") : making ? "Creating photo or video…" : "To review"}
             </span>
@@ -408,7 +408,7 @@ function PublishPanel({ brand, post: p, connected, busy, prep, onToggle, onPubli
         </p>
       ) : p.status !== "approved" ? (
         <div className="row" style={{ gap: 8 }}>
-          <span className="small muted" style={{ flex: 1 }}>Approving schedules it for {fmt(p.publish_on)} at {brand.settings.time}.</span>
+          <span className="small muted" style={{ flex: 1 }}>Approving schedules it for {fmt(p.publish_on)} {brand.settings.timeMode === "best" ? "at the best time for your audience" : `at ${brand.settings.time}`}.</span>
           {nowBtn}
         </div>
       ) : pub.state === "failed" || pub.error ? (
