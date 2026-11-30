@@ -142,7 +142,7 @@ function signedWith(secret: string, raw: string, header: string | null): boolean
 
 const stripeStatus = (s: string): PlanStatus => (s === "active" || s === "trialing" ? "active" : s === "past_due" || s === "unpaid" ? "past_due" : "canceled");
 
-type StripeEvent = { id?: string; type: string; created?: number; data: { object: Record<string, any> } };
+type StripeEvent = { id?: string; type: string; created?: number; livemode?: boolean; data: { object: Record<string, any> } };
 
 /** Newer API versions keep the period end on the subscription item; older ones on the subscription. */
 function periodEnd(sub: Record<string, any>): string | undefined {
@@ -159,6 +159,8 @@ async function workspaceFor(o: Record<string, any>, subscriptionId?: string): Pr
 
 export async function handleStripeEvent(e: StripeEvent): Promise<void> {
   await loadStripeConfig();
+  // With a live key, sandbox events (still sent by the sandbox webhook) must not touch real workspaces.
+  if (stripeLiveKey() && e.livemode === false) return;
   const o = e.data.object;
   if (e.type === "checkout.session.completed") {
     const wsId = o.metadata?.workspace_id ?? o.client_reference_id;
