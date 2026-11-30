@@ -1,6 +1,6 @@
 import "server-only";
-import { countPendingMedia, getPost, insertMedia, setExplainerAudio, updatePost } from "./db";
-import { describeFalError, queueVoice } from "./media";
+import { countPendingMedia, getPost, insertMedia, setExplainerAudio, setExplainerMusic, updatePost } from "./db";
+import { describeFalError, queueMusic, queueVoice } from "./media";
 import { explainerReady, type Brand, type Post, type PostSpec } from "./types";
 
 // Explainers: animated cards, numbers and drawn product screens over a voice-over. The only paid part
@@ -15,7 +15,8 @@ export async function startExplainerMedia(brand: Brand, post: Post, previous?: P
   const oldBeats = previous?.explainer?.beats ?? post.spec.explainer.beats;
   const oldAudio = previous?.explainerAudio ?? post.spec.explainerAudio ?? [];
   const audio = beats.map((b, i) => (oldBeats[i]?.voiceover === b.voiceover ? oldAudio[i] ?? null : null));
-  const spec: PostSpec = { ...post.spec, explainer: { ...post.spec.explainer, beats }, explainerAudio: audio };
+  const music = previous?.explainerMusic ?? post.spec.explainerMusic ?? null;
+  const spec: PostSpec = { ...post.spec, explainer: { ...post.spec.explainer, beats }, explainerAudio: audio, explainerMusic: music };
 
   const problems: string[] = [];
   let queued = 0;
@@ -29,6 +30,17 @@ export async function startExplainerMedia(brand: Brand, post: Post, previous?: P
       problems.push(describeFalError(e));
     }
   }
+  // A light music bed under the voice, made once per explainer (it isn't remade on edits).
+  if (!music) {
+    const words = beats.reduce((n, b) => n + b.voiceover.split(/\s+/).length, 0);
+    try {
+      const job = await queueMusic(post.spec.music.trim() || `Light, upbeat, modern instrumental for a short product explainer that suits this brand (${brand.profile.voice.traits.join(", ")}). Steady tempo, warm and positive, unobtrusive`, words * 0.4 + 6);
+      await insertMedia({ brand_id: brand.id, post_id: post.id, role: "explainer:music", kind: "audio", status: "pending", source: "ai", url: null, description: "Explainer music", fal_endpoint: job.endpoint, fal_request_id: job.requestId });
+      queued++;
+    } catch (e) {
+      console.error("explainer music failed:", describeFalError(e));
+    }
+  }
   if (queued) return (await updatePost(post.id, { spec, status: "making", issue: problems[0] ?? null }))!;
   return (await updatePost(post.id, { spec, status: "review", issue: problems[0] ?? (explainerReady(spec) ? null : "Some voice lines are missing. Try again.") }))!;
 }
@@ -37,12 +49,13 @@ type Outcome = { state: "done"; url: string } | { state: "failed"; error: string
 
 /** Saves a finished voice line; the explainer moves to review once nothing is still being made. */
 export async function advanceExplainerMedia(post: Post, role: string, out: Outcome): Promise<void> {
-  const beat = Number(role.split(":")[1]);
-  if (out.state === "done") await setExplainerAudio(post.id, beat, out.url);
+  if (role === "explainer:music") {
+    if (out.state === "done") await setExplainerMusic(post.id, out.url);
+  } else if (out.state === "done") await setExplainerAudio(post.id, Number(role.split(":")[1]), out.url);
   const latest = (await getPost(post.id)) ?? post;
   const ready = explainerReady(latest.spec);
   const pending = await countPendingMedia(post.id);
-  const issue = out.state === "failed" ? `A voice line could not be made: ${out.error}` : latest.issue;
+  const issue = out.state === "failed" && role !== "explainer:music" ? `A voice line could not be made: ${out.error}` : latest.issue;
   await updatePost(post.id, {
     issue: ready ? null : issue,
     status: latest.status === "making" && (ready || pending === 0) ? "review" : latest.status,

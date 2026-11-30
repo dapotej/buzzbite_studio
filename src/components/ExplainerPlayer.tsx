@@ -15,7 +15,7 @@ export function ExplainerPlayer({ spec, brand, logo }: { spec: PostSpec; brand: 
   const ready = explainerReady(spec);
   const total = spec.explainer.beats.length;
   const voices = (spec.explainerAudio ?? []).filter(Boolean).length;
-  const key = JSON.stringify([spec.explainer, spec.explainerAudio, spec.cta, brand.colors, brand.fonts]);
+  const key = JSON.stringify([spec.explainer, spec.explainerAudio, spec.explainerMusic, spec.cta, brand.colors, brand.fonts]);
 
   useEffect(() => {
     let cancelled = false;
@@ -26,7 +26,7 @@ export function ExplainerPlayer({ spec, brand, logo }: { spec: PostSpec; brand: 
       // Mix the soundtrack now, so pressing play starts it at once (phones only allow sound
       // that starts straight from the tap).
       sound.current?.release();
-      sound.current = loaded.beats.some((b) => b.voice) ? soundtrack(await mixExplainer(loaded, 44100)) : null;
+      sound.current = loaded.beats.some((b) => b.voice) || loaded.music ? soundtrack(await mixExplainer(loaded, 44100)) : null;
       if (cancelled) return;
       const ctx = canvas.current?.getContext("2d");
       if (ctx) drawExplainerFrame(ctx, loaded, Math.min(1.6, loaded.beats[0]?.dur ?? 1), { spec, brand, logo });

@@ -46,6 +46,7 @@ function normalizeSpec(s: Partial<PostSpec>): PostSpec {
     note: s.note ?? "", big: s.big ?? "", bigLabel: s.bigLabel ?? "", items: s.items ?? [], bubbles: s.bubbles ?? [], lines: s.lines ?? [],
     endline: s.endline ?? "", cta: s.cta ?? "", imagePrompt: s.imagePrompt ?? "", motionPrompt: s.motionPrompt ?? "", showsProduct: s.showsProduct ?? false,
     slides: s.slides ?? [], scenes: s.scenes ?? [], music: s.music ?? "", animated: s.animated ?? false, reel: s.reel ?? null,
+    explainerAudio: s.explainerAudio ?? null, explainerMusic: s.explainerMusic ?? null,
     media: s.media ?? null, clip: s.clip ?? null,
   };
 }
@@ -296,6 +297,10 @@ export async function setReelPart(postId: string, part: { scene: number; key: "i
 export async function setExplainerAudio(postId: string, beat: number, url: string): Promise<void> {
   await client()`update posts set spec = jsonb_set(spec, ${["explainerAudio", String(beat)]}::text[], to_jsonb(${url}::text), false), updated_at = now()
     where id = ${postId} and jsonb_typeof(spec->'explainerAudio') = 'array'`;
+}
+/** Stores an explainer's music bed. */
+export async function setExplainerMusic(postId: string, url: string): Promise<void> {
+  await client()`update posts set spec = jsonb_set(spec, '{explainerMusic}', to_jsonb(${url}::text), true), updated_at = now() where id = ${postId}`;
 }
 export async function deleteMedia(id: string): Promise<MediaRow | null> {
   const row = await getMediaRow(id);

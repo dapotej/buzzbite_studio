@@ -267,6 +267,8 @@ export const StoredPostSpecSchema = PostSpecSchema.extend({
   reel: ReelAssetsSchema.nullable().optional(),
   /** Explainers: the voice line of each beat, in order (null while it is being made). */
   explainerAudio: z.array(z.string().nullable()).nullable().optional(),
+  /** Explainers: the background music bed (optional; the video works without it). */
+  explainerMusic: z.string().nullable().optional(),
 });
 export type PostSpec = z.infer<typeof StoredPostSpecSchema>;
 

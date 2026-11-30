@@ -16,7 +16,7 @@ const VOICE_DELAY = 0.15;
 
 type Beat = PostSpec["explainer"]["beats"][number];
 export type LoadedBeat = { beat: Beat; voice: AudioBuffer | null; start: number; dur: number };
-export type LoadedExplainer = { beats: LoadedBeat[]; logo: HTMLImageElement | null; total: number };
+export type LoadedExplainer = { beats: LoadedBeat[]; logo: HTMLImageElement | null; total: number; music?: AudioBuffer | null };
 export type ExplainerInput = { spec: PostSpec; brand: BrandProfile; logo: string | null };
 
 async function loadAudio(url: string | null): Promise<AudioBuffer | null> {
@@ -53,9 +53,9 @@ export function layoutExplainer(spec: PostSpec, voices: (AudioBuffer | null)[], 
 
 export async function loadExplainer({ spec, brand, logo }: ExplainerInput): Promise<LoadedExplainer> {
   ensureFonts([brand.fonts.display, brand.fonts.body]);
-  const [voices, logoImg] = await Promise.all([Promise.all(spec.explainer.beats.map((_, i) => loadAudio(spec.explainerAudio?.[i] ?? null))), loadImage(logo)]);
+  const [voices, logoImg, music] = await Promise.all([Promise.all(spec.explainer.beats.map((_, i) => loadAudio(spec.explainerAudio?.[i] ?? null))), loadImage(logo), loadAudio(spec.explainerMusic ?? null)]);
   await document.fonts.ready;
-  return layoutExplainer(spec, voices, logoImg);
+  return { ...layoutExplainer(spec, voices, logoImg), music };
 }
 
 // ---------- helpers ----------
@@ -1007,6 +1007,14 @@ export async function mixExplainer(ex: LoadedExplainer, sampleRate = 44100): Pro
     g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(level, at + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.14);
     o.connect(g).connect(ctx.destination); o.start(at); o.stop(at + 0.16);
   };
+  if (ex.music) {
+    // Music sits low under the voice, fading in and out.
+    const src = ctx.createBufferSource(); src.buffer = ex.music; src.loop = true;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, 0); gain.gain.linearRampToValueAtTime(0.16, 0.8);
+    gain.gain.setValueAtTime(0.16, Math.max(0.9, ex.total - 1.8)); gain.gain.linearRampToValueAtTime(0, ex.total);
+    src.connect(gain).connect(ctx.destination); src.start(0);
+  }
   for (const b of ex.beats) {
     pop(b.start + 0.15, 880, 0.08);
     if (b.voice) { const src = ctx.createBufferSource(); src.buffer = b.voice; src.connect(ctx.destination); src.start(b.start + VOICE_DELAY); }

@@ -167,7 +167,7 @@ export async function advance(brand: Brand): Promise<{ pending: number }> {
       await advanceReelMedia(brand, post, m.role, out);
       continue;
     }
-    if (m.role?.startsWith("beat:")) {
+    if (m.role?.startsWith("beat:") || m.role === "explainer:music") {
       await advanceExplainerMedia(post, m.role, out);
       continue;
     }
