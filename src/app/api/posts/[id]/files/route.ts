@@ -31,6 +31,7 @@ const File = z.object({
   url: z.url().refine((u) => new URL(u).hostname.endsWith(".public.blob.vercel-storage.com"), "Not a Buzzbite upload."),
   type: z.enum(["image", "video", "document"]),
   title: z.string().max(200).optional(),
+  cover: z.url().refine((u) => new URL(u).hostname.endsWith(".public.blob.vercel-storage.com"), "Not a Buzzbite upload.").optional(),
 });
 const Body = z.object({ key: z.string().max(64), files: z.object({ instagram: z.array(File).min(1).max(10), linkedin: z.array(File).min(1).max(10) }) });
 

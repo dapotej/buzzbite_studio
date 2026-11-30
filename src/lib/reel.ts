@@ -322,3 +322,15 @@ export async function exportReel(input: ReelInput, onProgress: (f: number) => vo
   }
   return { blob: new Blob([muxer.target.buffer], { type: "video/mp4" }), audio: audio && mixed ? audio.mux : null };
 }
+
+/** The reel's cover for Instagram's grid: the first scene with its title on screen (JPEG, 1080×1920). */
+export async function reelCover(input: ReelInput): Promise<Blob> {
+  const r = await loadReel(input);
+  const t = input.spec.talk ? 1.0 : 1.3;
+  const at = sceneAt(r, t);
+  if (at) await seek(at.scene.video, at.local);
+  const canvas = document.createElement("canvas");
+  canvas.width = REEL_W; canvas.height = REEL_H;
+  drawReelFrame(canvas.getContext("2d")!, r, t, input);
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not make the cover."))), "image/jpeg", 0.9));
+}

@@ -3,12 +3,22 @@ import { upload } from "@vercel/blob/client";
 import { createRoot } from "react-dom/client";
 import { PostCanvas, POST_W } from "@/templates/PostCanvas";
 import { ensureFonts, exportMp4, exportPng, slidesPdf } from "./export";
-import { exportReel } from "./reel";
-import { exportExplainer } from "./explainer";
+import { exportReel, reelCover } from "./reel";
+import { explainerCover, exportExplainer } from "./explainer";
 import { designKey, isVideoPost, type Brand, type Post, type PublishFile } from "./types";
 
 const plain = (s: string) => s.replace(/\*/g, "").trim();
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+/** Moves every animation in the design to its end, so a still shows the finished post. */
+function settled(node: HTMLElement): HTMLElement {
+  for (const a of node.getAnimations({ subtree: true })) {
+    const t = a.effect?.getComputedTiming();
+    const end = Number(t?.endTime);
+    a.pause();
+    a.currentTime = Number.isFinite(end) ? Math.max(0, end - 1) : Number(t?.delay ?? 0) + Number(t?.duration ?? 0) || 0;
+  }
+  return node;
+}
 
 /**
  * Makes the final files for a post (a JPEG, carousel slides plus a LinkedIn PDF, or an MP4),
@@ -37,6 +47,11 @@ export async function makePostFiles(brand: Brand, post: Post, onProgress: (fract
   const dir = `brands/${brand.id}/posts/${post.id}`;
   const put = async (blob: Blob, name: string) =>
     (await upload(`${dir}/${name}`, blob, { access: "public", handleUploadUrl: "/api/media/upload", contentType: blob.type })).url;
+  /** A video's cover still, uploaded. A cover that fails never stops the post: the platform picks a frame instead. */
+  const coverOf = async (make: () => Promise<Blob>): Promise<{ cover?: string }> => {
+    try { return { cover: await put(await make(), "cover.jpg") }; }
+    catch (e) { console.warn("cover image failed", e); return {}; }
+  };
 
   try {
     let files: Record<"instagram" | "linkedin", PublishFile[]>;
@@ -45,16 +60,20 @@ export async function makePostFiles(brand: Brand, post: Post, onProgress: (fract
       const { blob, audio } = await exportReel({ spec: post.spec, brand: brand.profile, logo: brand.logo_on_dark ?? brand.logo_on_light }, (f) => onProgress(f * 0.85));
       if (audio !== "aac") throw new Error("This browser can't record reel sound in the format Instagram needs. Approve this reel from Chrome or Safari.");
       const url = await put(blob, "reel.mp4");
-      files = { instagram: [{ url, type: "video" }], linkedin: [{ url, type: "video" }] };
+      const cover = await coverOf(() => reelCover({ spec: post.spec, brand: brand.profile, logo: brand.logo_on_dark ?? brand.logo_on_light }));
+      files = { instagram: [{ url, type: "video", ...cover }], linkedin: [{ url, type: "video", ...cover }] };
     } else if (post.spec.template === "explainer") {
       const { blob, audio } = await exportExplainer({ spec: post.spec, brand: brand.profile, logo: brand.logo_on_light ?? brand.logo_on_dark }, (f) => onProgress(f * 0.85));
       if (audio !== "aac") throw new Error("This browser can't record the voice-over in the format Instagram needs. Approve this explainer from Chrome or Safari.");
       const url = await put(blob, "explainer.mp4");
-      files = { instagram: [{ url, type: "video" }], linkedin: [{ url, type: "video" }] };
+      const cover = await coverOf(() => explainerCover({ spec: post.spec, brand: brand.profile, logo: brand.logo_on_light ?? brand.logo_on_dark }));
+      files = { instagram: [{ url, type: "video", ...cover }], linkedin: [{ url, type: "video", ...cover }] };
     } else if (isVideoPost(post.spec)) {
       const { blob } = await exportMp4(await draw(0), (f) => onProgress(f * 0.85));
       const url = await put(blob, "post.mp4");
-      files = { instagram: [{ url, type: "video" }], linkedin: [{ url, type: "video" }] };
+      // The finished design (animations start empty, so the first frame would be a blank cover).
+      const cover = await coverOf(async () => exportPng(settled(await draw(0)), "jpeg"));
+      files = { instagram: [{ url, type: "video", ...cover }], linkedin: [{ url, type: "video", ...cover }] };
     } else if (post.spec.template === "carousel" && post.spec.slides.length > 1) {
       const count = Math.min(10, post.spec.slides.length); // Instagram allows 10 slides
       const jpegs: Blob[] = [];

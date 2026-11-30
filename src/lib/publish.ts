@@ -45,11 +45,14 @@ export async function schedulePost(brand: Brand, post: Post, opts: { now?: boole
       const account = brand.social.accounts.find((a) => a.platform === platform)!;
       const media = files[platform];
       const doc = media.find((m) => m.type === "document");
+      const cover = media.find((m) => m.type === "video" && m.cover)?.cover;
       return {
         platform, accountId: account.id,
         customContent: withDisclosure(post, platform === "instagram" ? post.instagram : post.linkedin),
-        customMedia: media.map((m) => ({ url: m.url, type: m.type, ...(m.title ? { title: m.title } : {}) })),
+        customMedia: media.map((m) => ({ url: m.url, type: m.type, ...(m.title ? { title: m.title } : {}), ...(m.type === "video" && m.cover && platform !== "instagram" ? { thumbnail: m.cover } : {}) })),
         ...(platform === "linkedin" && doc ? { platformSpecificData: { documentTitle: doc.title ?? post.title } } : {}),
+        // Instagram takes a Reel's cover separately: without it, the grid shows the first frame.
+        ...(platform === "instagram" && cover ? { platformSpecificData: { instagramThumbnail: cover } } : {}),
       };
     });
     const made = await createPost({

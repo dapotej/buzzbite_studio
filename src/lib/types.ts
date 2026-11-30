@@ -104,7 +104,8 @@ export type MetaAdsAccount = { accountId: string; adAccountId: string; name: str
 export type BrandSocial = { profileId: string | null; accounts: SocialAccount[]; ads?: MetaAdsAccount | null };
 
 /** A final file made from a post when it is approved, hosted on Vercel Blob. */
-export type PublishFile = { url: string; type: "image" | "video" | "document"; title?: string };
+/** `cover`: for a video, the still shown as its thumbnail (Instagram grid, LinkedIn). */
+export type PublishFile = { url: string; type: "image" | "video" | "document"; title?: string; cover?: string };
 export type PublishState = "scheduled" | "publishing" | "published" | "partial" | "failed" | "cancelled";
 export type Publishing = {
   /** Platforms this post goes to. Null means every connected account. */

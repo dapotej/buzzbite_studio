@@ -1035,3 +1035,12 @@ export async function exportExplainer(input: ExplainerInput, onProgress: (f: num
     onProgress,
   });
 }
+
+/** The explainer's cover for Instagram's grid: the first beat once its title and visual have landed (JPEG). */
+export async function explainerCover(input: ExplainerInput): Promise<Blob> {
+  const ex = await loadExplainer(input);
+  const canvas = document.createElement("canvas");
+  canvas.width = EX_W; canvas.height = EX_H;
+  drawExplainerFrame(canvas.getContext("2d")!, ex, Math.min(1.7, Math.max(0.9, (ex.beats[0]?.dur ?? 2) - 0.3)), input);
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not make the cover."))), "image/jpeg", 0.9));
+}

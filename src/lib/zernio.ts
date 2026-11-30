@@ -82,7 +82,7 @@ export async function disconnectAccount(accountId: string): Promise<void> {
   await call("DELETE", `/v1/accounts/${accountId}`);
 }
 
-export type ZTarget = { platform: Platform; accountId: string; customContent: string; customMedia: { url: string; type: string; title?: string }[]; platformSpecificData?: Record<string, unknown> };
+export type ZTarget = { platform: Platform; accountId: string; customContent: string; customMedia: { url: string; type: string; title?: string; thumbnail?: string }[]; platformSpecificData?: Record<string, unknown> };
 
 /** Schedules a post. A `scheduledFor` without an offset is read as local time in `timezone`. */
 export async function createPost(input: { title: string; targets: ZTarget[]; scheduledFor: string | null; timezone: string; idempotencyKey: string; externalId: string }): Promise<{ id: string; state: PublishState }> {
