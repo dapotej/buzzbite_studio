@@ -9,6 +9,8 @@ import { postingConfigured } from "@/lib/zernio";
 import { ConnectWebhooks } from "./ConnectWebhooks";
 import { TestEmail } from "./TestEmail";
 import { PromoCodes } from "./PromoCodes";
+import { StripeLive } from "./StripeLive";
+import { stripeStatusSummary } from "@/lib/payments";
 import { listPromos } from "@/lib/promo";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +22,7 @@ const when = (d: string) => new Date(d).toLocaleString("en-GB", { day: "numeric"
 export default async function HealthPage() {
   const s = await getSession();
   if (s?.workspace.plan !== "internal") notFound();
-  const [h, econ, posts, promos] = await Promise.all([health(), economicsThisMonth(), costliestPosts(), listPromos()]);
+  const [h, econ, posts, promos, cards] = await Promise.all([health(), economicsThisMonth(), costliestPosts(), listPromos(), stripeStatusSummary()]);
   const usd = (n: number) => `${n < 0 ? "–" : ""}$${Math.abs(n).toFixed(2)}`;
   const totalAccounts = econ.reduce((n, c) => n + c.accounts, 0);
   const zernioTotal = zernioMonthlyUsd(totalAccounts);
@@ -49,6 +51,8 @@ export default async function HealthPage() {
         {postingConfigured() && <ConnectWebhooks />}
         {emailConfigured() && <TestEmail />}
       </section>
+
+      <StripeLive mode={cards.mode} liveSetUpAt={cards.liveSetUpAt} />
 
       <PromoCodes initial={promos} />
 

@@ -11,7 +11,7 @@ import {
 import { blockedReason, planOf, usageFor } from "@/lib/limits";
 import { PASSWORD_RULE, hashPassword, newToken, passwordOk, verifyPassword } from "@/lib/passwords";
 import { PAID_PLANS, PLANS, currencyForCountry, formatExtraBrandPrice, isComplimentary, isUnlimited } from "@/lib/plans";
-import { paymentProviderFor, paystackConfirm, paystackReady, stripeReady } from "@/lib/payments";
+import { loadStripeConfig, paymentProviderFor, paystackConfirm, paystackReady, stripeReady } from "@/lib/payments";
 import { countries, countryName, isCountry } from "@/lib/countries";
 import { RESET_LINK_HOURS, createResetToken, startSession } from "@/lib/security";
 
@@ -129,6 +129,7 @@ const MSG: Record<string, [string, boolean]> = {
 export default async function Settings({ searchParams }: {
   searchParams: Promise<{ msg?: string; invite?: string; reset?: string; signup?: string; for?: string; billing?: string; reference?: string }>;
 }) {
+  await loadStripeConfig();
   const q = await searchParams;
   let s = await getSession();
   if (!s) redirect("/login?next=/settings");

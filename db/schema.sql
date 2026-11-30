@@ -277,3 +277,10 @@ create table if not exists promo_codes (
 );
 alter table workspaces add column if not exists promo text;
 alter table workspaces add column if not exists promo_at timestamptz;
+
+-- v20: app-wide settings (e.g. the live Stripe set-up: price ids, portal, webhook secret).
+create table if not exists app_settings (
+  key text primary key,
+  value jsonb not null,
+  updated_at timestamptz not null default now()
+);

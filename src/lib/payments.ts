@@ -4,12 +4,29 @@ import { findWorkspaceByBilling, getWorkspace, setWorkspacePlan, type Workspace 
 import { notifyWorkspace } from "./notify";
 import { EXTRA_BRAND, PLANS, isComplimentary, providerForCountry, type PaidPlanId, type PlanStatus } from "./plans";
 import { getPromo, promoProblem } from "./promo";
+import { getSetting } from "./settings";
 
 // Stripe (cards, USD) and Paystack (NGN), called over their REST APIs. Each stays
 // switched off until its keys are set in the environment.
 export class PaymentError extends Error {}
 
-export const stripeReady = () => Boolean(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET && process.env.STRIPE_PRICE_STARTER);
+// ---------- Stripe set-up: sandbox from env vars, live from the database ----------
+// With a live key (sk_live_/rk_live_), the price ids, portal and webhook secret come from the
+// live set-up saved by System health → "Set up live Stripe"; card payments stay off until it has run.
+export type StripeLive = { prices: Record<PaidPlanId | "extra", string>; portal: string; webhookId: string; webhookSecret: string; at: string };
+export const STRIPE_LIVE_KEY = "stripe_live";
+let live: StripeLive | null = null;
+let liveLoadedAt = 0;
+export const stripeLiveKey = () => /^(sk|rk)_live_/.test(process.env.STRIPE_SECRET_KEY ?? "");
+/** Loads the live set-up (cached for a minute). Call before reading prices or checking signatures. */
+export async function loadStripeConfig(force = false): Promise<StripeLive | null> {
+  if (!stripeLiveKey()) return (live = null);
+  if (force || Date.now() - liveLoadedAt > 60_000) { live = await getSetting<StripeLive>(STRIPE_LIVE_KEY); liveLoadedAt = Date.now(); }
+  return live;
+}
+export const stripeReady = () => Boolean(process.env.STRIPE_SECRET_KEY && (stripeLiveKey()
+  ? live?.prices.starter && live.webhookSecret
+  : process.env.STRIPE_WEBHOOK_SECRET && process.env.STRIPE_PRICE_STARTER));
 /**
  * How this workspace pays: a workspace already paying keeps its provider; otherwise its country
  * decides (Paystack in naira for Nigeria, Stripe in USD elsewhere), falling back to Stripe while
@@ -23,12 +40,12 @@ export function paymentProviderFor(ws: Workspace, ipCountry?: string | null): "s
 
 export const paystackReady = () => Boolean(process.env.PAYSTACK_SECRET_KEY && process.env.PAYSTACK_PLAN_STARTER);
 
-const stripePrice = (plan: PaidPlanId) => process.env[`STRIPE_PRICE_${plan.toUpperCase()}`];
+const stripePrice = (plan: PaidPlanId) => (stripeLiveKey() ? live?.prices[plan] : process.env[`STRIPE_PRICE_${plan.toUpperCase()}`]);
 const paystackPlan = (plan: PaidPlanId) => process.env[`PAYSTACK_PLAN_${plan.toUpperCase()}`];
 const planFromStripePrice = (price: string | undefined): PaidPlanId | null =>
   (["starter", "growth", "agency"] as PaidPlanId[]).find((p) => stripePrice(p) === price) ?? null;
 const isPaidPlan = (p: unknown): p is PaidPlanId => p === "starter" || p === "growth" || p === "agency";
-const EXTRA_PRICE = () => process.env.STRIPE_PRICE_EXTRA_BRAND;
+const EXTRA_PRICE = () => (stripeLiveKey() ? live?.prices.extra : process.env.STRIPE_PRICE_EXTRA_BRAND);
 const EXTRA_PLAN = () => process.env.PAYSTACK_PLAN_EXTRA_BRAND;
 type StripeItem = { id: string; quantity?: number; price?: { id?: string } };
 /** The plan a Stripe subscription is for: its plan item, whichever position it is in. */
@@ -43,6 +60,7 @@ const extraBrandsOf = (sub: Record<string, any>): number =>
 // the card or cancel, and webhooks to keep the workspace in step. One Stripe customer and at
 // most one subscription per workspace.
 async function stripe<T>(path: string, form: Record<string, string> | null, opts: { idempotencyKey?: string; method?: "DELETE" } = {}): Promise<T> {
+  await loadStripeConfig();
   const headers: Record<string, string> = { Authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}` };
   if (form) headers["Content-Type"] = "application/x-www-form-urlencoded";
   if (opts.idempotencyKey) headers["Idempotency-Key"] = opts.idempotencyKey;
@@ -65,6 +83,7 @@ async function stripeCustomer(ws: Workspace, email: string): Promise<string> {
 const hasStripeSubscription = (ws: Workspace) => ws.billing.provider === "stripe" && !!ws.billing.subscriptionId && ws.plan_status !== "canceled";
 
 export async function stripeCheckout(ws: Workspace, plan: PaidPlanId, email: string, origin: string, currency: "usd" | "gbp" = "usd"): Promise<string> {
+  await loadStripeConfig();
   const price = stripePrice(plan);
   if (!stripeReady() || !price) throw new PaymentError("Card payments aren't switched on yet.");
   // Already subscribed: switch plans in the portal instead of starting a second subscription.
@@ -90,9 +109,11 @@ export async function stripeCheckout(ws: Workspace, plan: PaidPlanId, email: str
 }
 
 export async function stripePortal(ws: Workspace, origin: string, toPlans = false): Promise<string> {
+  await loadStripeConfig();
   if (!ws.billing.customerId) throw new PaymentError("No card subscription to manage.");
   const form: Record<string, string> = { customer: ws.billing.customerId, return_url: `${origin}/settings#billing` };
-  if (process.env.STRIPE_PORTAL_CONFIG) form.configuration = process.env.STRIPE_PORTAL_CONFIG;
+  const portal = stripeLiveKey() ? live?.portal : process.env.STRIPE_PORTAL_CONFIG;
+  if (portal) form.configuration = portal;
   // Straight to "change plan" when the owner picked another plan in Buzzbite.
   if (toPlans && (ws.billing.extraBrands ?? 0) > 0) {
     throw new PaymentError("Remove your extra brands first (Settings → Plan and billing), then change plan.");
@@ -102,9 +123,13 @@ export async function stripePortal(ws: Workspace, origin: string, toPlans = fals
 }
 
 /** Checks the Stripe-Signature header (t=…,v1=…) against the raw body. */
-export function verifyStripeSignature(raw: string, header: string | null): boolean {
-  const secret = process.env.STRIPE_WEBHOOK_SECRET;
-  if (!secret || !header) return false;
+export async function verifyStripeSignature(raw: string, header: string | null): Promise<boolean> {
+  await loadStripeConfig();
+  const secrets = [live?.webhookSecret, process.env.STRIPE_WEBHOOK_SECRET].filter((x): x is string => !!x);
+  return secrets.some((secret) => signedWith(secret, raw, header));
+}
+function signedWith(secret: string, raw: string, header: string | null): boolean {
+  if (!header) return false;
   const parts = Object.fromEntries(header.split(",").map((kv) => kv.split("=") as [string, string]));
   const t = Number(parts.t);
   if (!t || Math.abs(Date.now() / 1000 - t) > 300) return false;
@@ -133,6 +158,7 @@ async function workspaceFor(o: Record<string, any>, subscriptionId?: string): Pr
 }
 
 export async function handleStripeEvent(e: StripeEvent): Promise<void> {
+  await loadStripeConfig();
   const o = e.data.object;
   if (e.type === "checkout.session.completed") {
     const wsId = o.metadata?.workspace_id ?? o.client_reference_id;
@@ -302,6 +328,7 @@ async function stripeSetExtraBrands(ws: Workspace, count: number): Promise<void>
  * naira workspaces go to Paystack to start a monthly add-on, so this returns a checkout URL.
  */
 export async function addExtraBrand(ws: Workspace, email: string, origin: string): Promise<{ url?: string }> {
+  await loadStripeConfig();
   if (ws.plan !== "agency" || ws.plan_status !== "active") throw new PaymentError("Extra brands are part of the Agency plan.");
   if (ws.billing.provider === "paystack") {
     const code = EXTRA_PLAN();
@@ -318,6 +345,7 @@ export async function addExtraBrand(ws: Workspace, email: string, origin: string
 
 /** Removes one extra brand: from the next bill (Paystack) or prorated (card). */
 export async function removeExtraBrand(ws: Workspace): Promise<void> {
+  await loadStripeConfig();
   const have = ws.billing.extraBrands ?? 0;
   if (have <= 0) throw new PaymentError("There are no extra brands to remove.");
   if (ws.billing.provider === "paystack") {
@@ -335,6 +363,7 @@ export async function removeExtraBrand(ws: Workspace): Promise<void> {
 
 /** A Stripe coupon (% off, for `months` or for as long as they subscribe) and the customer-facing code. */
 export async function createStripePromo(code: string, percentOff: number, months: number | null, opts: { expiresAt?: string | null; maxUses?: number | null }): Promise<string | null> {
+  await loadStripeConfig();
   if (!process.env.STRIPE_SECRET_KEY) return null;
   const products: string[] = [];
   for (const plan of ["starter", "growth", "agency"] as PaidPlanId[]) {
@@ -371,4 +400,124 @@ export async function createPaystackDiscountPlans(code: string, percentOff: numb
 
 export async function setStripePromoActive(id: string, active: boolean): Promise<void> {
   if (process.env.STRIPE_SECRET_KEY) await stripe(`/promotion_codes/${id}`, { active: String(active) });
+}
+
+// ---------- Going live ----------
+const APP_URL = "https://app.buzzbite.io";
+const WEBHOOK_EVENTS = ["checkout.session.completed", "customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted", "invoice.paid", "invoice.payment_failed"];
+const metaFields = (meta: Record<string, string>) => Object.fromEntries(Object.entries(meta).map(([k, v]) => [`metadata[${k}]`, v]));
+
+/**
+ * Sets Buzzbite up in the live Stripe account the live key belongs to: products and monthly prices
+ * (USD, with GBP), the customer portal and the webhook. Safe to run again: it reuses what is
+ * there, makes a new price only when an amount changed, and replaces the webhook. Then it clears
+ * sandbox customer ids from workspaces and recreates % off promo codes in live mode.
+ */
+export async function setupLiveStripe(): Promise<string[]> {
+  if (!stripeLiveKey()) throw new PaymentError("STRIPE_SECRET_KEY in Vercel is still a test key. Replace it with the live secret key (sk_live_…), redeploy, then run this again.");
+  const { setSetting } = await import("./settings");
+  const { neon } = await import("@neondatabase/serverless");
+  const sql = neon(process.env.DATABASE_URL!);
+  const log: string[] = [];
+  const prev = await loadStripeConfig(true);
+
+  const product = async (id: string, name: string, description: string, meta: Record<string, string>) => {
+    const fields = { name, description, ...metaFields(meta) };
+    try { await stripe(`/products/${id}`, fields); } catch { await stripe("/products", { id, ...fields }); log.push(`Created product ${name}`); }
+    return id;
+  };
+  type PriceRow = { id: string; unit_amount: number; currency_options?: Record<string, { unit_amount: number }> };
+  const price = async (lookup: string, productId: string, usd: number, gbp: number, meta: Record<string, string>) => {
+    const found = await stripe<{ data: PriceRow[] }>(`/prices?active=true&expand[]=data.currency_options&lookup_keys[]=${lookup}`, null);
+    const cur = found.data[0];
+    if (cur && cur.unit_amount === usd * 100 && cur.currency_options?.gbp?.unit_amount === gbp * 100) return cur.id;
+    const made = await stripe<{ id: string }>("/prices", {
+      product: productId, currency: "usd", unit_amount: String(usd * 100), "currency_options[gbp][unit_amount]": String(gbp * 100),
+      "recurring[interval]": "month", lookup_key: lookup, transfer_lookup_key: "true", ...metaFields(meta),
+    });
+    if (cur) await stripe(`/prices/${cur.id}`, { active: "false" });
+    log.push(`${cur ? "Updated" : "Created"} price ${lookup}: $${usd} / £${gbp} a month`);
+    return made.id;
+  };
+
+  const prices = {} as StripeLive["prices"];
+  for (const plan of ["starter", "growth", "agency"] as PaidPlanId[]) {
+    const p = PLANS[plan];
+    const id = await product(`buzzbite_${plan}`, `Buzzbite ${p.name}`, `${p.features.slice(0, 4).join(", ")}.`, { plan });
+    prices[plan] = await price(`buzzbite_${plan}_monthly`, id, p.usd ?? 0, p.gbp ?? 0, { plan });
+  }
+  const extraId = await product("buzzbite_extra_brand", "Buzzbite extra brand", `One more brand on the Agency plan, with ${EXTRA_BRAND.posts} posts, ${EXTRA_BRAND.videos} videos and ${EXTRA_BRAND.reels} reel a month.`, { addon: "extra_brand" });
+  prices.extra = await price("buzzbite_extra_brand_monthly", extraId, EXTRA_BRAND.usd, EXTRA_BRAND.gbp, { addon: "extra_brand" });
+
+  // Customer portal: switch between the three plans, update card and details, cancel at period end.
+  const portalForm: Record<string, string> = {
+    "business_profile[headline]": "Manage your Buzzbite plan", default_return_url: `${APP_URL}/settings#billing`, "metadata[app]": "buzzbite",
+    "features[customer_update][enabled]": "true", "features[invoice_history][enabled]": "true", "features[payment_method_update][enabled]": "true",
+    "features[subscription_cancel][enabled]": "true", "features[subscription_cancel][mode]": "at_period_end", "features[subscription_cancel][proration_behavior]": "none",
+    "features[subscription_cancel][cancellation_reason][enabled]": "true",
+    "features[subscription_update][enabled]": "true", "features[subscription_update][proration_behavior]": "create_prorations",
+    "features[subscription_update][default_allowed_updates][0]": "price",
+  };
+  ["email", "address", "name", "tax_id"].forEach((u, i) => (portalForm[`features[customer_update][allowed_updates][${i}]`] = u));
+  ["too_expensive", "missing_features", "switched_service", "unused", "low_quality", "other"].forEach((o, i) => (portalForm[`features[subscription_cancel][cancellation_reason][options][${i}]`] = o));
+  (["starter", "growth", "agency"] as PaidPlanId[]).forEach((plan, i) => {
+    portalForm[`features[subscription_update][products][${i}][product]`] = `buzzbite_${plan}`;
+    portalForm[`features[subscription_update][products][${i}][prices][0]`] = prices[plan];
+  });
+  let portal = prev?.portal ?? "";
+  try {
+    if (!portal) throw new Error("none");
+    await stripe(`/billing_portal/configurations/${portal}`, portalForm);
+  } catch {
+    portal = (await stripe<{ id: string }>("/billing_portal/configurations", portalForm)).id;
+    log.push("Created the customer portal");
+  }
+
+  // Webhook: its signing secret is only given when an endpoint is created, so replace ours.
+  const url = `${APP_URL}/api/public/billing/stripe`;
+  const hooks = await stripe<{ data: { id: string; url: string }[] }>("/webhook_endpoints?limit=100", null);
+  for (const h of hooks.data.filter((x) => x.url === url)) await stripe(`/webhook_endpoints/${h.id}`, null, { method: "DELETE" });
+  const hook = await stripe<{ id: string; secret: string }>("/webhook_endpoints", {
+    url, description: "Buzzbite app: subscriptions and invoices",
+    ...Object.fromEntries(WEBHOOK_EVENTS.map((e, i) => [`enabled_events[${i}]`, e])),
+  });
+  log.push("Created the payment webhook");
+
+  const saved: StripeLive = { prices, portal, webhookId: hook.id, webhookSecret: hook.secret, at: new Date().toISOString() };
+  await setSetting(STRIPE_LIVE_KEY, saved);
+  await loadStripeConfig(true);
+
+  // Sandbox customers don't exist in live: forget their ids so a live checkout makes new ones.
+  const stale = await sql`select id, name, plan, plan_status, billing from workspaces where billing->>'customerId' like 'cus_%'`;
+  for (const w of stale) {
+    const b = w.billing as { customerId?: string; provider?: string };
+    const exists = await stripe(`/customers/${b.customerId}`, null).then(() => true, () => false);
+    if (exists) continue;
+    if (b.provider === "stripe") await sql`update workspaces set billing = billing - 'customerId' - 'subscriptionId' where id = ${w.id}`;
+    else await sql`update workspaces set billing = billing - 'customerId' where id = ${w.id}`;
+    log.push(`Cleared sandbox card details from "${w.name}"${b.provider === "stripe" && w.plan_status === "active" ? ` (still on ${w.plan}: it was paid for in the sandbox, so check it)` : ""}`);
+  }
+
+  // % off codes: make their live promotion codes.
+  const promos = await sql`select code, percent_off, months, expires_at, max_uses from promo_codes where kind = 'discount' and active`;
+  for (const p of promos) {
+    try {
+      const id = await createStripePromo(String(p.code), Number(p.percent_off), p.months == null ? null : Number(p.months), {
+        expiresAt: p.expires_at ? new Date(p.expires_at as string).toISOString().slice(0, 10) : null,
+        maxUses: p.max_uses == null ? null : Number(p.max_uses),
+      });
+      await sql`update promo_codes set stripe_promotion_code = ${id} where code = ${p.code}`;
+      log.push(`Promo code ${p.code} now works on live cards`);
+    } catch (e) {
+      log.push(`Promo code ${p.code} could not be made in live: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  return log;
+}
+
+/** What the System health page shows about card payments. */
+export async function stripeStatusSummary(): Promise<{ mode: "off" | "test" | "live"; liveSetUpAt: string | null }> {
+  if (!process.env.STRIPE_SECRET_KEY) return { mode: "off", liveSetUpAt: null };
+  if (!stripeLiveKey()) return { mode: "test", liveSetUpAt: null };
+  return { mode: "live", liveSetUpAt: (await loadStripeConfig(true))?.at ?? null };
 }
