@@ -33,7 +33,7 @@ function toHtml(text: string): string {
 
 export type EmailResult = { ok: boolean; error?: string };
 
-async function sendZoho(to: string[], subject: string, text: string): Promise<EmailResult> {
+async function sendZoho(to: string[], subject: string, text: string, html?: string): Promise<EmailResult> {
   const host = (process.env.ZOHO_MAIL_HOST || "cpaas.zoho.com").replace(/^https?:\/\//, "").replace(/\/.*$/, "");
   const token = (process.env.ZOHO_SEND_TOKEN || "").replace(/^zoho-enczapikey\s+/i, "");
   const res = await fetch(`https://${host}/v1.1/email`, {
@@ -44,7 +44,7 @@ async function sendZoho(to: string[], subject: string, text: string): Promise<Em
       to: to.map((address) => ({ email_address: { address } })),
       subject,
       textbody: text,
-      htmlbody: toHtml(text),
+      htmlbody: html ?? toHtml(text),
     }),
     signal: AbortSignal.timeout(15_000),
   });
@@ -53,12 +53,12 @@ async function sendZoho(to: string[], subject: string, text: string): Promise<Em
   return { ok: false, error: `Zoho returned ${res.status}: ${body.slice(0, 300)}` };
 }
 
-async function sendResend(to: string[], subject: string, text: string): Promise<EmailResult> {
+async function sendResend(to: string[], subject: string, text: string, html?: string): Promise<EmailResult> {
   const f = fromAddress();
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, "content-type": "application/json" },
-    body: JSON.stringify({ from: `${f.name} <${f.address}>`, to, subject, text }),
+    body: JSON.stringify({ from: `${f.name} <${f.address}>`, to, subject, text, html: html ?? toHtml(text) }),
     signal: AbortSignal.timeout(10_000),
   });
   if (res.ok) return { ok: true };
@@ -66,13 +66,13 @@ async function sendResend(to: string[], subject: string, text: string): Promise<
 }
 
 /** Sends a plain-text email. Returns the provider's error instead of throwing. */
-export async function sendEmailDetailed(to: string | string[], subject: string, text: string): Promise<EmailResult> {
+export async function sendEmailDetailed(to: string | string[], subject: string, text: string, html?: string): Promise<EmailResult> {
   const p = provider();
   if (!p) return { ok: false, error: "Email isn't set up." };
   const list = (Array.isArray(to) ? to : [to]).filter(Boolean);
   if (!list.length) return { ok: false, error: "No one to send to." };
   try {
-    const r = p === "zoho" ? await sendZoho(list, subject, text) : await sendResend(list, subject, text);
+    const r = p === "zoho" ? await sendZoho(list, subject, text, html) : await sendResend(list, subject, text, html);
     if (!r.ok) console.error("email failed", r.error);
     return r;
   } catch (e) {

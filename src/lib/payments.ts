@@ -5,6 +5,7 @@ import { notifyWorkspace } from "./notify";
 import { EXTRA_BRAND, PLANS, isComplimentary, providerForCountry, type PaidPlanId, type PlanStatus } from "./plans";
 import { getPromo, promoProblem } from "./promo";
 import { getSetting } from "./settings";
+import { EMAILS, quietly, sendOnce } from "./lifecycle";
 
 // Stripe (cards, USD) and Paystack (NGN), called over their REST APIs. Each stays
 // switched off until its keys are set in the environment.
@@ -168,6 +169,7 @@ export async function handleStripeEvent(e: StripeEvent): Promise<void> {
     const target = wsId ? await getWorkspace(wsId) : null;
     if (!wsId || !isPaidPlan(plan) || !target || isComplimentary(target.plan)) return;
     await setWorkspacePlan(wsId, { plan, plan_status: "active", billing: { provider: "stripe", customerId: o.customer, subscriptionId: o.subscription, cancelAtPeriodEnd: false } });
+    await quietly(sendOnce(wsId, `plan-started:${o.subscription}`, EMAILS.planStarted(plan)));
     return;
   }
   if (e.type === "customer.subscription.created" || e.type === "customer.subscription.updated" || e.type === "customer.subscription.deleted") {
@@ -178,6 +180,11 @@ export async function handleStripeEvent(e: StripeEvent): Promise<void> {
     // Another subscription than the workspace's current one (e.g. an old cancelled one): ignore.
     if (ws.billing.subscriptionId && ws.billing.subscriptionId !== o.id && e.type === "customer.subscription.deleted") return;
     const plan = planOfSubscription(o) ?? (isPaidPlan(o.metadata?.plan) ? o.metadata.plan : null);
+    const cancelling = Boolean(o.cancel_at_period_end || o.cancel_at);
+    if (e.type === "customer.subscription.updated" && plan && isPaidPlan(ws.plan) && plan !== ws.plan && ws.plan_status === "active")
+      await quietly(sendOnce(ws.id, `plan-changed:${o.id}:${e.id ?? plan}`, EMAILS.planChanged(plan)));
+    if (e.type === "customer.subscription.updated" && cancelling && !ws.billing.cancelAtPeriodEnd)
+      await quietly(sendOnce(ws.id, `plan-cancel:${o.id}:${periodEnd(o) ?? ""}`, EMAILS.planCancelled(periodEnd(o) ?? null)));
     await setWorkspacePlan(ws.id, {
       ...(plan ? { plan } : {}),
       plan_status: e.type === "customer.subscription.deleted" ? "canceled" : stripeStatus(o.status),
@@ -276,7 +283,9 @@ export async function handlePaystackEvent(e: PaystackEvent): Promise<void> {
     const target = wsId ? await getWorkspace(wsId) : null;
     if (target && isComplimentary(target.plan)) return;
     if (wsId && isPaidPlan(plan) && target) {
+      const upgrade = isPaidPlan(target.plan) && target.plan_status === "active" && target.plan !== plan;
       await setWorkspacePlan(wsId, { plan, plan_status: "active", billing: { provider: "paystack", customerId: customer, subscriptionId: undefined, emailToken: undefined } });
+      await quietly(sendOnce(wsId, `plan-${upgrade ? "changed" : "started"}:paystack:${d.reference ?? plan}`, upgrade ? EMAILS.planChanged(plan) : EMAILS.planStarted(plan)));
     } else if (customer) {
       // A renewal: no metadata, found by customer.
       const ws = await findWorkspaceByBilling("customerId", customer);
@@ -305,6 +314,8 @@ export async function handlePaystackEvent(e: PaystackEvent): Promise<void> {
       body: "Update your card in Settings → Plan and billing (Manage billing). Posting stops if it can't be paid.",
       link: "/settings#billing",
     });
+  } else if (e.event === "subscription.not_renew") {
+    await quietly(sendOnce(ws.id, `plan-cancel:paystack:${d.subscription_code}`, EMAILS.planCancelled(d.next_payment_date ?? ws.billing.currentPeriodEnd ?? null)));
   } else if (e.event === "subscription.disable") {
     await setWorkspacePlan(ws.id, { plan_status: "canceled" });
   }

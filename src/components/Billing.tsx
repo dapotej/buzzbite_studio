@@ -109,10 +109,10 @@ export function ExtraBrands({ count, included, used, owner, price, paystack }: {
 }
 
 /** "Have a promo code?": extra trial days, or a discount applied when choosing a plan. */
-export function PromoEntry({ current }: { current: string | null }) {
+export function PromoEntry({ current, initial = "" }: { current: string | null; initial?: string }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [code, setCode] = useState("");
+  const [open, setOpen] = useState(!!initial);
+  const [code, setCode] = useState(initial.toUpperCase());
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   async function apply(e: React.FormEvent) {

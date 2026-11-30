@@ -8,6 +8,7 @@ import { addMember, createUser, createWorkspace, findUserByEmail, getInvite, get
 import { LIMITS, clientIp, limited, noteAttempt, startSession } from "@/lib/security";
 import { isDisposableEmail } from "@/lib/disposable";
 import { getPromo, promoProblem, redeemPromo } from "@/lib/promo";
+import { EMAILS, quietly, sendOnce } from "@/lib/lifecycle";
 import { PASSWORD_RULE, hashPassword, passwordOk, verifyPassword } from "@/lib/passwords";
 
 export const dynamic = "force-dynamic";
@@ -54,6 +55,7 @@ async function signUp(formData: FormData) {
     await addMember(ws.id, userId, "owner");
     await noteAttempt(`signup:${ip}`);
     if (promoCode) await redeemPromo(ws.id, promoCode);
+    await quietly(sendOnce(ws.id, "welcome", EMAILS.welcome(g("name")), userId));
   }
   if (invite) await useInvite(invite.token);
   await startSession(userId);

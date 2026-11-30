@@ -284,3 +284,12 @@ create table if not exists app_settings (
   value jsonb not null,
   updated_at timestamptz not null default now()
 );
+
+-- v21: lifecycle emails (each sent once per workspace) and opting out of tips and reminders.
+create table if not exists email_log (
+  workspace_id uuid not null references workspaces(id) on delete cascade,
+  key text not null,
+  sent_at timestamptz not null default now(),
+  primary key (workspace_id, key)
+);
+alter table users add column if not exists emails_off boolean not null default false;

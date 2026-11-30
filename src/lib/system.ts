@@ -7,6 +7,7 @@ import { advance } from "./pipeline";
 import { syncBrand, syncPost } from "./publish";
 import { sendDigests, notify, notifyWorkspace } from "./notify";
 import { disconnectAccount } from "./zernio";
+import { runLifecycle } from "./lifecycle";
 import { syncResults } from "./results";
 
 // Work that runs with no one signed in: fal and Zernio webhooks, and the daily check.
@@ -108,6 +109,7 @@ export async function dailyCheck(): Promise<{ brands: number; pending: number; s
     update posts set status = 'review', issue = 'A photo or clip did not finish. Use "Try again" to make it again.', updated_at = now()
     where id in (select post_id from stale) and status = 'making'`;
   await lapsedAccounts().catch((e) => console.error("lapsed account cleanup failed", e));
+  await runLifecycle().catch((e) => console.error("lifecycle emails failed", e));
   return { brands: rows.length, pending, synced, failed };
 }
 

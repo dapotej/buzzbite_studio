@@ -11,6 +11,8 @@ import {
 import { blockedReason, planOf, usageFor } from "@/lib/limits";
 import { PASSWORD_RULE, hashPassword, newToken, passwordOk, verifyPassword } from "@/lib/passwords";
 import { PAID_PLANS, PLANS, currencyForCountry, formatExtraBrandPrice, isComplimentary, isUnlimited } from "@/lib/plans";
+import { EMAILS, quietly, sendTo } from "@/lib/lifecycle";
+import { appUrl } from "@/lib/alerts";
 import { loadStripeConfig, paymentProviderFor, paystackConfirm, paystackReady, stripeReady } from "@/lib/payments";
 import { countries, countryName, isCountry } from "@/lib/countries";
 import { RESET_LINK_HOURS, createResetToken, startSession } from "@/lib/security";
@@ -87,7 +89,9 @@ async function inviteTeammate(formData: FormData) {
   const s = await requireSession();
   if (s.role !== "owner") back("msg=owner-only#team");
   const token = newToken();
-  await createInvite({ token, kind: "team", workspaceId: s.workspace.id, email: String(formData.get("email") ?? ""), createdBy: s.user.id, days: 14 });
+  const email = String(formData.get("email") ?? "").trim();
+  await createInvite({ token, kind: "team", workspaceId: s.workspace.id, email, createdBy: s.user.id, days: 14 });
+  if (email.includes("@")) await quietly(sendTo(email, EMAILS.teamInvite(s.user.name || s.user.email, s.workspace.name, `${appUrl()}/signup?invite=${token}`)));
   back(`invite=${token}#team`);
 }
 
@@ -127,7 +131,7 @@ const MSG: Record<string, [string, boolean]> = {
 };
 
 export default async function Settings({ searchParams }: {
-  searchParams: Promise<{ msg?: string; invite?: string; reset?: string; signup?: string; for?: string; billing?: string; reference?: string }>;
+  searchParams: Promise<{ msg?: string; invite?: string; reset?: string; signup?: string; for?: string; billing?: string; reference?: string; code?: string }>;
 }) {
   await loadStripeConfig();
   const q = await searchParams;
@@ -218,7 +222,7 @@ export default async function Settings({ searchParams }: {
         {owner && (
           <>
             {q.reset && <CopyLink label={`Password reset link for ${q.for ?? "your teammate"} (works once, for ${RESET_LINK_HOURS} hours). Send it to them directly:`} url={`${origin}/reset?token=${q.reset}`} />}
-            {q.invite && <CopyLink label="Invite link (works once, for 14 days). Send it to your teammate:" url={`${origin}/signup?invite=${q.invite}`} />}
+            {q.invite && <CopyLink label="We emailed your teammate this invite link (works once, for 14 days). You can also send it yourself:" url={`${origin}/signup?invite=${q.invite}`} />}
             <form action={inviteTeammate} className="row" style={{ alignItems: "flex-end" }}>
               <label className="field" style={{ flex: "1 1 260px" }}>Invite a teammate<span className="hint">Optional: their email, so only they can use the link.</span><input name="email" type="email" placeholder="name@company.com" /></label>
               <button className="btn btn-ink" type="submit">Create invite link</button>
@@ -260,7 +264,7 @@ export default async function Settings({ searchParams }: {
           {meter("Photos made on the Media page", usage.photos, plan.photos)}
           {meter("Brands", usage.brands, plan.brands)}
         </div>
-        {!complimentary && owner && <PromoEntry current={s.workspace.promo} />}
+        {!complimentary && owner && <PromoEntry current={s.workspace.promo} initial={q.code ?? ""} />}
         {!complimentary && (
           <BillingPlans
             current={s.workspace.plan} status={s.workspace.plan_status} owner={owner} currency={currencyForCountry(s.workspace.country ?? ipCountry, payWith)}
