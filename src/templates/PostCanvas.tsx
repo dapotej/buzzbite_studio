@@ -276,6 +276,142 @@ export function PostCanvas({ brand, spec, logoOnLight, logoOnDark, animate = tru
         {foot(onBg)}
       </>);
     }
+    case "magazine": {
+      const lines = spec.items.slice(0, 3);
+      return wrap("bl-dark bl-mag", <>
+        <Media spec={spec} animate={animate} kenBurns />
+        <div className="bl-mag-shade" />
+        <div className="bl-mag-mast">{brand.name}</div>
+        <div className="bl-mag-issue">{spec.kicker || new Date().toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</div>
+        <div className="bl-mag-cover">
+          {lines.length > 0 && <ul className="bl-mag-lines">{lines.map((l, i) => <li key={i}><b>{l.title}</b>{l.detail && <span>{l.detail}</span>}</li>)}</ul>}
+          <h1 className="bl-h bl-mag-h"><Md text={spec.headline} /></h1>
+          {spec.sub && <p className="bl-sub bl-mag-sub"><Md text={spec.sub} /></p>}
+        </div>
+        <div className="bl-mag-code" aria-hidden="true">{Array.from({ length: 22 }, (_, i) => <i key={i} style={{ width: [3, 6, 2, 4, 8, 3][i % 6] }} />)}</div>
+      </>);
+    }
+    case "polaroid":
+      return wrap(`${bgClass} bl-pola`, <>
+        <div className="bl-grid" />
+        <div className="bl-body bl-pola-body">
+          <Kicker text={spec.kicker} />
+          <div className="bl-pola-card">
+            <i className="bl-pola-tape" aria-hidden="true" />
+            <Media spec={spec} animate={animate} className="bl-pola-ph" />
+            <p className="bl-pola-cap"><Md text={spec.headline} /></p>
+          </div>
+          {spec.sub && <p className="bl-sub bl-pola-sub"><Md text={spec.sub} /></p>}
+        </div>
+        {foot(onBg)}
+      </>);
+    case "ticket":
+      return wrap(`${bgClass} bl-ticket`, <>
+        <div className="bl-grid" />
+        <div className="bl-tk">
+          <div className="bl-tk-main">
+            <span className="bl-tk-kicker">{spec.kicker || brand.name}</span>
+            <h1 className="bl-h bl-tk-h"><Md text={spec.headline} /></h1>
+            <div className="bl-tk-rows">{spec.items.slice(0, 4).map((it, i) => <div key={i}><span>{it.title}</span><b>{it.detail}</b></div>)}</div>
+          </div>
+          <div className="bl-tk-stub">
+            <b>{spec.big || "Admit one"}</b>
+            {spec.bigLabel && <span>{spec.bigLabel}</span>}
+            <div className="bl-tk-code" aria-hidden="true">{Array.from({ length: 16 }, (_, i) => <i key={i} style={{ height: [3, 6, 2, 4, 8, 3][i % 6] }} />)}</div>
+          </div>
+        </div>
+        {spec.sub && <p className="bl-sub bl-tk-sub"><Md text={spec.sub} /></p>}
+        {foot(onBg)}
+      </>);
+    case "receipt":
+      return wrap(`${bgClass} bl-receipt`, <>
+        <div className="bl-grid" />
+        <div className="bl-rc">
+          <div className="bl-rc-head"><b>{brand.name}</b><span>{spec.kicker || site}</span></div>
+          <h1 className="bl-rc-h"><Md text={spec.headline} /></h1>
+          <div className="bl-rc-rule" />
+          <div className="bl-rc-items">{spec.items.slice(0, 6).map((it, i) => <div key={i}><span>{it.title}</span><b>{it.detail}</b></div>)}</div>
+          <div className="bl-rc-rule" />
+          {(spec.big || spec.bigLabel) && <div className="bl-rc-total"><span>{spec.bigLabel || "Total"}</span><b>{spec.big}</b></div>}
+          {spec.sub && <p className="bl-rc-thanks">{spec.sub}</p>}
+          <div className="bl-rc-code" aria-hidden="true">{Array.from({ length: 30 }, (_, i) => <i key={i} style={{ width: [3, 6, 2, 4, 8, 3][i % 6] }} />)}</div>
+        </div>
+        {foot(onBg)}
+      </>);
+    case "sticky":
+      return wrap(`${bgClass} bl-sticky`, <>
+        <div className="bl-grid" />
+        <div className="bl-body">
+          <Kicker text={spec.kicker} />
+          <h1 className="bl-h bl-h-m" style={{ marginTop: 30 }}><Md text={spec.headline} /></h1>
+          <div className="bl-st-board">
+            {spec.items.slice(0, 3).map((it, i) => (
+              <div key={i} className={`bl-st bl-st-${i + 1}`} style={{ background: ["#FFE680", "#FFB8D2", "#B9F0C9"][i], color: "#1E1E1E" }}>
+                <i aria-hidden="true" />{it.title}{it.detail && <small>{it.detail}</small>}
+              </div>
+            ))}
+          </div>
+        </div>
+        {foot(onBg)}
+      </>);
+    case "bigword":
+      return wrap(`${bgClass} bl-bigword`, <>
+        <div className="bl-bw-word" aria-hidden="true" style={{ fontSize: Math.min(430, Math.floor(1850 / Math.max(3, (spec.big || spec.kicker || "").trim().length))) }}>{(spec.big || spec.kicker || "").trim()}</div>
+        <div className="bl-body bl-between bl-bw-body">
+          <Kicker text={spec.kicker} />
+          <div className="bl-stack"><h1 className="bl-h bl-h-m"><Md text={spec.headline} /></h1>{spec.sub && <p className="bl-sub"><Md text={spec.sub} /></p>}</div>
+        </div>
+        {foot(onBg)}
+      </>);
+    case "timeline":
+      return wrap(`${bgClass} bl-timeline`, <>
+        <div className="bl-grid" />
+        <div className="bl-body">
+          <Kicker text={spec.kicker} />
+          <h1 className="bl-h bl-h-m" style={{ marginTop: 30 }}><Md text={spec.headline} /></h1>
+          <ol className="bl-tl">
+            {spec.items.slice(0, 5).map((it, i) => (
+              <li key={i}><i style={{ background: `var(--s${(i % 4) + 1})` }} aria-hidden="true" /><span className="bl-tl-when">{it.title}</span><span className="bl-tl-what">{it.detail}</span></li>
+            ))}
+          </ol>
+        </div>
+        {foot(onBg)}
+      </>);
+    case "search":
+      return wrap(`${bgClass} bl-search`, <>
+        <div className="bl-grid" />
+        <div className="bl-body">
+          <Kicker text={spec.kicker} />
+          <div className="bl-sr">
+            <div className="bl-sr-bar">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M21 21l-5-5" /></svg>
+              <span className="bl-sr-q">{(spec.headline || "").replace(/\*/g, "")}</span><i className="bl-sr-caret" aria-hidden="true" />
+            </div>
+            <ul className="bl-sr-list">
+              {spec.items.slice(0, 4).map((it, i) => (
+                <li key={i}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M21 21l-5-5" /></svg><span>{it.title}</span></li>
+              ))}
+            </ul>
+          </div>
+          {spec.sub && <p className="bl-sub bl-sr-sub"><Md text={spec.sub} /></p>}
+        </div>
+        {foot(onBg)}
+      </>);
+    case "poll":
+      return wrap(`${bgClass} bl-poll`, <>
+        <div className="bl-grid" />
+        <div className="bl-body">
+          <Kicker text={spec.kicker} />
+          <h1 className="bl-h bl-h-m" style={{ marginTop: 30 }}><Md text={spec.headline} /></h1>
+          <div className="bl-pl">
+            {spec.items.slice(0, 3).map((it, i) => (
+              <div key={i} className="bl-pl-opt"><span className="bl-pl-l" style={{ background: `var(--s${i + 1})`, color: `var(--on-s${i + 1})` }}>{"ABC"[i]}</span><span>{it.title}{it.detail && <small>{it.detail}</small>}</span></div>
+            ))}
+          </div>
+          {spec.sub && <p className="bl-sub bl-pl-sub"><Md text={spec.sub} /></p>}
+        </div>
+        {foot(onBg)}
+      </>);
     case "carousel": {
       const slides = spec.slides.length ? spec.slides : [{ layout: "cover" as const, kicker: spec.kicker, headline: spec.headline, body: spec.sub, big: "" }];
       const i = Math.min(Math.max(0, slide), slides.length - 1);

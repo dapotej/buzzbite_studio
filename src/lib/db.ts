@@ -21,8 +21,20 @@ const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v));
 const day = (v: unknown) => (v == null ? null : v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10));
 
 /** Fills fields added after a brand was saved, so older rows keep working. */
+/**
+ * Looks made before the new designs (magazine, polaroid, ticket…) existed get four of them that suit
+ * the look, so every brand can use them without anyone editing their Brand kit.
+ */
+const NEW_DESIGNS = { calm: ["magazine", "polaroid", "timeline", "receipt", "search"], bold: ["sticky", "bigword", "search", "poll", "ticket"] } as const;
+function withNewDesigns(look: BrandProfile["look"]): BrandProfile["look"] {
+  const l = look as BrandProfile["look"] & { tv?: number };
+  if (!l.templates?.length || l.tv === 2 || l.templates.some((t) => (NEW_DESIGNS.calm as readonly string[]).includes(t) || (NEW_DESIGNS.bold as readonly string[]).includes(t))) return look;
+  const pool = l.type === "editorial" || l.type === "light" ? NEW_DESIGNS.calm : NEW_DESIGNS.bold;
+  const skip = [...(l.name ?? "")].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % pool.length;
+  return { ...l, templates: [...l.templates, ...pool.filter((_, i) => i !== skip)], tv: 2 } as BrandProfile["look"];
+}
 function normalizeProfile(p: BrandProfile): BrandProfile {
-  return { ...p, series: p.series ?? [], imageStyle: p.imageStyle ?? "", colors: { ...p.colors, supporting: p.colors?.supporting ?? [] }, look: { ...DEFAULT_LOOK, ...(p.look ?? {}) } };
+  return { ...p, series: p.series ?? [], imageStyle: p.imageStyle ?? "", colors: { ...p.colors, supporting: p.colors?.supporting ?? [] }, look: withNewDesigns({ ...DEFAULT_LOOK, ...(p.look ?? {}) }) };
 }
 function toBrand(r: Row): Brand {
   const s = (r.settings ?? {}) as Partial<BrandSettings>;

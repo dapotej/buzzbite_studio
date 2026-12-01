@@ -4,6 +4,7 @@ export const TEMPLATE_IDS = [
   "photo", "photo_band", "photo_frame", "photo_stat", "video",
   "statement", "stat", "list", "chat", "poster", "motion", "carousel", "reel",
   "quote", "split", "versus", "note", "social", "explainer",
+  "magazine", "polaroid", "ticket", "receipt", "sticky", "bigword", "timeline", "search", "poll",
 ] as const;
 export type TemplateId = (typeof TEMPLATE_IDS)[number];
 
@@ -179,6 +180,15 @@ export const TEMPLATES: Record<TemplateId, { name: string; usesPhoto: boolean; v
   split: { name: "Split photo", usesPhoto: true, video: false, guide: "Photo on one half, a colour panel with the headline and a line on the other. For introducing a product, a place or a person with a short message." },
   versus: { name: "Versus", usesPhoto: false, video: false, guide: "Two columns side by side: myth vs fact, before vs after, the usual way vs the brand's way (items: exactly 2). For contrasts and myth-busting." },
   note: { name: "Note", usesPhoto: false, video: false, guide: "A phone note or to-do list on a colour background: a title (headline) and 3-5 short lines (items). For checklists, reminders, relatable to-dos and quick tips." },
+  magazine: { name: "Magazine cover", usesPhoto: true, video: false, guide: "A magazine cover: the brand's name as the masthead over a full-bleed photo, an issue line (kicker), the cover story as the headline and 2-3 cover lines (items: title, optional detail). For features, launches, a season or 'the December issue'." },
+  polaroid: { name: "Polaroid", usesPhoto: true, video: false, guide: "An instant photo taped onto the background, tilted, with a short handwritten caption (headline, under 8 words) and an optional line under it (sub). For moments, people, places and behind the scenes." },
+  ticket: { name: "Ticket", usesPhoto: false, video: false, guide: "A ticket with a tear-off stub: the event or offer as the headline, 2-4 detail rows (items: title is the label like Date, Time, Where, Code; detail the value, from the brand facts only) and the stub text (big, 1-3 words like 'Admit one', '20% off', 'Free'; bigLabel optional). For events, launches, openings and real offers." },
+  receipt: { name: "Receipt", usesPhoto: false, video: false, guide: "A shop receipt: a headline on top, 3-6 line items (items: title is the thing, detail the 'price', which can be wry, like '2 hrs', 'priceless', '0 regrets'), a total (bigLabel + big) and a thank-you line (sub). Witty and specific to the brand; never invented real prices." },
+  sticky: { name: "Sticky notes", usesPhoto: false, video: false, guide: "Three sticky notes pinned on a board under a headline: each note a short handwritten thought (items: title under 7 words, optional detail). For ideas, reminders, three-part thoughts and 'notes to self'." },
+  bigword: { name: "Big word", usesPhoto: false, video: false, guide: "One giant word (big, a single word) bleeding off the edges, with a headline and an optional line under it. For one bold idea, a mood, a season or a value." },
+  timeline: { name: "Timeline", usesPhoto: false, video: false, guide: "A vertical timeline: a headline and 3-5 moments (items: title is the when or step, like '7am', 'Week 1', '2019', 'Step 2'; detail what happens, under 10 words). For journeys, how it works, a day in the life and the brand's story." },
+  search: { name: "Search bar", usesPhoto: false, video: false, guide: "A search box with the query typed in (headline: what the audience would really search, lower case, no asterisks) and 3-4 suggestions dropping down (items: title only), with an optional answer line (sub). For the questions customers really ask." },
+  poll: { name: "This or that", usesPhoto: false, video: false, guide: "A question (headline) with 2-3 options to pick (items: title, optional detail), lettered A, B, C, and an invitation to answer (sub, e.g. 'Tell us in the comments'). No percentages or results. For engagement and playful choices." },
   social: { name: "Post card", usesPhoto: false, video: false, guide: "Looks like a social post from the brand (logo, name, the text in quote). For hot takes, observations and opinions written in a personal voice." },
 };
 
@@ -212,10 +222,10 @@ export const PostSpecSchema = z.object({
   headline: z.string().describe("Six words or fewer, in the brand's headline style. Where the style uses emphasis, wrap 1-3 key words in *asterisks*."),
   sub: z.string().describe("Optional line under the headline, under 12 words, or empty."),
   note: z.string().describe("photo_frame/poster: a short tag line, under 8 words, or empty."),
-  big: z.string().describe("photo_stat/stat/poster: the big figure or 1-2 word title. Figures must come from the brand facts."),
-  bigLabel: z.string().describe("photo_stat: 2-5 words under the figure, or empty."),
+  big: z.string().describe("photo_stat/stat/poster: the big figure or 1-2 word title. bigword: one word. ticket: the stub text. receipt: the total. Figures must come from the brand facts."),
+  bigLabel: z.string().describe("photo_stat: 2-5 words under the figure. ticket: under the stub text. receipt: the total's label. Else empty."),
   quote: z.string().describe("quote: the quote itself, under 25 words, from a real customer or the brand's own point of view (never invented customer quotes; use sub for who said it, e.g. 'The Buzzbite team'). social: the post text, under 35 words, written like a sharp post. Empty for other templates."),
-  items: z.array(z.object({ title: z.string(), detail: z.string() })).describe("list: 3-4 items. versus: exactly 2, title is the column label (Myth / Fact, Before / After, Usually / With us) and detail the text, under 16 words. note: 3-5 short lines in title, detail empty. Empty for other templates."),
+  items: z.array(z.object({ title: z.string(), detail: z.string() })).describe("list: 3-4 items. versus: exactly 2, title is the column label (Myth / Fact, Before / After, Usually / With us) and detail the text, under 16 words. note: 3-5 short lines in title, detail empty. Empty for other templates. magazine: 2-3 cover lines. ticket: 2-4 label/value rows. receipt: 3-6 line items with a wry price. sticky: 3 notes. timeline: 3-5 moments. search: 3-4 suggestions. poll: 2-3 options."),
   bubbles: z.array(z.object({ fromCustomer: z.boolean(), text: z.string() })).describe("chat only."),
   lines: z.array(z.string()).describe("video/motion: 2-3 short lines that appear one by one."),
   endline: z.string().describe("motion only: closing line on the end card."),
@@ -295,7 +305,7 @@ export type Post = {
 
 /** True when the post exports as an MP4. */
 /** Graphic designs that can also go out as a short animation. */
-export const ANIMATABLE = new Set<TemplateId>(["statement", "stat", "list", "chat", "poster", "quote", "versus", "note", "social"]);
+export const ANIMATABLE = new Set<TemplateId>(["statement", "stat", "list", "chat", "poster", "quote", "versus", "note", "social", "ticket", "receipt", "sticky", "bigword", "timeline", "search", "poll"]);
 export const isAnimated = (spec: PostSpec) => !!spec.animated && ANIMATABLE.has(spec.template);
 export const isVideoPost = (spec: PostSpec) => spec.template === "motion" || spec.template === "video" || spec.template === "reel" || spec.template === "explainer" || isAnimated(spec);
 export const isExplainer = (spec: PostSpec) => spec.template === "explainer";
