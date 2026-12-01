@@ -1,4 +1,5 @@
 import "server-only";
+import { designInSeason, seasonNotes } from "./seasons";
 import { planPosts, writeExplainer, writeSeries, type PostDraft, type UploadOption } from "./ai";
 import {
   createPost, unusedUploads, finishMedia, getPost, insertMedia, latestTrendReport, listPendingMedia, listPostsBetween, recentPostTitles, updatePost, updateBrand,
@@ -76,7 +77,7 @@ export async function fillDates(brandIn: Brand, from: string, to: string, limit 
     recentTitles: await recentPostTitles(brand.id),
     trends: trends ? `${trends.summary}\n${trends.items.slice(0, 8).map((i) => `- ${i.title}: ${i.whyNow}`).join("\n")}` : "",
     today: todayLong(),
-    results: [await performanceNotes(brand.id), await designNotes(brand.id)].filter(Boolean).join("\n\n"),
+    results: [await performanceNotes(brand.id), await designNotes(brand.id), seasonNotes(batch, brand.settings.tz)].filter(Boolean).join("\n\n"),
   });
   const taken = new Set<string>();
   for (const d of drafts) {
@@ -97,6 +98,7 @@ export async function savePost(brand: Brand, draft: PostDraft, date: string | nu
   const { useUpload: _ignored, ...clean } = draft;
   void _ignored;
   let spec: PostSpec = { ...clean.spec, explainer: { chapters: [], beats: [] }, media: null, clip: null };
+  if (!designInSeason(spec.template, date, brand.settings.tz)) spec = { ...spec, template: spec.items.length >= 3 ? "list" : "statement" };
   if (spec.template === "explainer") {
     try {
       spec.explainer = await writeExplainer(brand.profile, { title: clean.title, headline: spec.headline, cta: spec.cta, brief: spec.explainerBrief, caption: clean.instagram });

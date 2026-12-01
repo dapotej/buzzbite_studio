@@ -1,4 +1,5 @@
 import "server-only";
+import { SEASONAL_DESIGNS } from "./seasons";
 import { neon } from "@neondatabase/serverless";
 import { requireSession } from "./accounts";
 import { noteAlert, resolveAlerts } from "./alerts";
@@ -28,7 +29,9 @@ const day = (v: unknown) => (v == null ? null : v instanceof Date ? v.toISOStrin
 const NEW_DESIGNS = { calm: ["magazine", "polaroid", "timeline", "receipt", "search"], bold: ["sticky", "bigword", "search", "poll", "ticket"] } as const;
 const IDEA_DESIGNS = { calm: ["letter", "postcard", "calendar", "newspaper", "gifttag", "venn"], bold: ["nowplaying", "forecast", "venn", "gifttag", "calendar", "postcard"] } as const;
 function withNewDesigns(look: BrandProfile["look"]): BrandProfile["look"] {
-  return withIdeaDesigns(withFirstBatch(look));
+  const l = withIdeaDesigns(withFirstBatch(look));
+  // Seasonal designs are offered only in season, so they never sit in a brand's everyday set.
+  return l.templates?.some((t) => SEASONAL_DESIGNS.has(t)) ? { ...l, templates: l.templates.filter((t) => !SEASONAL_DESIGNS.has(t)) } : l;
 }
 /** The idea-led designs (letter, postcard, forecast…): five that suit the look. */
 function withIdeaDesigns(look: BrandProfile["look"]): BrandProfile["look"] {

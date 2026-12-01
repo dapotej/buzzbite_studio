@@ -1,3 +1,4 @@
+import { seasonNotes } from "@/lib/seasons";
 import { designNotes } from "@/lib/designs";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -24,7 +25,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const brand = await getBrand(id);
   if (!brand) return notFound();
   const brandWithSeries = await withSeries(brand);
-  const fresh = await designNotes(brand.id);
+  let fresh = await designNotes(brand.id);
   const body = Body.parse(await req.json());
   const { brief, format } = body;
   const chosen = body.mediaId ? await getMediaRow(body.mediaId) : null;
@@ -34,6 +35,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const today = new Date().toISOString().slice(0, 10);
   const until = new Date(Date.now() + 60 * 86400_000).toISOString().slice(0, 10);
   const date = body.date ?? (await emptyDates(brand, today, until))[0] ?? today;
+  fresh = [fresh, seasonNotes([date], brand.settings.tz)].filter(Boolean).join("\n\n");
   const sameDay = await listPostsBetween(id, date, date);
   const formatNote = format === "photo" ? " Use a photo template." : format === "video" ? " Use the video template." : format === "reel" ? " Use the reel template: 3-4 scenes with voice-over and a music brief." : format === "carousel" ? " Use the carousel template with 5-8 slides." : format === "graphic" ? " Use a graphic template (no photo)."
     : format === "explainer" ? " Make this an explainer (template explainer): fill explainerBrief with what the 15-30 second explainer covers and in what order (its stages, the product or social screens worth showing, numbers from the brand facts, tips); the script is written from it next. Headline is its title; cta is the end card line."

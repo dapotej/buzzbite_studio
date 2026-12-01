@@ -1,4 +1,5 @@
 import "server-only";
+import { marketOf, type Market } from "./seasons";
 
 // Image models fall back to the same "default" face when a prompt only says "a woman" or "a
 // business owner", so photos for different brands end up with near-identical people. When a photo
@@ -11,13 +12,6 @@ const GROUP = /\b(people|team|staff|crowd|friends|family|couple|colleagues|custo
 
 const pick = <T,>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
 
-type Market = "west-africa" | "uk" | "north-america" | "global";
-function marketOf(tz: string): Market {
-  if (/^Africa\/(Lagos|Accra|Abidjan|Dakar|Porto-Novo|Lome|Freetown)/.test(tz)) return "west-africa";
-  if (/^Europe\/(London|Dublin)/.test(tz)) return "uk";
-  if (/^America\/(New_York|Chicago|Denver|Los_Angeles|Toronto|Vancouver|Phoenix)/.test(tz)) return "north-america";
-  return "global";
-}
 
 const BACKGROUND: Record<Market, readonly string[]> = {
   "west-africa": ["Nigerian", "Nigerian", "Nigerian", "Ghanaian", "Nigerian of Yoruba heritage", "Nigerian of Igbo heritage", "Nigerian of Hausa heritage"],

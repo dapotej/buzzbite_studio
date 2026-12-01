@@ -1,3 +1,4 @@
+import { designInSeason, seasonalDesignsFor } from "@/lib/seasons";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { revisePost, writeExplainer } from "@/lib/ai";
@@ -64,10 +65,11 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   let tried: string[] = post.spec.triedDesigns ?? [];
   if (action === "different_design") {
     const moving = new Set<TemplateId>(["reel", "explainer", "video", "motion", "carousel"]);
-    const fits = (t: TemplateId) => !moving.has(t) && (!TEMPLATES[t].usesPhoto || !!post.spec.media?.url) && (t !== "tree" || (post.publish_on ?? new Date().toISOString()).slice(5, 7) === "12");
-    // The Christmas tree joins every brand's set for December posts.
-    const december = (post.publish_on ?? new Date().toISOString()).slice(5, 7) === "12";
-    const own = [...brand.profile.look.templates, ...(december ? (["tree"] as TemplateId[]) : [])].filter(fits);
+    const tz = brand.settings.tz;
+    const fits = (t: TemplateId) => !moving.has(t) && (!TEMPLATES[t].usesPhoto || !!post.spec.media?.url) && designInSeason(t, post.publish_on, tz);
+    // Seasonal designs (Christmas, Valentine's...) join every brand's set while they're in season for its audience.
+    const seasonal = seasonalDesignsFor([post.publish_on ?? new Date().toISOString().slice(0, 10)], tz);
+    const own = [...new Set([...brand.profile.look.templates, ...seasonal])].filter(fits);
     const pool = own.length >= 3 ? own : TEMPLATE_IDS.filter(fits);
     const seen = new Set([...tried, post.spec.template]);
     let fresh = pool.filter((t) => !seen.has(t));
