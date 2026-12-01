@@ -1,6 +1,7 @@
 import "server-only";
 import { neon } from "@neondatabase/serverless";
-import { sendEmail } from "./email";
+import { sendEmailDetailed } from "./email";
+import { renderEmail } from "./emailTemplate";
 import type { Post } from "./types";
 
 // Alerts: things that went wrong while no one was watching (a photo that failed, a post that
@@ -65,5 +66,9 @@ export const appUrl = () => (process.env.APP_URL || "https://app.buzzbite.io").r
 async function emailOwners(workspaceId: string, subject: string, text: string) {
   const rows = await client()`select u.email from workspace_members m join users u on u.id = m.user_id where m.workspace_id = ${workspaceId}`;
   const to = rows.map((r) => r.email as string);
-  if (to.length) await sendEmail(to, subject, text);
+  if (!to.length) return;
+  // Branded, with the post's link as a button when the text ends with one.
+  const link = text.match(/(https?:\/\/\S+)\s*$/)?.[1];
+  const mail = renderEmail({ subject, preheader: text.slice(0, 120), kicker: "Needs attention", heading: subject, paras: (link ? text.slice(0, text.lastIndexOf(link)) : text).trim().split(/\n{2,}/).map((p) => p.replace(/\n/g, " ")), ...(link ? { button: { label: "Open Buzzbite", url: link } } : {}) });
+  await sendEmailDetailed(to, subject, mail.text, mail.html);
 }

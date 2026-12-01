@@ -1,40 +1,42 @@
+import { getSession } from "@/lib/accounts";
 import { emailStats, unsubscribedCount } from "@/lib/admin";
 import { emailConfigured, emailProvider } from "@/lib/email";
-import { PageHead, Panel, Stat, ago } from "../_parts/PageHead";
-import { TestEmail } from "../_parts/TestEmail";
+import { renderEmail, sampleEmails } from "@/lib/lifecycle";
+import { PLANS, currencyForCountry, formatPrice, providerForCountry } from "@/lib/plans";
+import { EmailGallery, type GalleryItem } from "../_parts/EmailGallery";
+import { PageHead, Stat } from "../_parts/PageHead";
 
 export const metadata = { title: "Emails" };
 
-const NAMES: Record<string, string> = {
-  welcome: "Welcome", "finish-setup": "Finish set-up", "connect-accounts": "Connect accounts", "posts-ready": "Posts ready",
-  "first-week": "First week", "trial-3-days": "Trial ends in 3 days", "trial-1-day": "Trial ends tomorrow", "trial-ended": "Trial ended",
-  "comeback-20": "Come back, 20% off", "plan-started": "Plan started", "plan-changed": "Plan changed", "plan-cancel": "Plan cancelled",
+// email_log keys → the gallery's sample keys, to show how many of each went out.
+const LOGGED: Record<string, string> = {
+  welcome: "welcome", "finish-setup": "finishSetup", "connect-accounts": "connectAccounts", "posts-ready": "postsReady", "first-week": "firstWeek",
+  "trial-3-days": "trialEndsSoon", "trial-1-day": "trialEndsTomorrow", "trial-ended": "trialEnded", "comeback-20": "comeback",
+  "plan-started": "planStarted", "plan-changed": "planChanged", "plan-cancel": "planCancelled",
 };
 
-/** The lifecycle emails: how many of each went out, and samples to check them. */
+/** Every email Buzzbite sends, previewed with example content, and how many of each went out. */
 export default async function Emails() {
+  const s = (await getSession())!;
   const [stats, unsub] = await Promise.all([emailStats(), unsubscribedCount()]);
-  const total30 = stats.reduce((n, s) => n + s.last30, 0);
+  const sent = new Map<string, number>();
+  for (const st of stats) if (LOGGED[st.email]) sent.set(LOGGED[st.email], (sent.get(LOGGED[st.email]) ?? 0) + st.sent);
+  const price = formatPrice(PLANS.starter, currencyForCountry(s.workspace.country, providerForCountry(s.workspace.country)));
+  const items: GalleryItem[] = sampleEmails({ name: s.user.name, workspace: "Beamer Coffee", price }).map((x) => ({
+    key: x.key, name: x.name, when: x.when, group: x.group, subject: x.email.subject, preheader: x.email.preheader,
+    html: renderEmail(x.email, x.email.nudge ? "https://app.buzzbite.io/api/public/unsubscribe" : undefined).html, sent: sent.get(x.key) ?? 0,
+  }));
+  const total30 = stats.reduce((n, st) => n + st.last30, 0);
   return (
     <>
-      <PageHead title="Emails" sub="Welcome, onboarding nudges, trial reminders and billing emails. Each goes to a workspace once." />
+      <PageHead title="Emails" sub="Every email Buzzbite sends, with example content. Onboarding and trial emails go to each workspace once." />
       <div className="adm-stats">
         <Stat label="Sending" value={emailConfigured() ? (emailProvider() === "zoho" ? "Zoho" : "Resend") : "Off"} tone={emailConfigured() ? "good" : "bad"} note={emailConfigured() ? "connected" : "set ZOHO_SEND_TOKEN in Vercel"} />
-        <Stat label="Sent, last 30 days" value={total30} />
+        <Stat label="Lifecycle emails, last 30 days" value={total30} />
+        <Stat label="Templates" value={items.length} note="all in the Buzzbite design" />
         <Stat label="Unsubscribed from tips" value={unsub} note="still get account and billing emails" />
       </div>
-      <Panel title="Send yourself a sample" sub="Goes to your own address, through the real sending set-up. Check it lands in the inbox, not spam.">
-        <TestEmail />
-      </Panel>
-      <Panel title="What's gone out" flush>
-        <table className="adm-table">
-          <thead><tr><th>Email</th><th className="num">Last 30 days</th><th className="num">All time</th><th>Last sent</th></tr></thead>
-          <tbody>
-            {stats.map((s) => <tr key={s.email}><td>{NAMES[s.email] ?? s.email}</td><td className="num">{s.last30}</td><td className="num">{s.sent}</td><td>{ago(s.last_sent)}</td></tr>)}
-            {!stats.length && <tr><td colSpan={4} className="adm-empty">None sent yet.</td></tr>}
-          </tbody>
-        </table>
-      </Panel>
+      <EmailGallery items={items} />
     </>
   );
 }

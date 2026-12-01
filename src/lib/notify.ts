@@ -1,7 +1,7 @@
 import "server-only";
 import { neon } from "@neondatabase/serverless";
-import { appUrl } from "./alerts";
-import { emailConfigured, sendEmail } from "./email";
+import { emailConfigured, sendEmailDetailed } from "./email";
+import { EMAILS, renderEmail } from "./lifecycle";
 
 // Notifications: what happened while you were away. Shown under the bell in the app and sent
 // as one email a day (when email is set up). Written by webhooks and the daily check too, so
@@ -39,7 +39,8 @@ export async function notifyWorkspace(workspaceId: string, n: { kind: NoteKind; 
       on conflict (workspace_id, dedupe) where dedupe is not null do nothing returning id`;
     if (!rows.length) return; // already told
     const to = (await client()`select u.email from workspace_members m join users u on u.id = m.user_id where m.workspace_id = ${workspaceId}`).map((r) => r.email as string);
-    if (to.length && (await sendEmail(to, n.title, `${n.body ?? ""}\n\n${appUrl()}${n.link ?? ""}`))) {
+    const mail = renderEmail(EMAILS.notice(n.title, n.body ?? "", n.link || undefined));
+    if (to.length && (await sendEmailDetailed(to, n.title, mail.text, mail.html)).ok) {
       await client()`update notifications set emailed_at = now() where id = ${rows[0].id as string}`;
     }
   } catch (e) {
@@ -71,7 +72,7 @@ export async function markAllRead(workspaceId: string): Promise<void> {
 export async function sendDigests(): Promise<number> {
   if (!emailConfigured()) return 0;
   const rows = await client()`
-    select n.id, n.workspace_id, n.title, n.body, n.link, b.name as brand_name from notifications n left join brands b on b.id = n.brand_id
+    select n.id, n.workspace_id, n.kind, n.title, n.body, n.link, b.name as brand_name from notifications n left join brands b on b.id = n.brand_id
     where n.read_at is null and n.emailed_at is null and n.created_at > now() - interval '2 days' order by n.created_at`;
   const byWs = new Map<string, typeof rows>();
   for (const r of rows) byWs.set(r.workspace_id as string, [...(byWs.get(r.workspace_id as string) ?? []), r]);
@@ -79,9 +80,9 @@ export async function sendDigests(): Promise<number> {
   for (const [ws, notes] of byWs) {
     const to = (await client()`select u.email from workspace_members m join users u on u.id = m.user_id where m.workspace_id = ${ws}`).map((r) => r.email as string);
     if (!to.length) continue;
-    const lines = notes.map((n) => `• ${n.brand_name ? `${n.brand_name}: ` : ""}${n.title}${n.body ? `\n  ${n.body}` : ""}${n.link ? `\n  ${n.link.startsWith("http") ? n.link : appUrl() + n.link}` : ""}`);
-    const ok = await sendEmail(to, notes.length === 1 ? `Buzzbite: ${notes[0].title}` : `Buzzbite: ${notes.length} updates`,
-      `Here's what happened on Buzzbite:\n\n${lines.join("\n\n")}\n\nOpen Buzzbite: ${appUrl()}/notifications`);
+    const e = EMAILS.digest(notes.map((n) => ({ brand: n.brand_name as string | null, title: n.title as string, body: (n.body as string) || undefined, link: (n.link as string) || undefined, kind: n.kind as string })));
+    const mail = renderEmail(e);
+    const ok = (await sendEmailDetailed(to, e.subject, mail.text, mail.html)).ok;
     if (ok) {
       await client()`update notifications set emailed_at = now() where id = any(${notes.map((n) => n.id as string)})`;
       sent++;

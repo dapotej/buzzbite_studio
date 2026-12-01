@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { AuthShell } from "@/components/AuthShell";
 import { findUserByEmail } from "@/lib/accounts";
 import { appUrl } from "@/lib/alerts";
-import { emailConfigured, sendEmail } from "@/lib/email";
+import { emailConfigured, sendEmailDetailed } from "@/lib/email";
+import { EMAILS, renderEmail } from "@/lib/lifecycle";
 import { LIMITS, RESET_LINK_HOURS, clientIp, createResetToken, limited, noteAttempt } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
@@ -21,8 +22,8 @@ async function requestReset(formData: FormData) {
     const user = await findUserByEmail(email);
     if (user) {
       const token = await createResetToken(user.id);
-      await sendEmail(user.email, "Reset your Buzzbite password",
-        `Someone asked to reset the password for your Buzzbite account.\n\nChoose a new password here (the link works once, for ${RESET_LINK_HOURS} hours):\n${appUrl()}/reset?token=${token}\n\nIf it wasn't you, ignore this email. Your password stays the same.`);
+      const mail = renderEmail(EMAILS.passwordReset(`${appUrl()}/reset?token=${token}`, RESET_LINK_HOURS));
+      await sendEmailDetailed(user.email, "Reset your Buzzbite password", mail.text, mail.html);
     }
   }
   redirect("/forgot?sent=1");

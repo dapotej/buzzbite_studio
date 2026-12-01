@@ -24,8 +24,14 @@ function fromAddress(): { name: string; address: string } {
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-/** The plain-text email as simple HTML: paragraphs, line breaks and clickable links. */
-function toHtml(text: string): string {
+import { renderEmail } from "./emailTemplate";
+
+/** A plain-text email in the branded template (for any email sent without its own design). */
+function toHtml(text: string, subject = "Buzzbite"): string {
+  return renderEmail({ subject, preheader: text.slice(0, 120), kicker: "Buzzbite", heading: subject, paras: text.split(/\n{2,}/).map((p) => p.replace(/\n/g, " ")) }).html;
+}
+/** The plain-text email as simple HTML (no longer used; kept for reference). */
+export function plainHtml(text: string): string {
   const paras = text.split(/\n{2,}/).map((p) =>
     `<p style="margin:0 0 14px">${esc(p).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" style="color:#5B26CF">${u}</a>`).replace(/\n/g, "<br>")}</p>`);
   return `<div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;color:#15171C;max-width:560px">${paras.join("")}<p style="margin:24px 0 0;color:#646B78;font-size:13px">Buzzbite · Your social media. Taken care of.</p></div>`;
@@ -44,7 +50,7 @@ async function sendZoho(to: string[], subject: string, text: string, html?: stri
       to: to.map((address) => ({ email_address: { address } })),
       subject,
       textbody: text,
-      htmlbody: html ?? toHtml(text),
+      htmlbody: html ?? toHtml(text, subject),
     }),
     signal: AbortSignal.timeout(15_000),
   });
@@ -58,7 +64,7 @@ async function sendResend(to: string[], subject: string, text: string, html?: st
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, "content-type": "application/json" },
-    body: JSON.stringify({ from: `${f.name} <${f.address}>`, to, subject, text, html: html ?? toHtml(text) }),
+    body: JSON.stringify({ from: `${f.name} <${f.address}>`, to, subject, text, html: html ?? toHtml(text, subject) }),
     signal: AbortSignal.timeout(10_000),
   });
   if (res.ok) return { ok: true };

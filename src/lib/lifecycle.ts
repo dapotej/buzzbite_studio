@@ -10,104 +10,9 @@ import { PLANS, currencyForCountry, formatPrice, providerForCountry, type PlanId
 // "Nudges" (tips and reminders) carry an unsubscribe link; account and billing emails always send.
 
 const sql = () => neon(process.env.DATABASE_URL!);
-// Brand (matches buzzbite.io): near-black ink, purple, violet, lime buttons, lilac-white paper.
-const INK = "#0C0A14";
-const TEXT = "#17122A";
-const MID = "#4A4366";
-const DIM = "#8E84AE";
-const PURPLE = "#5B26CF";
-const VIOLET = "#A88BF0";
-const LIME = "#D6FF4F";
-const LILAC = "#DED4F5";
-const PAPER = "#F7F5FF";
-const LINE = "#E4DEF5";
-const WORDMARK = "https://buzzbite.io/assets/wordmark-white.png";
-const DISPLAY = "'Bricolage Grotesque','Arial Black',Helvetica,Arial,sans-serif";
-const BODY = "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 export const COMEBACK_CODE = "COMEBACK20";
-
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
-export type Email = {
-  subject: string; preheader: string;
-  /** Small pill above the headline, e.g. "Welcome". */
-  kicker: string;
-  /** The headline; `accent` is its second part, shown in violet (as on the website). */
-  heading: string; accent?: string;
-  paras: string[];
-  /** A checklist (e.g. what a plan includes). */
-  checks?: string[];
-  /** Numbered steps, each with a bold title. */
-  steps?: { title: string; text: string }[];
-  /** One standout fact: a date, a code, a plan. */
-  highlight?: { label: string; value: string };
-  button?: { label: string; url: string };
-  after?: string[];
-  nudge?: boolean;
-};
-
-// ---------- template ----------
-/** Bold markup in copy: **text**. Everything else is escaped. */
-const md = (s: string) => esc(s).replace(/\*\*(.+?)\*\*/g, `<strong style="color:${TEXT};font-weight:700">$1</strong>`);
-
-export function renderEmail(e: Email, unsubscribeUrl?: string): { html: string; text: string } {
-  const p = (s: string) => `<p style="margin:0 0 16px;font-family:${BODY};font-size:16px;line-height:1.6;color:${MID}">${md(s)}</p>`;
-  const steps = e.steps?.length
-    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 20px">${e.steps.map((st, i) => `
-        <tr><td valign="top" width="44" style="padding:0 0 14px">
-          <div style="width:32px;height:32px;border-radius:16px;background:${LILAC};color:${PURPLE};font-family:${DISPLAY};font-weight:800;font-size:16px;line-height:32px;text-align:center">${i + 1}</div>
-        </td><td valign="top" style="padding:4px 0 14px;font-family:${BODY};font-size:16px;line-height:1.55;color:${MID}">
-          <strong style="color:${TEXT}">${esc(st.title)}</strong>${st.text ? `<br>${md(st.text)}` : ""}
-        </td></tr>`).join("")}</table>`
-    : "";
-  const checks = e.checks?.length
-    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px">${e.checks.map((c) => `
-        <tr><td valign="top" width="36" style="padding:0 0 10px"><div style="width:24px;height:24px;border-radius:12px;background:${LIME};color:${INK};font-family:${BODY};font-weight:700;font-size:13px;line-height:24px;text-align:center">&#10003;</div></td>
-        <td valign="top" style="padding:2px 0 10px;font-family:${BODY};font-size:16px;line-height:1.5;color:${TEXT};font-weight:600">${esc(c)}</td></tr>`).join("")}</table>`
-    : "";
-  const highlight = e.highlight
-    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 22px"><tr><td style="background:${PAPER};border:1px solid ${LINE};border-radius:14px;padding:16px 18px">
-        <div style="font-family:${BODY};font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:${DIM};font-weight:600">${esc(e.highlight.label)}</div>
-        <div style="font-family:${DISPLAY};font-size:24px;font-weight:800;color:${PURPLE};margin-top:4px;letter-spacing:-.01em">${esc(e.highlight.value)}</div>
-      </td></tr></table>`
-    : "";
-  const button = e.button
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 24px"><tr><td style="border-radius:999px;background:${LIME}">
-        <a href="${esc(e.button.url)}" style="display:inline-block;padding:15px 28px;font-family:${BODY};font-size:16px;font-weight:700;color:${INK};text-decoration:none;border-radius:999px">${esc(e.button.label)} &rarr;</a>
-      </td></tr></table>`
-    : "";
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light">
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
-<title>${esc(e.subject)}</title></head>
-<body style="margin:0;padding:0;background:${PAPER}">
-<span style="display:none;max-height:0;overflow:hidden;opacity:0;color:${PAPER}">${esc(e.preheader)}&#8199;&#65279;&#847;&#8199;&#65279;&#847;</span>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${PAPER}"><tr><td align="center" style="padding:24px 12px 32px">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:580px">
-    <tr><td style="background:${INK};border-radius:22px 22px 0 0;padding:28px 30px 34px">
-      <img src="${WORDMARK}" width="132" alt="Buzzbite" style="display:block;height:auto;border:0;margin:0 0 30px">
-      <span style="display:inline-block;border:1px solid #3A2C66;border-radius:999px;padding:5px 12px;font-family:${BODY};font-size:13px;font-weight:600;color:#ffffff">
-        <span style="display:inline-block;width:7px;height:7px;border-radius:4px;background:${LIME};margin-right:7px;vertical-align:1px"></span>${esc(e.kicker)}</span>
-      <h1 style="margin:18px 0 0;font-family:${DISPLAY};font-size:34px;line-height:1.05;letter-spacing:-.03em;font-weight:800;color:#ffffff">${esc(e.heading)}${e.accent ? ` <span style="color:${VIOLET}">${esc(e.accent)}</span>` : ""}</h1>
-    </td></tr>
-    <tr><td style="background:#ffffff;border-radius:0 0 22px 22px;padding:30px 30px 26px;border:1px solid ${LINE};border-top:0">
-      ${e.paras.map(p).join("")}${checks}${steps}${highlight}${button}${(e.after ?? []).map(p).join("")}
-      <p style="margin:6px 0 0;font-family:${BODY};font-size:16px;line-height:1.6;color:${TEXT};font-weight:600">The Buzzbite team</p>
-    </td></tr>
-    <tr><td style="padding:20px 8px 0;font-family:${BODY};font-size:12px;line-height:1.7;color:${DIM}">
-      <strong style="color:${MID}">Buzzbite</strong> · Your social media. Taken care of. · <a href="https://buzzbite.io" style="color:${PURPLE};text-decoration:none">buzzbite.io</a><br>
-      Questions? Just reply to this email.${unsubscribeUrl ? ` · <a href="${esc(unsubscribeUrl)}" style="color:${DIM}">Unsubscribe from tips and reminders</a>` : ""}
-    </td></tr>
-  </table>
-</td></tr></table></body></html>`;
-  const plain = (x: string) => x.replace(/\*\*(.+?)\*\*/g, "$1");
-  const text = [`${e.heading}${e.accent ? ` ${e.accent}` : ""}`, "", ...e.paras.map(plain).flatMap((x) => [x, ""]),
-    ...(e.steps ?? []).flatMap((st, i) => [`${i + 1}. ${st.title}${st.text ? `: ${plain(st.text)}` : ""}`, ""]),
-    ...(e.checks ?? []).map((c) => `- ${c}`), ...(e.checks?.length ? [""] : []),
-    ...(e.highlight ? [`${e.highlight.label}: ${e.highlight.value}`, ""] : []),
-    ...(e.button ? [`${e.button.label}: ${e.button.url}`, ""] : []), ...(e.after ?? []).map(plain).flatMap((x) => [x, ""]),
-    "The Buzzbite team", "", "Buzzbite · https://buzzbite.io", ...(unsubscribeUrl ? [`Unsubscribe from tips and reminders: ${unsubscribeUrl}`] : [])].join("\n");
-  return { html, text };
-}
+export { renderEmail, type Email } from "./emailTemplate";
+import { renderEmail, type Email } from "./emailTemplate";
 
 // ---------- the emails ----------
 const app = (path = "/") => `${appUrl()}${path}`;
@@ -219,6 +124,31 @@ export const EMAILS = {
     button: { label: "Manage my plan", url: app("/settings#billing") },
     after: ["If something wasn't right, reply and tell us. We read every message."],
   }),
+  digest: (notes: { brand?: string | null; title: string; body?: string; link?: string; kind?: string }[]): Email => ({
+    subject: notes.length === 1 ? `Buzzbite: ${notes[0].title}` : `Buzzbite: ${notes.length} updates`,
+    preheader: notes.slice(0, 2).map((n) => n.title).join(" · "),
+    kicker: "Your updates", heading: notes.length === 1 ? "One update" : `${notes.length} updates`, accent: "from Buzzbite.",
+    paras: ["Here's what happened with your posts:"],
+    updates: notes.map((n) => ({
+      title: `${n.brand ? `${n.brand}: ` : ""}${n.title}`, body: n.body || undefined,
+      link: n.link ? (n.link.startsWith("http") ? n.link : app(n.link)) : undefined,
+      tone: n.kind === "failed" ? "bad" as const : n.kind === "posted" ? "good" as const : "neutral" as const,
+    })),
+    button: { label: "Open Buzzbite", url: app("/notifications") },
+  }),
+  notice: (title: string, body: string, link?: string, kicker = "Account"): Email => ({
+    subject: title, preheader: body.slice(0, 120),
+    kicker, heading: title,
+    paras: body ? body.split(/\n{2,}/) : [],
+    ...(link ? { button: { label: "Open Buzzbite", url: link.startsWith("http") ? link : app(link) } } : {}),
+  }),
+  passwordReset: (url: string, hours: number): Email => ({
+    subject: "Reset your Buzzbite password", preheader: `The link works once, for ${hours} hours.`,
+    kicker: "Password reset", heading: "Choose a new password.", accent: "It takes a moment.",
+    paras: ["Someone asked to reset the password for your Buzzbite account. If it was you, choose a new one here:"],
+    button: { label: "Choose a new password", url },
+    after: [`The link works once, for ${hours} hours. If it wasn't you, ignore this email: your password stays the same.`],
+  }),
   teamInvite: (inviter: string, workspace: string, url: string): Email => ({
     subject: `${inviter} invited you to ${workspace} on Buzzbite`, preheader: "Join the team to review and approve posts.",
     kicker: "You're invited", heading: `Join ${workspace}`, accent: "on Buzzbite.",
@@ -317,4 +247,35 @@ async function ensureComebackCode(): Promise<void> {
   const stripe = await createStripePromo(COMEBACK_CODE, 20, 3, {}).catch((e) => { console.error("comeback code (cards) failed", e); return null; });
   const paystack = await createPaystackDiscountPlans(COMEBACK_CODE, 20).catch((e) => { console.error("comeback code (naira) failed", e); return null; });
   await insertPromo({ code: COMEBACK_CODE, kind: "discount", trial_days: null, percent_off: 20, months: 3, stripe_promotion_code: stripe, paystack_plans: paystack, expires_at: null, max_uses: null, note: "Day-21 come-back email: 20% off the first 3 months" });
+}
+
+// ---------- samples (admin gallery and "send me a sample") ----------
+export type Sample = { key: string; name: string; when: string; group: "Onboarding" | "Trial" | "Billing" | "Account"; email: Email };
+
+/** Every email Buzzbite sends, filled with example content. */
+export function sampleEmails(ctx: { name: string; workspace: string; price: string }): Sample[] {
+  const soon = new Date(Date.now() + 3 * 86400_000).toISOString();
+  const s = (key: string, name: string, when: string, group: Sample["group"], email: Email): Sample => ({ key, name, when, group, email });
+  return [
+    s("welcome", "Welcome", "Straight after sign-up", "Onboarding", EMAILS.welcome(ctx.name)),
+    s("finishSetup", "Finish set-up", "Day 1–4, if no brand yet", "Onboarding", EMAILS.finishSetup()),
+    s("connectAccounts", "Connect accounts", "Day 2–6, if no accounts connected", "Onboarding", EMAILS.connectAccounts("example")),
+    s("postsReady", "Posts ready", "Day 3–8, if posts wait and none approved", "Onboarding", EMAILS.postsReady("example", 6)),
+    s("firstWeek", "First week", "Day 7–9 of the trial", "Onboarding", EMAILS.firstWeek(null, 9)),
+    s("trialEndsSoon", "Trial ends in 3 days", "3 days before the trial ends", "Trial", EMAILS.trialEndsSoon(3, soon, ctx.price)),
+    s("trialEndsTomorrow", "Trial ends tomorrow", "The day before the trial ends", "Trial", EMAILS.trialEndsSoon(1, soon, ctx.price)),
+    s("trialEnded", "Trial ended", "When the trial ends (no accounts connected)", "Trial", EMAILS.trialEnded()),
+    s("comeback", "Come back, 20% off", "7–14 days after the trial ends", "Trial", EMAILS.comeback(COMEBACK_CODE)),
+    s("planStarted", "Plan started", "When someone subscribes", "Billing", EMAILS.planStarted("growth")),
+    s("planChanged", "Plan changed", "When someone changes plan", "Billing", EMAILS.planChanged("agency")),
+    s("planCancelled", "Plan cancelled", "When someone cancels", "Billing", EMAILS.planCancelled(soon)),
+    s("paymentFailed", "Payment failed", "When a renewal can't be charged", "Billing", EMAILS.notice("Your Buzzbite payment didn't go through", "Update your card in Settings → Plan and billing (Manage billing). Posting stops if it can't be paid.", "/settings#billing", "Billing")),
+    s("digest", "Daily updates", "Once a day, when there's news", "Account", EMAILS.digest([
+      { brand: ctx.workspace, title: "Posted: Monday fuel, sorted", kind: "posted", link: "/" },
+      { brand: ctx.workspace, title: "3 new posts to review", body: "Approve them, or ask for changes.", kind: "review", link: "/" },
+      { brand: ctx.workspace, title: "Didn't go out: Weekend offer", body: "Instagram rejected the video. Open it to try again.", kind: "failed", link: "/" },
+    ])),
+    s("teamInvite", "Team invite", "When you invite a teammate", "Account", EMAILS.teamInvite(ctx.name || "A teammate", ctx.workspace, app("/signup"))),
+    s("passwordReset", "Password reset", "When someone asks to reset their password", "Account", EMAILS.passwordReset(app("/reset"), 2)),
+  ];
 }
