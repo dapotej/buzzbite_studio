@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { AuthShell } from "@/components/AuthShell";
 import { PasswordInput } from "@/components/PasswordInput";
 import { countries, isCountry } from "@/lib/countries";
@@ -39,6 +39,7 @@ async function signUp(formData: FormData) {
 
   const existing = await findUserByEmail(email);
   let userId: string;
+  let conversion = "";
   if (existing) {
     // Joining a team with an account you already have: confirm it's you.
     if (invite?.kind !== "team" || !(await verifyPassword(password, existing.password_hash))) back("exists");
@@ -56,9 +57,12 @@ async function signUp(formData: FormData) {
     await noteAttempt(`signup:${ip}`);
     if (promoCode) await redeemPromo(ws.id, promoCode);
     await quietly(sendOnce(ws.id, "welcome", EMAILS.welcome(g("name")), userId));
+    conversion = `registration_completed,trial_started|${ws.id}`;
   }
   if (invite) await useInvite(invite.token);
   await startSession(userId);
+  // Ads measurement: sent from the next page, and only if the visitor accepted marketing cookies.
+  if (conversion) (await cookies()).set("bb_conv", conversion, { path: "/", maxAge: 600, sameSite: "lax", secure: true });
   redirect("/");
 }
 

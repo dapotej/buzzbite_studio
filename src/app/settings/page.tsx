@@ -1,3 +1,4 @@
+import { AdConversion } from "@/components/AdPixel";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -137,9 +138,11 @@ export default async function Settings({ searchParams }: {
   const q = await searchParams;
   let s = await getSession();
   if (!s) redirect("/login?next=/settings");
+  let paidRef = "";
   if (q.billing === "paystack" && q.reference && s.role === "owner") {
-    if (await paystackConfirm(q.reference, s.workspace.id)) s = (await getSession())!;
+    if (await paystackConfirm(q.reference, s.workspace.id)) { s = (await getSession())!; paidRef = q.reference; }
   }
+  if (q.billing === "success") paidRef = s.workspace.billing.subscriptionId || s.workspace.id;
   const host = (await headers()).get("host") ?? "app.buzzbite.io";
   const origin = `${host.startsWith("localhost") ? "http" : "https"}://${host}`;
   const [members, invites, usage] = await Promise.all([listMembers(s.workspace.id), s.role === "owner" ? listOpenInvites(s.workspace.id) : [], usageFor(s.workspace.id)]);
@@ -243,6 +246,7 @@ export default async function Settings({ searchParams }: {
 
       <section className="card stack" id="billing">
         <h2>Plan and billing</h2>
+        {paidRef && <AdConversion event="subscription_created" id={paidRef} />}
         {q.billing === "success" && <p className="notice" role="status">Thanks. Your plan is being activated; it can take a minute to show here.</p>}
         <div className="row" style={{ justifyContent: "space-between" }}>
           <div>
