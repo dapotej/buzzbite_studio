@@ -16,6 +16,8 @@ const USES: Record<TemplateId, TextKey[]> = {
   quote: ["kicker", "quote", "sub"], split: ["kicker", "headline", "sub"], versus: ["kicker", "headline"], note: ["headline"], social: ["quote", "sub"], explainer: ["headline", "cta"],
   magazine: ["kicker", "headline", "sub"], polaroid: ["kicker", "headline", "sub"], ticket: ["kicker", "headline", "big", "bigLabel", "sub"], receipt: ["kicker", "headline", "big", "bigLabel", "sub"],
   sticky: ["kicker", "headline"], bigword: ["kicker", "big", "headline", "sub"], timeline: ["kicker", "headline"], search: ["kicker", "headline", "sub"], poll: ["kicker", "headline", "sub"],
+  letter: ["kicker", "quote", "sub"], gifttag: ["kicker", "headline", "sub"], tree: ["kicker", "headline"], postcard: ["kicker", "headline", "sub", "big", "note"],
+  nowplaying: ["kicker", "headline", "sub"], calendar: ["kicker", "big", "bigLabel", "headline", "sub"], forecast: ["kicker", "headline", "sub"], venn: ["kicker", "headline", "big", "sub"], newspaper: ["kicker", "headline", "sub"],
 };
 
 /** Edits the words on a post's design. Changes preview live; Save stores them. */

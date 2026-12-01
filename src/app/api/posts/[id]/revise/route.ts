@@ -63,8 +63,10 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   let tried: string[] = post.spec.triedDesigns ?? [];
   if (action === "different_design") {
     const moving = new Set<TemplateId>(["reel", "explainer", "video", "motion", "carousel"]);
-    const fits = (t: TemplateId) => !moving.has(t) && (!TEMPLATES[t].usesPhoto || !!post.spec.media?.url);
-    const own = brand.profile.look.templates.filter(fits);
+    const fits = (t: TemplateId) => !moving.has(t) && (!TEMPLATES[t].usesPhoto || !!post.spec.media?.url) && (t !== "tree" || (post.publish_on ?? new Date().toISOString()).slice(5, 7) === "12");
+    // The Christmas tree joins every brand's set for December posts.
+    const december = (post.publish_on ?? new Date().toISOString()).slice(5, 7) === "12";
+    const own = [...brand.profile.look.templates, ...(december ? (["tree"] as TemplateId[]) : [])].filter(fits);
     const pool = own.length >= 3 ? own : TEMPLATE_IDS.filter(fits);
     const seen = new Set([...tried, post.spec.template]);
     let fresh = pool.filter((t) => !seen.has(t));
@@ -72,7 +74,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     design = fresh[Math.floor(Math.random() * fresh.length)] ?? null;
   }
   const ask = design
-    ? `Redesign this post as the "${TEMPLATES[design].name}" design (template ${design}). ${TEMPLATES[design].guide} Keep the message and topic; rewrite the words on the design so they suit it. Keep the photo (newPhoto false).`
+    ? `Redesign this post as the "${TEMPLATES[design].name}" design (template ${design}). ${TEMPLATES[design].guide} Keep the topic and what the post is saying, but reimagine it for this design: don't carry over the old structure (a list can become a letter, a forecast, a single bold line or a story). Be inventive and specific to the brand. Rewrite the captions to match. Keep the photo (newPhoto false).`
     : action ? QUICK[action] : instruction;
   if (!ask || ask.length < 3) return NextResponse.json({ error: "Say what to change." }, { status: 400 });
   const r = await revisePost(brand.profile, post, ask);

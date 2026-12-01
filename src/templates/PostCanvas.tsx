@@ -412,6 +412,148 @@ export function PostCanvas({ brand, spec, logoOnLight, logoOnDark, animate = tru
         </div>
         {foot(onBg)}
       </>);
+    case "letter":
+      return wrap(`${bgClass} bl-letter`, <>
+        <div className="bl-grid" />
+        <div className="bl-lt">
+          <div className="bl-lt-paper">
+            <p className="bl-lt-to">{spec.kicker || "Dear you,"}</p>
+            <p className="bl-lt-body"><Md text={spec.quote || spec.headline} /></p>
+            {spec.sub && <p className="bl-lt-from">{spec.sub}</p>}
+          </div>
+          <div className="bl-lt-env" aria-hidden="true" />
+        </div>
+        {foot(onBg)}
+      </>);
+    case "gifttag":
+      return wrap(`${bgClass} bl-gift`, <>
+        <div className="bl-grid" />
+        <div className="bl-gt-ribbon" aria-hidden="true" /><div className="bl-gt-string" aria-hidden="true" />
+        <div className="bl-gt">
+          <i className="bl-gt-hole" aria-hidden="true" />
+          {spec.kicker && <p className="bl-gt-to">{spec.kicker}</p>}
+          <h1 className="bl-gt-h"><Md text={spec.headline} /></h1>
+          {spec.sub && <p className="bl-gt-from">{spec.sub}</p>}
+        </div>
+        {foot(onBg)}
+      </>);
+    case "tree": {
+      const balls = spec.items.slice(0, 5);
+      return wrap(`${bgClass} bl-tree`, <>
+        <div className="bl-grid" />
+        <div className="bl-body">
+          <Kicker text={spec.kicker} />
+          <h1 className="bl-h bl-h-m" style={{ marginTop: 26 }}><Md text={spec.headline} /></h1>
+        </div>
+        <div className="bl-tr" aria-hidden="true">
+          <span className="bl-tr-star">★</span>
+          <i className="bl-tr-l bl-tr-1" /><i className="bl-tr-l bl-tr-2" /><i className="bl-tr-l bl-tr-3" /><i className="bl-tr-trunk" />
+        </div>
+        <div className="bl-tr-balls">
+          {balls.map((b, i) => <div key={i} className={`bl-tr-b bl-tr-b${i + 1}`}><i style={{ background: `var(--s${(i % 4) + 1})` }} /><span>{b.title}</span></div>)}
+        </div>
+        {foot(onBg)}
+      </>);
+    }
+    case "postcard":
+      return wrap(`${bgClass} bl-postcard`, <>
+        <div className="bl-grid" />
+        <div className="bl-pc">
+          <div className="bl-pc-left">
+            {spec.kicker && <span className="bl-pc-kicker">{spec.kicker}</span>}
+            <p className="bl-pc-msg"><Md text={spec.headline} /></p>
+            {spec.sub && <p className="bl-pc-sign">{spec.sub}</p>}
+          </div>
+          <div className="bl-pc-right">
+            <div className="bl-pc-stamp"><span>{spec.big || brand.name}</span></div>
+            <div className="bl-pc-mark" aria-hidden="true">{brand.name.toUpperCase()} · POST</div>
+            <div className="bl-pc-lines">{[spec.note || "To: you", "", ""].map((l, i) => <span key={i}>{l}</span>)}</div>
+          </div>
+        </div>
+        {foot(onBg)}
+      </>);
+    case "nowplaying":
+      return wrap(`${bgClass} bl-np`, <>
+        <div className="bl-grid" />
+        <div className="bl-np-card">
+          <div className="bl-np-top"><span>{spec.kicker || "Now playing"}</span><span>•••</span></div>
+          <div className="bl-np-art">{spec.media?.url ? <Media spec={spec} animate={animate} className="bl-np-ph" /> : <span>{brand.name.slice(0, 1)}</span>}</div>
+          <h1 className="bl-np-title"><Md text={spec.headline} /></h1>
+          <p className="bl-np-artist">{spec.sub || brand.name}</p>
+          <div className="bl-np-bar"><i /></div>
+          <div className="bl-np-time"><span>1:24</span><span>3:12</span></div>
+          <div className="bl-np-ctrl" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6L18 6v12z" /></svg>
+            <b><svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg></b>
+            <svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18V6l8.5 6z" /></svg>
+          </div>
+          {spec.items.length > 0 && <div className="bl-np-next"><span>Up next</span>{spec.items.slice(0, 2).map((it, i) => <p key={i}>{it.title}</p>)}</div>}
+        </div>
+        {foot(onBg)}
+      </>);
+    case "calendar":
+      return wrap(`${bgClass} bl-calpage`, <>
+        <div className="bl-grid" />
+        <div className="bl-cp">
+          <div className="bl-cp-rings" aria-hidden="true">{Array.from({ length: 6 }, (_, i) => <i key={i} />)}</div>
+          <div className="bl-cp-month">{spec.bigLabel || new Date().toLocaleDateString("en-GB", { month: "long" })}</div>
+          <div className="bl-cp-day">{spec.big || new Date().getDate()}</div>
+          {spec.kicker && <div className="bl-cp-wd">{spec.kicker}</div>}
+          <h1 className="bl-cp-h"><Md text={spec.headline} /></h1>
+          {spec.sub && <p className="bl-cp-sub">{spec.sub}</p>}
+        </div>
+        {foot(onBg)}
+      </>);
+    case "forecast": {
+      const days = spec.items.slice(0, 4);
+      const icon = (i: number) => ["M12 4v2m0 12v2M4 12h2m12 0h2M6.3 6.3l1.4 1.4m8.6 8.6l1.4 1.4M6.3 17.7l1.4-1.4m8.6-8.6l1.4-1.4M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8z", "M7 18a4 4 0 0 1-.6-8A5.5 5.5 0 0 1 17 9.5a3.5 3.5 0 0 1 .5 7z", "M12 3v2M5.6 5.6l1.4 1.4M3 12h2M9 12a3 3 0 0 1 5.2-2M8 19a3.5 3.5 0 0 1 0-7 5 5 0 0 1 9.6 1.5A3 3 0 0 1 17 19z", "M8 14l-1 3m5-3l-1 3m5-3l-1 3M7 12a4 4 0 0 1-.6-8A5.5 5.5 0 0 1 17 3.5a3.5 3.5 0 0 1 .5 7z"][i % 4];
+      return wrap(`${bgClass} bl-forecast`, <>
+        <div className="bl-grid" />
+        <div className="bl-fc">
+          <div className="bl-fc-now">
+            <span className="bl-fc-place">{spec.kicker || "Today's forecast"}</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon(0)} /></svg>
+            <h1 className="bl-fc-h"><Md text={spec.headline} /></h1>
+            {spec.sub && <p className="bl-fc-sub">{spec.sub}</p>}
+          </div>
+          {days.length > 0 && <div className="bl-fc-days">{days.map((d, i) => (
+            <div key={i}><span>{d.title}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon(i + 1)} /></svg><b>{d.detail}</b></div>
+          ))}</div>}
+        </div>
+        {foot(onBg)}
+      </>);
+    }
+    case "venn": {
+      const [a, b] = spec.items;
+      return wrap(`${bgClass} bl-venn`, <>
+        <div className="bl-grid" />
+        <div className="bl-body">
+          <Kicker text={spec.kicker} />
+          <h1 className="bl-h bl-h-m" style={{ marginTop: 26 }}><Md text={spec.headline} /></h1>
+          <div className="bl-vn">
+            <div className="bl-vn-c bl-vn-a"><span>{a?.title}</span></div>
+            <div className="bl-vn-c bl-vn-b"><span>{b?.title}</span></div>
+            <div className="bl-vn-mid">{spec.big || brand.name}</div>
+          </div>
+          {spec.sub && <p className="bl-sub bl-vn-sub"><Md text={spec.sub} /></p>}
+        </div>
+        {foot(onBg)}
+      </>);
+    }
+    case "newspaper":
+      return wrap("bl-light bl-news", <>
+        <div className="bl-nw">
+          <div className="bl-nw-mast">The {brand.name} Times</div>
+          <div className="bl-nw-bar"><span>{spec.kicker || "Special edition"}</span><span>{new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</span></div>
+          <h1 className="bl-nw-h"><Md text={spec.headline} /></h1>
+          {spec.sub && <p className="bl-nw-sub">{spec.sub}</p>}
+          <div className="bl-nw-cols">
+            {spec.media?.url ? <Media spec={spec} animate={animate} className="bl-nw-ph" /> : <div className="bl-nw-ph bl-nw-blank" aria-hidden="true" />}
+            <div className="bl-nw-side">{spec.items.slice(0, 2).map((it, i) => <div key={i}><b>{it.title}</b><p>{it.detail}</p></div>)}</div>
+          </div>
+        </div>
+        {foot("light")}
+      </>);
     case "carousel": {
       const slides = spec.slides.length ? spec.slides : [{ layout: "cover" as const, kicker: spec.kicker, headline: spec.headline, body: spec.sub, big: "" }];
       const i = Math.min(Math.max(0, slide), slides.length - 1);

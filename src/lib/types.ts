@@ -5,6 +5,7 @@ export const TEMPLATE_IDS = [
   "statement", "stat", "list", "chat", "poster", "motion", "carousel", "reel",
   "quote", "split", "versus", "note", "social", "explainer",
   "magazine", "polaroid", "ticket", "receipt", "sticky", "bigword", "timeline", "search", "poll",
+  "letter", "gifttag", "tree", "postcard", "nowplaying", "calendar", "forecast", "venn", "newspaper",
 ] as const;
 export type TemplateId = (typeof TEMPLATE_IDS)[number];
 
@@ -189,6 +190,15 @@ export const TEMPLATES: Record<TemplateId, { name: string; usesPhoto: boolean; v
   timeline: { name: "Timeline", usesPhoto: false, video: false, guide: "A vertical timeline: a headline and 3-5 moments (items: title is the when or step, like '7am', 'Week 1', '2019', 'Step 2'; detail what happens, under 10 words). For journeys, how it works, a day in the life and the brand's story." },
   search: { name: "Search bar", usesPhoto: false, video: false, guide: "A search box with the query typed in (headline: what the audience would really search, lower case, no asterisks) and 3-4 suggestions dropping down (items: title only), with an optional answer line (sub). For the questions customers really ask." },
   poll: { name: "This or that", usesPhoto: false, video: false, guide: "A question (headline) with 2-3 options to pick (items: title, optional detail), lettered A, B, C, and an invitation to answer (sub, e.g. 'Tell us in the comments'). No percentages or results. For engagement and playful choices." },
+  letter: { name: "Letter", usesPhoto: false, video: false, guide: "A handwritten letter on lined paper: the greeting (kicker, e.g. 'Dear Santa,', 'Dear January,', 'Dear future me,'), the letter itself (quote, 25-45 words, warm and specific) and the sign-off (sub, e.g. 'Love, every busy owner'). For wishes, thank-yous, confessions and open letters." },
+  gifttag: { name: "Gift tag", usesPhoto: false, video: false, guide: "A gift tag on a ribbon: 'To: …' (kicker), the gift as the message (headline, under 12 words) and 'From: …' (sub). For seasonal greetings, thank-yous, offers framed as a gift and 'what we're giving you'." },
+  tree: { name: "Christmas tree", usesPhoto: false, video: false, guide: "December only. A drawn Christmas tree with 3-5 baubles, each labelled with a short wish, idea or gift (items: title under 5 words), under a headline. For Christmas wish lists and festive round-ups." },
+  postcard: { name: "Postcard", usesPhoto: false, video: false, guide: "The back of a postcard: a handwritten message (headline, under 22 words), an optional greeting line (kicker, e.g. 'Greetings from January'), sign-off (sub), the stamp text (big, 1-2 words) and an address line (note, e.g. 'To: you, finally on holiday'). For notes from the future, a place or a season." },
+  nowplaying: { name: "Now playing", usesPhoto: false, video: false, guide: "A music player: the 'track' is the idea (headline, like a song title, under 8 words), the 'artist' (sub, e.g. 'Buzzbite ft. your calendar'), an optional 'up next' list (items: 1-2 titles). Uses the post's photo as album art when it has one. For moods, playlists, routines and playful takes." },
+  calendar: { name: "Calendar page", usesPhoto: false, video: false, guide: "A tear-off calendar page: the day number or word (big, e.g. '25'), the month (bigLabel), the weekday or occasion (kicker) and a handwritten note for the day (headline, under 10 words), optional line (sub). For dates that matter, deadlines, holidays and 'mark your calendar'." },
+  forecast: { name: "Forecast", usesPhoto: false, video: false, guide: "A weather app card: where (kicker, e.g. 'Your week'), the forecast as the idea (headline, under 10 words, e.g. 'Clear inbox, light posting'), optional line (sub) and 3-4 'days' (items: title the day, detail the playful condition, 2-3 words). No real temperatures or percentages. For moods, weeks, seasons and what's coming." },
+  venn: { name: "Venn diagram", usesPhoto: false, video: false, guide: "Two overlapping circles under a headline: each circle a group or idea (items: exactly 2, title under 4 words) and the overlap (big, 1-3 words, often the brand or the sweet spot), optional line (sub). For 'where X meets Y', who it's for and witty overlaps." },
+  newspaper: { name: "Newspaper", usesPhoto: false, video: false, guide: "A newspaper front page ('The [brand] Times'): the story as the headline (under 10 words, newsy), a standfirst (sub), the section (kicker) and 2 side stories (items: title + one-line detail). Uses the post's photo when it has one. For announcements, milestones and playful 'breaking news'." },
   social: { name: "Post card", usesPhoto: false, video: false, guide: "Looks like a social post from the brand (logo, name, the text in quote). For hot takes, observations and opinions written in a personal voice." },
 };
 
@@ -221,11 +231,11 @@ export const PostSpecSchema = z.object({
   kicker: z.string().describe("Short label, 1-4 words."),
   headline: z.string().describe("Six words or fewer, in the brand's headline style. Where the style uses emphasis, wrap 1-3 key words in *asterisks*."),
   sub: z.string().describe("Optional line under the headline, under 12 words, or empty."),
-  note: z.string().describe("photo_frame/poster: a short tag line, under 8 words, or empty."),
-  big: z.string().describe("photo_stat/stat/poster: the big figure or 1-2 word title. bigword: one word. ticket: the stub text. receipt: the total. Figures must come from the brand facts."),
-  bigLabel: z.string().describe("photo_stat: 2-5 words under the figure. ticket: under the stub text. receipt: the total's label. Else empty."),
+  note: z.string().describe("photo_frame/poster: a short tag line, under 8 words. postcard: the address line. Else empty."),
+  big: z.string().describe("photo_stat/stat/poster: the big figure or 1-2 word title. bigword: one word. ticket: the stub text. receipt: the total. postcard: the stamp. calendar: the day. venn: the overlap. Figures must come from the brand facts."),
+  bigLabel: z.string().describe("photo_stat: 2-5 words under the figure. ticket: under the stub text. receipt: the total's label. calendar: the month. Else empty."),
   quote: z.string().describe("quote: the quote itself, under 25 words, from a real customer or the brand's own point of view (never invented customer quotes; use sub for who said it, e.g. 'The Buzzbite team'). social: the post text, under 35 words, written like a sharp post. Empty for other templates."),
-  items: z.array(z.object({ title: z.string(), detail: z.string() })).describe("list: 3-4 items. versus: exactly 2, title is the column label (Myth / Fact, Before / After, Usually / With us) and detail the text, under 16 words. note: 3-5 short lines in title, detail empty. Empty for other templates. magazine: 2-3 cover lines. ticket: 2-4 label/value rows. receipt: 3-6 line items with a wry price. sticky: 3 notes. timeline: 3-5 moments. search: 3-4 suggestions. poll: 2-3 options."),
+  items: z.array(z.object({ title: z.string(), detail: z.string() })).describe("list: 3-4 items. versus: exactly 2, title is the column label (Myth / Fact, Before / After, Usually / With us) and detail the text, under 16 words. note: 3-5 short lines in title, detail empty. Empty for other templates. magazine: 2-3 cover lines. ticket: 2-4 label/value rows. receipt: 3-6 line items with a wry price. sticky: 3 notes. timeline: 3-5 moments. search: 3-4 suggestions. poll: 2-3 options. tree: 3-5 baubles. nowplaying: 0-2 up next. forecast: 3-4 days. venn: exactly 2 circles. newspaper: 2 side stories."),
   bubbles: z.array(z.object({ fromCustomer: z.boolean(), text: z.string() })).describe("chat only."),
   lines: z.array(z.string()).describe("video/motion: 2-3 short lines that appear one by one."),
   endline: z.string().describe("motion only: closing line on the end card."),
@@ -307,7 +317,7 @@ export type Post = {
 
 /** True when the post exports as an MP4. */
 /** Graphic designs that can also go out as a short animation. */
-export const ANIMATABLE = new Set<TemplateId>(["statement", "stat", "list", "chat", "poster", "quote", "versus", "note", "social", "ticket", "receipt", "sticky", "bigword", "timeline", "search", "poll"]);
+export const ANIMATABLE = new Set<TemplateId>(["statement", "stat", "list", "chat", "poster", "quote", "versus", "note", "social", "ticket", "receipt", "sticky", "bigword", "timeline", "search", "poll", "letter", "gifttag", "tree", "postcard", "calendar", "forecast", "venn"]);
 export const isAnimated = (spec: PostSpec) => !!spec.animated && ANIMATABLE.has(spec.template);
 export const isVideoPost = (spec: PostSpec) => spec.template === "motion" || spec.template === "video" || spec.template === "reel" || spec.template === "explainer" || isAnimated(spec);
 export const isExplainer = (spec: PostSpec) => spec.template === "explainer";

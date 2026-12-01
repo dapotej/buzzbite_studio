@@ -497,3 +497,133 @@
 .bl-anim .bl-rc-total { animation: bl-a-pop .6s cubic-bezier(.2,.8,.2,1) 4s both; }
 .bl-anim .bl-tk { animation: bl-a-rise .9s cubic-bezier(.2,.8,.2,1) .3s both; }
 .bl-anim .bl-tk-stub b { animation: bl-a-pop .7s cubic-bezier(.2,.8,.2,1) 1.6s both; }
+
+/* ---------- Idea-led designs (Dec 2026): letter, gift tag, tree, postcard, now playing, calendar page, forecast, venn, newspaper ---------- */
+.bl-hand { font-family: "Caveat", "Segoe Print", "Bradley Hand", cursive; }
+/* Letter */
+.bl-lt { position: absolute; left: 110px; right: 110px; top: 90px; bottom: 150px; }
+.bl-lt-env { position: absolute; left: -30px; right: -30px; bottom: -10px; height: 190px; background: color-mix(in srgb, var(--p) 22%, #FFF8EC); clip-path: polygon(0 0, 50% 55%, 100% 0, 100% 100%, 0 100%); box-shadow: 0 -2px 0 rgba(0,0,0,.05); z-index: 2; }
+.bl-lt-paper { position: absolute; inset: 0 0 150px; background: #FFFDF7 repeating-linear-gradient(transparent 0 69px, #E7E1D3 69px 71px); background-position: 0 150px; color: #2B2620; padding: 64px 64px 40px; transform: rotate(-1.5deg); box-shadow: 0 24px 60px rgba(0,0,0,.22); font-family: "Caveat", "Segoe Print", "Bradley Hand", cursive; display: flex; flex-direction: column; gap: 18px; overflow: hidden; }
+.bl-lt-to { margin: 0; font-size: 66px; line-height: 1; color: var(--p); }
+.bl-lt-body { margin: 0; font-size: 58px; line-height: 70px; }
+.bl-lt-body .acc { background: none; color: var(--p); padding: 0; }
+.bl-lt-from { margin: 26px 0 0; font-size: 56px; text-align: right; }
+/* Gift tag */
+.bl-gt-ribbon { position: absolute; left: 0; right: 0; top: 230px; height: 70px; background: var(--s1); transform: rotate(-6deg) scaleX(1.2); box-shadow: 0 6px 0 rgba(0,0,0,.08); }
+.bl-gt-string { position: absolute; left: 50%; top: 250px; width: 4px; height: 170px; background: #8B6B4A; transform: rotate(8deg); transform-origin: top; }
+.bl-gt { position: absolute; left: 50%; top: 400px; width: 680px; margin-left: -340px; min-height: 620px; background: #FFFBF2; color: #2B2620; padding: 120px 64px 64px; transform: rotate(4deg); box-shadow: 0 26px 60px rgba(0,0,0,.25); clip-path: polygon(16% 0, 84% 0, 100% 12%, 100% 100%, 0 100%, 0 12%); display: flex; flex-direction: column; gap: 22px; text-align: center; border-bottom: 18px solid var(--p); }
+.bl-gt-hole { position: absolute; left: 50%; top: 40px; width: 44px; height: 44px; margin-left: -22px; border-radius: 50%; background: var(--light); box-shadow: inset 0 0 0 6px #C9B99B; }
+.bl-dark .bl-gt-hole { background: var(--dark); }
+.bl-gt-to, .bl-gt-from { margin: 0; font-family: "Caveat", "Segoe Print", cursive; font-size: 52px; color: var(--p); }
+.bl-gt-h { margin: 0; font-family: var(--display); font-size: 66px; line-height: 1.08; letter-spacing: -1.5px; text-wrap: balance; }
+.bl-gt-h .acc { background: none; color: var(--p); padding: 0; }
+/* Christmas tree */
+.bl-tr { position: absolute; left: 50%; top: 380px; width: 0; z-index: 1; }
+.bl-tr-star { position: absolute; left: -45px; top: -40px; font-size: 96px; line-height: 1; color: #FFC93C; text-shadow: 0 0 30px rgba(255,201,60,.6); }
+.bl-tr-l { position: absolute; width: 0; height: 0; border-style: solid; border-color: transparent transparent #1F7A4D transparent; }
+.bl-tr-1 { left: -190px; top: 40px; border-width: 0 190px 250px; }
+.bl-tr-2 { left: -280px; top: 190px; border-width: 0 280px 330px; border-bottom-color: #1A6B43; }
+.bl-tr-3 { left: -370px; top: 380px; border-width: 0 370px 400px; border-bottom-color: #155C39; }
+.bl-tr-trunk { position: absolute; left: -50px; top: 780px; width: 100px; height: 80px; background: #7A4E2D; border-radius: 0 0 10px 10px; }
+.bl-tr-balls { position: absolute; inset: 0; z-index: 2; }
+.bl-tr-b { position: absolute; display: flex; align-items: center; gap: 14px; max-width: 420px; }
+.bl-tr-b i { flex: none; width: 58px; height: 58px; border-radius: 50%; box-shadow: inset -8px -8px 0 rgba(0,0,0,.18), inset 8px 8px 0 rgba(255,255,255,.3), 0 6px 14px rgba(0,0,0,.25); }
+.bl-tr-b span { background: #fff; color: #1E1E1E; font-family: "Caveat", "Segoe Print", cursive; font-size: 40px; line-height: 1.05; padding: 8px 18px; border-radius: 14px; box-shadow: 0 8px 20px rgba(0,0,0,.18); }
+.bl-tr-b1 { left: 470px; top: 520px; } .bl-tr-b2 { left: 330px; top: 700px; flex-direction: row-reverse; right: 540px; left: auto; }
+.bl-tr-b3 { left: 560px; top: 820px; } .bl-tr-b4 { right: 600px; top: 960px; flex-direction: row-reverse; } .bl-tr-b5 { left: 600px; top: 1040px; }
+/* Postcard */
+.bl-pc { position: absolute; left: 70px; right: 70px; top: 50%; transform: translateY(-55%) rotate(-2deg); background: #FFFCF4; color: #2B2620; display: grid; grid-template-columns: 1.25fr 1fr; min-height: 640px; box-shadow: 0 26px 60px rgba(0,0,0,.25); }
+.bl-pc-left { padding: 56px 46px; border-right: 3px solid #E3DCCB; display: flex; flex-direction: column; gap: 22px; }
+.bl-pc-kicker { font-size: 22px; font-weight: 700; letter-spacing: 5px; text-transform: uppercase; color: var(--p); }
+.bl-pc-msg { margin: 0; font-family: "Caveat", "Segoe Print", cursive; font-size: 60px; line-height: 1.08; }
+.bl-pc-msg .acc { background: none; color: var(--p); padding: 0; }
+.bl-pc-sign { margin: auto 0 0; font-family: "Caveat", "Segoe Print", cursive; font-size: 48px; }
+.bl-pc-right { position: relative; padding: 46px 40px; display: flex; flex-direction: column; }
+.bl-pc-stamp { align-self: flex-end; width: 170px; height: 200px; background: var(--p); color: var(--on-p); outline: 8px dotted #FFFCF4; outline-offset: -4px; display: grid; place-items: center; text-align: center; padding: 16px; }
+.bl-pc-stamp span { font-family: var(--display); font-size: 34px; font-weight: 800; line-height: 1; overflow-wrap: anywhere; }
+.bl-pc-mark { position: absolute; right: 150px; top: 120px; width: 190px; height: 190px; border-radius: 50%; border: 4px solid rgba(43,38,32,.35); display: grid; place-items: center; text-align: center; font-size: 18px; font-weight: 700; letter-spacing: 2px; color: rgba(43,38,32,.45); transform: rotate(-14deg); padding: 30px; }
+.bl-pc-lines { margin-top: auto; display: flex; flex-direction: column; gap: 42px; }
+.bl-pc-lines span { border-bottom: 3px solid #D8D0BD; min-height: 50px; font-family: "Caveat", "Segoe Print", cursive; font-size: 44px; }
+/* Now playing */
+.bl-np-card { position: absolute; left: 150px; right: 150px; top: 70px; bottom: 140px; background: linear-gradient(180deg, color-mix(in srgb, var(--p) 55%, #111) 0%, #121212 70%); color: #fff; border-radius: 40px; padding: 40px 54px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 30px 70px rgba(0,0,0,.35); }
+.bl-np-top { display: flex; justify-content: space-between; font-size: 24px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; opacity: .85; }
+.bl-np-art { position: relative; aspect-ratio: 1; width: 100%; max-height: 560px; border-radius: 22px; overflow: hidden; background: var(--p); display: grid; place-items: center; margin: 8px 0 14px; box-shadow: 0 20px 40px rgba(0,0,0,.4); }
+.bl-np-art > span { font-family: var(--display); font-size: 300px; font-weight: 800; color: var(--on-p); }
+.bl-np-art .bl-np-ph { position: absolute; inset: 0; }
+.bl-np-title { margin: 0; font-family: var(--display); font-size: 52px; line-height: 1.08; letter-spacing: -1px; }
+.bl-np-title .acc { color: var(--s1); background: none; padding: 0; }
+.bl-np-artist { margin: 0; font-size: 30px; opacity: .7; }
+.bl-np-bar { height: 8px; border-radius: 4px; background: rgba(255,255,255,.25); margin-top: 12px; }
+.bl-np-bar i { display: block; height: 100%; width: 44%; background: #fff; border-radius: 4px; }
+.bl-np-time { display: flex; justify-content: space-between; font-size: 22px; opacity: .6; }
+.bl-np-ctrl { display: flex; justify-content: center; align-items: center; gap: 70px; }
+.bl-np-ctrl svg { width: 56px; height: 56px; fill: #fff; }
+.bl-np-ctrl b { width: 110px; height: 110px; border-radius: 50%; background: #fff; display: grid; place-items: center; }
+.bl-np-ctrl b svg { fill: #121212; }
+.bl-np-next { margin-top: auto; border-top: 2px solid rgba(255,255,255,.15); padding-top: 14px; font-size: 26px; }
+.bl-np-next span { font-size: 20px; letter-spacing: 3px; text-transform: uppercase; opacity: .6; }
+.bl-np-next p { margin: 6px 0 0; }
+/* Calendar page */
+.bl-cp { position: absolute; left: 170px; right: 170px; top: 90px; bottom: 150px; background: #fff; color: #1E1E1E; border-radius: 26px; box-shadow: 0 26px 60px rgba(0,0,0,.25); display: flex; flex-direction: column; align-items: center; text-align: center; overflow: hidden; padding-bottom: 50px; }
+.bl-cp-rings { display: flex; justify-content: space-around; width: 100%; padding: 22px 40px 0; background: var(--p); height: 70px; }
+.bl-cp-rings i { width: 26px; height: 60px; border-radius: 13px; background: #D8D5DE; box-shadow: inset 0 -6px 0 rgba(0,0,0,.12); margin-top: -40px; }
+.bl-cp-month { width: 100%; background: var(--p); color: var(--on-p); font-family: var(--display); font-size: 58px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; padding: 6px 0 26px; }
+.bl-cp-day { font-family: var(--display); font-size: 330px; font-weight: 800; line-height: .95; letter-spacing: -14px; margin-top: 20px; color: #1E1E1E; }
+.bl-cp-wd { font-size: 30px; font-weight: 700; letter-spacing: 6px; text-transform: uppercase; color: var(--p); margin-top: 6px; }
+.bl-cp-h { margin: 34px 60px 0; font-family: "Caveat", "Segoe Print", cursive; font-size: 66px; line-height: 1.05; font-weight: 700; text-wrap: balance; }
+.bl-cp-h .acc { background: none; color: var(--p); padding: 0; }
+.bl-cp-sub { margin: 14px 60px 0; font-size: 28px; color: #555; }
+/* Forecast */
+.bl-fc { position: absolute; left: 90px; right: 90px; top: 80px; bottom: 150px; background: linear-gradient(170deg, #5EB6F5 0%, #2F7DD8 100%); color: #fff; border-radius: 44px; padding: 50px 54px; display: flex; flex-direction: column; box-shadow: 0 30px 70px rgba(0,0,0,.3); }
+.bl-fc-now { display: flex; flex-direction: column; gap: 14px; }
+.bl-fc-place { font-size: 28px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; opacity: .9; }
+.bl-fc-now svg { width: 170px; height: 170px; fill: none; stroke: #FFE16B; stroke-width: 1.6; stroke-linecap: round; margin: 6px 0; }
+.bl-fc-h { margin: 0; font-family: var(--display); font-size: 74px; line-height: 1.04; letter-spacing: -2px; text-wrap: balance; }
+.bl-fc-h .acc { color: #FFE16B; background: none; padding: 0; }
+.bl-fc-sub { margin: 0; font-size: 32px; opacity: .9; }
+.bl-fc-days { margin-top: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 14px; background: rgba(255,255,255,.16); border-radius: 26px; padding: 22px; }
+.bl-fc-days div { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.bl-fc-days span { font-size: 24px; font-weight: 700; text-transform: uppercase; letter-spacing: 2px; opacity: .9; }
+.bl-fc-days svg { width: 64px; height: 64px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.bl-fc-days b { font-size: 26px; line-height: 1.15; }
+/* Venn */
+.bl-vn { position: relative; height: 640px; margin-top: 40px; align-self: stretch; width: 100%; }
+.bl-vn-c { position: absolute; top: 30px; width: 590px; height: 590px; border-radius: 50%; display: flex; align-items: center; padding: 0 60px; font-family: var(--display); font-size: 44px; font-weight: 800; line-height: 1.05; letter-spacing: -1px; }
+.bl-vn-a { left: -10px; background: color-mix(in srgb, var(--s1) 70%, transparent); color: var(--dark); justify-content: flex-start; padding-right: 300px; }
+.bl-vn-b { right: -10px; background: color-mix(in srgb, var(--s2) 70%, transparent); color: var(--dark); justify-content: flex-end; text-align: right; padding-left: 300px; mix-blend-mode: multiply; }
+.bl-dark .bl-vn-a, .bl-dark .bl-vn-b { color: #fff; mix-blend-mode: normal; }
+.bl-vn-mid { position: absolute; left: 50%; top: 325px; transform: translate(-50%, -50%); background: var(--p); color: var(--on-p); font-family: var(--display); font-size: 36px; max-width: 240px; text-align: center; white-space: normal; line-height: 1.05; font-weight: 800; padding: 16px 26px; border-radius: 999px; box-shadow: 0 10px 30px rgba(0,0,0,.2); }
+.bl-vn-sub { margin-top: 10px; }
+/* Newspaper */
+.bl-news { background: #F4EFE3; color: #1A1A1A; }
+.bl-nw { position: absolute; inset: 56px 60px 140px; display: flex; flex-direction: column; gap: 22px; }
+.bl-nw-mast { font-family: "Times New Roman", Georgia, serif; font-size: 104px; font-weight: 700; text-align: center; letter-spacing: -2px; line-height: 1; border-bottom: 6px double #1A1A1A; padding-bottom: 14px; white-space: nowrap; overflow: hidden; }
+.bl-nw-bar { display: flex; justify-content: space-between; font-size: 22px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; border-bottom: 2px solid #1A1A1A; padding-bottom: 12px; }
+.bl-nw-h { margin: 6px 0 0; font-family: Georgia, "Times New Roman", serif; font-size: 92px; line-height: 1; font-weight: 700; letter-spacing: -2px; text-wrap: balance; }
+.bl-nw-h .acc { background: none; color: var(--p); padding: 0; font-style: italic; }
+.bl-nw-sub { margin: 0; font-family: Georgia, serif; font-size: 32px; line-height: 1.35; font-style: italic; color: #333; }
+.bl-nw-cols { flex: 1; display: grid; grid-template-columns: 1.4fr 1fr; gap: 28px; min-height: 0; border-top: 2px solid #1A1A1A; padding-top: 22px; }
+.bl-nw-ph { position: relative; inset: auto; width: 100%; height: 100%; filter: grayscale(.35) contrast(1.05); }
+.bl-nw-blank { background: repeating-linear-gradient(135deg, #E2DCCB 0 14px, #EAE4D5 14px 28px); }
+.bl-nw-side { display: flex; flex-direction: column; gap: 22px; font-family: Georgia, serif; }
+.bl-nw-side div { border-bottom: 1px solid #999; padding-bottom: 16px; }
+.bl-nw-side b { display: block; font-size: 34px; line-height: 1.1; }
+.bl-nw-side p { margin: 8px 0 0; font-size: 24px; line-height: 1.35; color: #333; }
+/* Looks */
+.lk-cn-sharp .bl-np-card, .lk-cn-sharp .bl-fc, .lk-cn-sharp .bl-cp, .lk-cn-sharp .bl-np-art { border-radius: 0; }
+/* Animated versions */
+.bl-anim .bl-lt-paper { animation: bl-a-rise 1s cubic-bezier(.2,.8,.2,1) .3s both; }
+.bl-anim .bl-gt { animation: bl-a-pop .8s cubic-bezier(.2,.8,.2,1) .4s both; }
+.bl-anim .bl-tr-b { animation: bl-a-pop .5s cubic-bezier(.2,.8,.2,1) both; }
+.bl-anim .bl-tr-b1 { animation-delay: 1.2s; } .bl-anim .bl-tr-b2 { animation-delay: 1.7s; } .bl-anim .bl-tr-b3 { animation-delay: 2.2s; } .bl-anim .bl-tr-b4 { animation-delay: 2.7s; } .bl-anim .bl-tr-b5 { animation-delay: 3.2s; }
+.bl-anim .bl-tr-star { animation: bl-a-pop .7s cubic-bezier(.2,.8,.2,1) 3.8s both; }
+.bl-anim .bl-pc { animation: bl-a-rise .9s cubic-bezier(.2,.8,.2,1) .3s both; }
+.bl-anim .bl-np-card { animation: bl-a-rise .8s cubic-bezier(.2,.8,.2,1) .2s both; }
+.bl-anim .bl-np-bar i { animation: bl-a-left 6s linear 1s both; transform-origin: left; }
+.bl-anim .bl-cp-day { animation: bl-a-pop .8s cubic-bezier(.2,.8,.2,1) .6s both; }
+.bl-anim .bl-cp-h { animation: bl-a-rise .7s cubic-bezier(.2,.8,.2,1) 1.4s both; }
+.bl-anim .bl-fc-days div { animation: bl-a-rise .5s both; }
+.bl-anim .bl-fc-days div:nth-child(1) { animation-delay: 1.4s; } .bl-anim .bl-fc-days div:nth-child(2) { animation-delay: 1.7s; } .bl-anim .bl-fc-days div:nth-child(3) { animation-delay: 2.0s; } .bl-anim .bl-fc-days div:nth-child(4) { animation-delay: 2.3s; }
+.bl-anim .bl-vn-a { animation: bl-a-left .8s cubic-bezier(.2,.8,.2,1) .8s both; }
+.bl-anim .bl-vn-b { animation: bl-a-rise .8s cubic-bezier(.2,.8,.2,1) 1.3s both; }
+.bl-anim .bl-vn-mid { animation: bl-a-pop .6s cubic-bezier(.2,.8,.2,1) 2.2s both; }

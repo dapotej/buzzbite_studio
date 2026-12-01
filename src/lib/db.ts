@@ -26,9 +26,21 @@ const day = (v: unknown) => (v == null ? null : v instanceof Date ? v.toISOStrin
  * the look, so every brand can use them without anyone editing their Brand kit.
  */
 const NEW_DESIGNS = { calm: ["magazine", "polaroid", "timeline", "receipt", "search"], bold: ["sticky", "bigword", "search", "poll", "ticket"] } as const;
+const IDEA_DESIGNS = { calm: ["letter", "postcard", "calendar", "newspaper", "gifttag", "venn"], bold: ["nowplaying", "forecast", "venn", "gifttag", "calendar", "postcard"] } as const;
 function withNewDesigns(look: BrandProfile["look"]): BrandProfile["look"] {
+  return withIdeaDesigns(withFirstBatch(look));
+}
+/** The idea-led designs (letter, postcard, forecast…): five that suit the look. */
+function withIdeaDesigns(look: BrandProfile["look"]): BrandProfile["look"] {
   const l = look as BrandProfile["look"] & { tv?: number };
-  if (!l.templates?.length || l.tv === 2 || l.templates.some((t) => (NEW_DESIGNS.calm as readonly string[]).includes(t) || (NEW_DESIGNS.bold as readonly string[]).includes(t))) return look;
+  if (!l.templates?.length || (l.tv ?? 0) >= 3 || l.templates.some((t) => [...IDEA_DESIGNS.calm, ...IDEA_DESIGNS.bold].includes(t as never))) return look;
+  const pool = l.type === "editorial" || l.type === "light" ? IDEA_DESIGNS.calm : IDEA_DESIGNS.bold;
+  const skip = [...(l.name ?? "")].reduce((h, c) => (h * 17 + c.charCodeAt(0)) >>> 0, 3) % pool.length;
+  return { ...l, templates: [...l.templates, ...pool.filter((_, i) => i !== skip)], tv: 3 } as BrandProfile["look"];
+}
+function withFirstBatch(look: BrandProfile["look"]): BrandProfile["look"] {
+  const l = look as BrandProfile["look"] & { tv?: number };
+  if (!l.templates?.length || (l.tv ?? 0) >= 2 || l.templates.some((t) => (NEW_DESIGNS.calm as readonly string[]).includes(t) || (NEW_DESIGNS.bold as readonly string[]).includes(t))) return look;
   const pool = l.type === "editorial" || l.type === "light" ? NEW_DESIGNS.calm : NEW_DESIGNS.bold;
   const skip = [...(l.name ?? "")].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % pool.length;
   return { ...l, templates: [...l.templates, ...pool.filter((_, i) => i !== skip)], tv: 2 } as BrandProfile["look"];
