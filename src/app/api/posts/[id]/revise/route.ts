@@ -7,7 +7,7 @@ import { LimitError, assertRemakeAllowed, countRemake } from "@/lib/limits";
 import { describeFalError, queueVideo } from "@/lib/media";
 import { startMedia } from "@/lib/pipeline";
 import { unschedulePost } from "@/lib/publish";
-import { TEMPLATES } from "@/lib/types";
+import { TEMPLATES, TEMPLATE_IDS, type TemplateId } from "@/lib/types";
 
 export const maxDuration = 300;
 
@@ -57,9 +57,26 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     return NextResponse.json(await startMedia(brand, next!));
   }
 
-  const ask = action ? QUICK[action] : instruction;
+  // "Different design": Buzzbite picks the next design from the brand's set, one this post hasn't
+  // been shown in yet, instead of leaving it to the AI (which drifts back to its favourites).
+  let design: TemplateId | null = null;
+  let tried: string[] = post.spec.triedDesigns ?? [];
+  if (action === "different_design") {
+    const moving = new Set<TemplateId>(["reel", "explainer", "video", "motion", "carousel"]);
+    const fits = (t: TemplateId) => !moving.has(t) && (!TEMPLATES[t].usesPhoto || !!post.spec.media?.url);
+    const own = brand.profile.look.templates.filter(fits);
+    const pool = own.length >= 3 ? own : TEMPLATE_IDS.filter(fits);
+    const seen = new Set([...tried, post.spec.template]);
+    let fresh = pool.filter((t) => !seen.has(t));
+    if (!fresh.length) { tried = []; fresh = pool.filter((t) => t !== post.spec.template); }
+    design = fresh[Math.floor(Math.random() * fresh.length)] ?? null;
+  }
+  const ask = design
+    ? `Redesign this post as the "${TEMPLATES[design].name}" design (template ${design}). ${TEMPLATES[design].guide} Keep the message and topic; rewrite the words on the design so they suit it. Keep the photo (newPhoto false).`
+    : action ? QUICK[action] : instruction;
   if (!ask || ask.length < 3) return NextResponse.json({ error: "Say what to change." }, { status: 400 });
   const r = await revisePost(brand.profile, post, ask);
+  if (design) r.spec.template = design;
   let keepMedia = !r.newPhoto && TEMPLATES[r.spec.template].usesPhoto;
   // Throwing away a finished photo, or remaking a reel's scenes, is a re-make. Past the limit, the
   // words and design still change and the post keeps the photo it has.
@@ -91,7 +108,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   }
   const updated = await updatePost(id, {
     title: r.title, pillar: r.pillar, linkedin: r.linkedin, instagram: r.instagram,
-    spec: { ...r.spec, explainer, media: keepMedia ? post.spec.media : null, clip: keepMedia && r.spec.template === "video" ? post.spec.clip : null, reel: r.spec.template === "reel" ? post.spec.reel ?? null : null, explainerAudio: r.spec.template === "explainer" ? post.spec.explainerAudio ?? null : null },
+    spec: { ...r.spec, explainer, media: keepMedia ? post.spec.media : null, clip: keepMedia && r.spec.template === "video" ? post.spec.clip : null, reel: r.spec.template === "reel" ? post.spec.reel ?? null : null, triedDesigns: design ? [...tried, post.spec.template, design].filter((t, i, a) => a.indexOf(t) === i).slice(-12) : post.spec.triedDesigns ?? [], explainerAudio: r.spec.template === "explainer" ? post.spec.explainerAudio ?? null : null },
   });
   // A new photo (or a photo design that has none yet) starts generating now.
   // A revised reel keeps the scenes, voices and music that didn't change.

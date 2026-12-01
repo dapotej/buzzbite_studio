@@ -5,12 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import { EditText } from "./EditText";
 import { ReelPlayer } from "./ReelPlayer";
 import { ExplainerPlayer } from "./ExplainerPlayer";
+import { WORK, WorkProgress } from "./WorkProgress";
 import { exportExplainer } from "@/lib/explainer";
 import { exportReel } from "@/lib/reel";
 import { ScaledPost } from "./PostThumb";
 import { downloadBlob, exportMp4, exportPng, slidesPdf, slidesZip } from "@/lib/export";
 import { filesReady, makePostFiles } from "@/lib/deliver";
-import { ANIMATABLE, PLATFORM_NAMES, PLATFORMS, isVideoPost, type Brand, type Platform, type Post, type PostSpec, isReel, reelReady, isExplainer, explainerReady } from "@/lib/types";
+import { ANIMATABLE, TEMPLATES, PLATFORM_NAMES, PLATFORMS, isVideoPost, type Brand, type Platform, type Post, type PostSpec, isReel, reelReady, isExplainer, explainerReady } from "@/lib/types";
 
 const fmt = (s: string | null) => (s ? new Date(s + "T12:00:00Z").toLocaleDateString("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }) : "No date");
 
@@ -144,7 +145,8 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
     setBusy(null);
     if (!res.ok) return setMessage(data.error ?? "Could not change the post.");
     setAsk("");
-    setMessage(data.status === "making" ? "Updated. The new photo or video is being made; it appears here in a minute or two." : "Updated.");
+    setMessage(data.status === "making" ? "Updated. The new photo or video is being made; it appears here in a minute or two."
+      : body.action === "different_design" && data.spec?.template ? `Now a ${TEMPLATES[data.spec.template as keyof typeof TEMPLATES]?.name ?? "new"} design. Tap Different design again for another.` : "Updated.");
     router.refresh();
   }
   async function retryMedia() {
@@ -329,6 +331,7 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
             ))}
             <Link href={`/b/${brand.id}/promote?post=${p.id}`} className="quick-link">Make an ad from this</Link>
           </div>
+          {busy && WORK[busy] && <WorkProgress key={busy} label={WORK[busy][0]} seconds={WORK[busy][1]} />}
           {editing && (
             <EditText spec={p.spec} slide={slide} busy={busy !== null} onPreview={setPreview}
               onSave={async (spec) => {

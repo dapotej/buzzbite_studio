@@ -281,6 +281,8 @@ export const StoredPostSpecSchema = PostSpecSchema.extend({
   explainerAudio: z.array(z.string().nullable()).nullable().optional(),
   /** Explainers: the background music bed (optional; the video works without it). */
   explainerMusic: z.string().nullable().optional(),
+  /** Designs this post has been shown in by "Different design", so it moves on to new ones. */
+  triedDesigns: z.array(z.string()).optional(),
 });
 export type PostSpec = z.infer<typeof StoredPostSpecSchema>;
 

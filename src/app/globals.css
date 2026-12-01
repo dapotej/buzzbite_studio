@@ -769,3 +769,4 @@ table.leads th { font-size: 12px; text-transform: uppercase; letter-spacing: .04
   .adm-gallery { grid-template-columns: minmax(0, 1fr); }
   .adm-gallery-list { border-right: 0; border-bottom: 1px solid #E4E1EE; max-height: 260px; }
 }
+.work-progress { margin: 4px 0 2px; }

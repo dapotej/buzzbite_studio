@@ -58,7 +58,7 @@ function normalizeSpec(s: Partial<PostSpec>): PostSpec {
     note: s.note ?? "", big: s.big ?? "", bigLabel: s.bigLabel ?? "", items: s.items ?? [], bubbles: s.bubbles ?? [], lines: s.lines ?? [],
     endline: s.endline ?? "", cta: s.cta ?? "", imagePrompt: s.imagePrompt ?? "", motionPrompt: s.motionPrompt ?? "", showsProduct: s.showsProduct ?? false,
     slides: s.slides ?? [], scenes: s.scenes ?? [], music: s.music ?? "", animated: s.animated ?? false, reel: s.reel ?? null,
-    explainerAudio: s.explainerAudio ?? null, explainerMusic: s.explainerMusic ?? null,
+    explainerAudio: s.explainerAudio ?? null, explainerMusic: s.explainerMusic ?? null, triedDesigns: s.triedDesigns ?? [],
     media: s.media ?? null, clip: s.clip ?? null,
   };
 }
