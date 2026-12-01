@@ -7,7 +7,7 @@ import { countries, isCountry } from "@/lib/countries";
 import { addMember, createUser, createWorkspace, findUserByEmail, getInvite, getWorkspace, useInvite, type Invite } from "@/lib/accounts";
 import { LIMITS, clientIp, limited, noteAttempt, startSession } from "@/lib/security";
 import { isDisposableEmail } from "@/lib/disposable";
-import { getPromo, promoProblem, redeemPromo } from "@/lib/promo";
+import { findPromo, promoProblem, redeemPromo } from "@/lib/promo";
 import { EMAILS, quietly, sendOnce } from "@/lib/lifecycle";
 import { PASSWORD_RULE, hashPassword, passwordOk, verifyPassword } from "@/lib/passwords";
 
@@ -33,7 +33,7 @@ async function signUp(formData: FormData) {
   const password = String(formData.get("password") ?? "");
   if (!/^\S+@\S+\.\S+$/.test(email)) back("email");
   if (!invite && isDisposableEmail(email)) back("disposable");
-  if (promoCode && promoProblem(await getPromo(promoCode))) back("promo");
+  if (promoCode && promoProblem(await findPromo(promoCode))) back("promo");
   const ip = await clientIp();
   if (!invite && (await limited([[`signup:${ip}`, LIMITS.signupIp]]))) back("many");
 
@@ -78,7 +78,7 @@ const ERRORS: Record<string, string> = {
 
 export default async function SignUp({ searchParams }: { searchParams: Promise<{ invite?: string; error?: string; code?: string }> }) {
   const { invite: token = "", error, code = "" } = await searchParams;
-  const promo = code ? await getPromo(code) : null;
+  const promo = code ? await findPromo(code) : null;
   const promoOk = promo && !promoProblem(promo);
   const invite = await validInvite(token);
   const team = invite?.kind === "team" && invite.workspace_id ? await getWorkspace(invite.workspace_id) : null;

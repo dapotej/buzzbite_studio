@@ -24,6 +24,27 @@ export async function getPromo(code: string): Promise<Promo | null> {
   return (rows[0] as Promo) ?? null;
 }
 
+/**
+ * A code from Buzzbite's list, or one made straight in the Stripe dashboard (% off), which is added
+ * to the list on first use, with discounted naira plans so it works for Paystack too.
+ */
+export async function findPromo(code: string): Promise<Promo | null> {
+  const known = await getPromo(code);
+  const c = normalizeCode(code);
+  if (known || c.length < 3) return known;
+  try {
+    const { findStripePromo, createPaystackDiscountPlans } = await import("./payments");
+    const s = await findStripePromo(c);
+    if (!s) return null;
+    const paystack = await createPaystackDiscountPlans(c, s.percentOff).catch(() => null);
+    await insertPromo({ code: c, kind: "discount", trial_days: null, percent_off: s.percentOff, months: s.months, stripe_promotion_code: s.id, paystack_plans: paystack, expires_at: s.expiresAt, max_uses: s.maxUses, note: "Made in Stripe" });
+    return getPromo(c);
+  } catch (e) {
+    console.error("stripe promo lookup failed:", e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
 /** Why a code can't be used, or null when it can. */
 export function promoProblem(p: Promo | null): string | null {
   if (!p || !p.active) return "That promo code doesn't exist.";
@@ -37,7 +58,7 @@ export function promoProblem(p: Promo | null): string | null {
  * still a trial; discount codes are remembered and applied when the owner chooses a plan.
  */
 export async function redeemPromo(workspaceId: string, code: string): Promise<{ ok: true; promo: Promo } | { ok: false; error: string }> {
-  const p = await getPromo(code);
+  const p = await findPromo(code);
   const problem = promoProblem(p);
   if (problem || !p) return { ok: false, error: problem ?? "That promo code doesn't exist." };
   const [ws] = await sql()`select plan, created_at, promo from workspaces where id = ${workspaceId}`;

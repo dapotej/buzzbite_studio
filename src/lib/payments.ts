@@ -439,6 +439,29 @@ export async function createPaystackDiscountPlans(code: string, percentOff: numb
   return out;
 }
 
+type StripeCoupon = { id: string; percent_off: number | null; duration: "once" | "repeating" | "forever"; duration_in_months: number | null; valid: boolean };
+type StripePromoCode = { id: string; code: string; active: boolean; expires_at: number | null; max_redemptions: number | null; coupon?: StripeCoupon | string; promotion?: { coupon?: StripeCoupon | string } };
+
+/**
+ * A % off code made straight in the Stripe dashboard, found by its code so Buzzbite can use it too
+ * (sign-up, Settings and naira plans). Null if Stripe has no such active % off code.
+ */
+export async function findStripePromo(code: string): Promise<{ id: string; percentOff: number; months: number | null; expiresAt: string | null; maxUses: number | null } | null> {
+  await loadStripeConfig();
+  if (!process.env.STRIPE_SECRET_KEY) return null;
+  const list = await stripe<{ data: StripePromoCode[] }>(`/promotion_codes?active=true&limit=10&code=${encodeURIComponent(code)}`, null);
+  const pc = list.data.find((p) => p.code.toUpperCase() === code.toUpperCase());
+  if (!pc) return null;
+  let coupon = pc.coupon ?? pc.promotion?.coupon;
+  if (typeof coupon === "string") coupon = await stripe<StripeCoupon>(`/coupons/${coupon}`, null);
+  if (!coupon?.valid || !coupon.percent_off) return null;
+  return {
+    id: pc.id, percentOff: Math.round(coupon.percent_off),
+    months: coupon.duration === "forever" ? null : coupon.duration === "once" ? 1 : coupon.duration_in_months,
+    expiresAt: pc.expires_at ? new Date(pc.expires_at * 1000).toISOString() : null, maxUses: pc.max_redemptions,
+  };
+}
+
 export async function setStripePromoActive(id: string, active: boolean): Promise<void> {
   if (process.env.STRIPE_SECRET_KEY) await stripe(`/promotion_codes/${id}`, { active: String(active) });
 }
