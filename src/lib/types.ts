@@ -244,6 +244,7 @@ export const PostSpecSchema = z.object({
     .string()
     .describe("Photo templates and video: a concrete photo to generate in the brand's art direction (subject, place, light, composition). No text in the image. Empty for other templates."),
   motionPrompt: z.string().describe("video only: how the photo should move in the clip (camera, subject motion), or empty."),
+  illustrated: z.boolean().describe("Photo templates: true to make the image an illustration in the brand's colours instead of a photo. Good for ideas, seasons, metaphors and feelings; about one photo post in four. False for real scenes, products and video."),
   showsProduct: z.boolean().describe("True when the photo shows the brand's own physical product (for example its screens or vehicles), so the brand's product reference photos are used to draw it correctly."),
   slides: z
     .array(

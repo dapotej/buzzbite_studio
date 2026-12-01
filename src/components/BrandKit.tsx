@@ -15,7 +15,7 @@ const textToPairs = (s: string) => lines(s).map((l) => { const i = l.indexOf(":"
 
 const SAMPLE: PostSpec = {
   template: "statement", theme: "dark", kicker: "Preview", headline: "Your brand, *on autopilot.*", quote: "", animated: false, talk: false, explainer: { chapters: [], beats: [] }, explainerBrief: "", sub: "", note: "", big: "", bigLabel: "",
-  items: [], bubbles: [], lines: [], endline: "", cta: "", imagePrompt: "", motionPrompt: "", showsProduct: false, slides: [], scenes: [], music: "", media: null, clip: null,
+  items: [], bubbles: [], lines: [], endline: "", cta: "", imagePrompt: "", motionPrompt: "", showsProduct: false, illustrated: false, slides: [], scenes: [], music: "", media: null, clip: null,
 };
 
 const LOOK_LABELS: Record<keyof typeof LOOK_OPTIONS, string> = {

@@ -8,6 +8,7 @@ import { describeFalError, queueVideo } from "@/lib/media";
 import { startMedia } from "@/lib/pipeline";
 import { unschedulePost } from "@/lib/publish";
 import { TEMPLATES, TEMPLATE_IDS, type TemplateId } from "@/lib/types";
+import { pickFreshDesign } from "@/lib/designs";
 
 export const maxDuration = 300;
 
@@ -71,7 +72,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     const seen = new Set([...tried, post.spec.template]);
     let fresh = pool.filter((t) => !seen.has(t));
     if (!fresh.length) { tried = []; fresh = pool.filter((t) => t !== post.spec.template); }
-    design = fresh[Math.floor(Math.random() * fresh.length)] ?? null;
+    design = await pickFreshDesign(brand.id, fresh);
   }
   const ask = design
     ? `Redesign this post as the "${TEMPLATES[design].name}" design (template ${design}). ${TEMPLATES[design].guide} Keep the topic and what the post is saying, but reimagine it for this design: don't carry over the old structure (a list can become a letter, a forecast, a single bold line or a story). Be inventive and specific to the brand. Rewrite the captions to match. Keep the photo (newPhoto false).`

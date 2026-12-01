@@ -1,3 +1,4 @@
+import { designNotes } from "@/lib/designs";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { draftOne } from "@/lib/ai";
@@ -17,6 +18,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const brand = await getBrand(id);
   if (!brand) return notFound();
   const brandWithSeries = await withSeries(brand);
+  const fresh = await designNotes(brand.id);
   const { reportId, index, date: chosen } = Body.parse(await req.json());
   const report = await getTrendReport(reportId);
   const item = report?.items[index];
@@ -26,7 +28,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const end = new Date(start); end.setUTCDate(end.getUTCDate() + 60);
   const date = chosen ?? (await emptyDates(brand, iso(start), iso(end)))[0] ?? iso(start);
   await postAllowance(); // plan limit: posts per month
-  const draft = await draftOne(brandWithSeries.profile, `${item.title}. Why now: ${item.whyNow} Post idea: ${item.recommendation} Preferred format: ${item.format}.`, date, undefined, [], await planningAllowance(brand));
+  const draft = await draftOne(brandWithSeries.profile, `${fresh ? `${fresh}\n\n` : ""}${item.title}. Why now: ${item.whyNow} Post idea: ${item.recommendation} Preferred format: ${item.format}.`, date, undefined, [], await planningAllowance(brand));
   const post = await savePost(brand, draft, date);
   report.items[index] = { ...item, addedPostId: post.id };
   await updateTrendItems(report.id, report.items);

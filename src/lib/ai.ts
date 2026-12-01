@@ -103,6 +103,7 @@ ${TEMPLATE_IDS.map((t) => `- ${t}: ${TEMPLATES[t].guide}`).join("\n")}
 Design rules:
 - On-image text is tiny: headlines six words or fewer; the detail goes in the captions.
 - Photo templates and video need imagePrompt: a concrete, believable scene in the brand's art direction, composed for a 4:5 portrait frame with calm space for the headline. Never ask for text, logos or signage in the image. Never depict real, identifiable people.
+- illustrated: for about one photo post in four, set true to make the picture an illustration in the brand's colours instead of a photo. Use it for ideas a photo can't show well: concepts, metaphors, seasons, feelings, "imagine if" moments. Then write imagePrompt as the illustration's scene (still no text). Keep photos for real places, people at work and the product.
 - showsProduct: true when the photo includes the brand's own physical product (its screens, vehicles, packaging); the brand's reference photos are then used to draw it. False for scenes without it.
 - When the art direction describes how the brand's product looks or is mounted (its shape, orientation, placement, camera angle), repeat that description word for word in the imagePrompt whenever the product appears. Image models get these details wrong unless they are spelled out.
 - animated: set true to post a graphic design (statement, stat, list, chat, poster, quote, versus, note, social) as a short animation where words and shapes move in. Animations get more reach than stills; use them often. False for photo designs, video, carousel, reel and motion.

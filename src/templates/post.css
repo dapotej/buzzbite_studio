@@ -627,3 +627,19 @@
 .bl-anim .bl-vn-a { animation: bl-a-left .8s cubic-bezier(.2,.8,.2,1) .8s both; }
 .bl-anim .bl-vn-b { animation: bl-a-rise .8s cubic-bezier(.2,.8,.2,1) 1.3s both; }
 .bl-anim .bl-vn-mid { animation: bl-a-pop .6s cubic-bezier(.2,.8,.2,1) 2.2s both; }
+
+/* ---------- Variants: the same design, a little different on each post ---------- */
+.bl-deco { position: absolute; z-index: 0; pointer-events: none; }
+.bl-v1 .bl-deco { right: -220px; top: -220px; width: 620px; height: 620px; border-radius: 50%; background: var(--s1); opacity: .22; }
+.bl-v2 .bl-deco { left: -260px; bottom: -260px; width: 640px; height: 640px; border-radius: 50%; border: 70px solid var(--s2); opacity: .2; }
+.bl-v3 .bl-deco { right: -180px; bottom: 150px; width: 760px; height: 150px; background: var(--s3); opacity: .18; transform: rotate(-24deg); }
+.lk-cn-sharp.bl-v1 .bl-deco, .lk-cn-sharp.bl-v2 .bl-deco { border-radius: 0; transform: rotate(18deg); }
+/* paper things sit at a different angle */
+.bl-v1 .bl-note-card { transform: rotate(1.6deg); } .bl-v2 .bl-note-card { transform: rotate(-.6deg); } .bl-v3 .bl-note-card { transform: rotate(-3deg); }
+.bl-v1 .bl-pola-card { transform: rotate(2.5deg); } .bl-v2 .bl-pola-card { transform: rotate(-1deg); } .bl-v3 .bl-pola-card { transform: rotate(-4.5deg); }
+.bl-v1 .bl-tk { transform: translateY(-58%) rotate(1.5deg); } .bl-v2 .bl-tk { transform: translateY(-58%) rotate(0deg); }
+.bl-v1 .bl-lt-paper { transform: rotate(1deg); } .bl-v2 .bl-lt-paper { transform: rotate(-2.5deg); }
+.bl-v1 .bl-gt { transform: rotate(-3deg); } .bl-v2 .bl-gt { transform: rotate(1deg); }
+.bl-v1 .bl-pc { transform: translateY(-55%) rotate(1.5deg); } .bl-v2 .bl-pc { transform: translateY(-55%) rotate(-3.5deg); }
+.bl-v1 .bl-social-card { transform: translateY(-56%) rotate(-1.5deg); } .bl-v3 .bl-social-card { transform: translateY(-56%) rotate(1.2deg); }
+.bl-v2 .bl-qmark { align-self: flex-end; }

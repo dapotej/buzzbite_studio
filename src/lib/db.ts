@@ -68,7 +68,7 @@ function normalizeSpec(s: Partial<PostSpec>): PostSpec {
   return {
     talk: !!s.talk, explainer: s.explainer ?? { chapters: [], beats: [] }, explainerBrief: s.explainerBrief ?? "", template: s.template ?? "statement", theme: s.theme ?? "dark", kicker: s.kicker ?? "", headline: s.headline ?? "", quote: s.quote ?? "", sub: s.sub ?? "",
     note: s.note ?? "", big: s.big ?? "", bigLabel: s.bigLabel ?? "", items: s.items ?? [], bubbles: s.bubbles ?? [], lines: s.lines ?? [],
-    endline: s.endline ?? "", cta: s.cta ?? "", imagePrompt: s.imagePrompt ?? "", motionPrompt: s.motionPrompt ?? "", showsProduct: s.showsProduct ?? false,
+    endline: s.endline ?? "", cta: s.cta ?? "", imagePrompt: s.imagePrompt ?? "", motionPrompt: s.motionPrompt ?? "", showsProduct: s.showsProduct ?? false, illustrated: s.illustrated ?? false,
     slides: s.slides ?? [], scenes: s.scenes ?? [], music: s.music ?? "", animated: s.animated ?? false, reel: s.reel ?? null,
     explainerAudio: s.explainerAudio ?? null, explainerMusic: s.explainerMusic ?? null, triedDesigns: s.triedDesigns ?? [],
     media: s.media ?? null, clip: s.clip ?? null,

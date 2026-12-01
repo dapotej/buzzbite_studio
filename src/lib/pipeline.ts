@@ -10,6 +10,7 @@ import { advanceExplainerMedia, startExplainerMedia } from "./explainers";
 import { notify } from "./notify";
 import { LimitError, assertRemakeAllowed, countRemake, reelsLeft, talksLeft, underSpendCeiling } from "./limits";
 import { performanceNotes } from "./results";
+import { designNotes } from "./designs";
 import { TEMPLATES, type Brand, type Media, type Post, type PostSpec } from "./types";
 
 /** What the plan still allows this month, so the planner doesn't plan posts that would be held back. */
@@ -75,7 +76,7 @@ export async function fillDates(brandIn: Brand, from: string, to: string, limit 
     recentTitles: await recentPostTitles(brand.id),
     trends: trends ? `${trends.summary}\n${trends.items.slice(0, 8).map((i) => `- ${i.title}: ${i.whyNow}`).join("\n")}` : "",
     today: todayLong(),
-    results: await performanceNotes(brand.id),
+    results: [await performanceNotes(brand.id), await designNotes(brand.id)].filter(Boolean).join("\n\n"),
   });
   const taken = new Set<string>();
   for (const d of drafts) {
@@ -125,7 +126,22 @@ export async function savePost(brand: Brand, draft: PostDraft, date: string | nu
 }
 
 /** Queues a photo in the brand's art direction, drawn from the product reference photos when it shows the product. */
-export async function queuePhoto(brand: Brand, imagePrompt: string, showsProduct: boolean, aspect: "4:5" | "9:16") {
+/** The illustration style for a brand: drawn from its look, in its own colours. */
+export function illustrationStyle(brand: Brand): string {
+  const c = brand.profile.colors;
+  const hexes = [c.primary, ...c.supporting, c.dark, c.light].filter((x) => /^#[0-9a-f]{6}$/i.test(x ?? "")).slice(0, 5).join(", ");
+  const bold = ["heavy", "caps"].includes(brand.profile.look?.type ?? "");
+  const kind = bold
+    ? "a bold flat vector illustration with thick confident outlines, simple shapes, playful proportions and flat colour fills"
+    : "a textured editorial illustration with soft grain, gentle shapes, hand-drawn edges and a warm, considered feel";
+  return `Make this ${kind}, not a photograph. Use a limited palette built on the brand's colours${hexes ? ` (${hexes})` : ""}.`;
+}
+
+export async function queuePhoto(brand: Brand, imagePrompt: string, showsProduct: boolean, aspect: "4:5" | "9:16", illustrated = false) {
+  if (illustrated) {
+    const frame = aspect === "9:16" ? "Vertical 9:16 frame." : "Portrait 4:5 frame with calm space for a headline.";
+    return queueImage(`${illustrationStyle(brand)} Scene: ${imagePrompt.trim()}${castingFor(imagePrompt, brand.settings.tz)} ${frame} No text, letters, logos or signage.`, aspect);
+  }
   const style = brand.profile.imageStyle || "natural, modern, premium photography";
   const refs = brand.settings.references;
   const cast = castingFor(imagePrompt, brand.settings.tz);
@@ -153,7 +169,7 @@ export async function startMedia(brand: Brand, post: Post, previous?: PostSpec):
     return (await updatePost(post.id, { status: "review", issue: null }))!;
   }
   try {
-    const job = await queuePhoto(brand, post.spec.imagePrompt, post.spec.showsProduct, "4:5");
+    const job = await queuePhoto(brand, post.spec.imagePrompt, post.spec.showsProduct, "4:5", post.spec.illustrated);
     await insertMedia({
       brand_id: brand.id, post_id: post.id, role: "image", kind: "image", status: "pending", source: "ai", url: null,
       description: post.spec.imagePrompt.slice(0, 300), fal_endpoint: job.endpoint, fal_request_id: job.requestId,

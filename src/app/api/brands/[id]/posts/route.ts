@@ -1,3 +1,4 @@
+import { designNotes } from "@/lib/designs";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { draftOne } from "@/lib/ai";
@@ -23,6 +24,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const brand = await getBrand(id);
   if (!brand) return notFound();
   const brandWithSeries = await withSeries(brand);
+  const fresh = await designNotes(brand.id);
   const body = Body.parse(await req.json());
   const { brief, format } = body;
   const chosen = body.mediaId ? await getMediaRow(body.mediaId) : null;
@@ -44,12 +46,12 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     const note = chosen.kind === "video"
       ? ` Build the post around the owner's own video clip (id ${chosen.id}): use the video template and set useUpload to its id.`
       : ` Build the post around the owner's own photo (id ${chosen.id}): use a photo template and set useUpload to its id.`;
-    const draft = await draftOne(brandWithSeries.profile, ask + note, date, undefined, [{ id: chosen.id, kind: chosen.kind as "image" | "video", description: chosen.description }], allowance);
+    const draft = await draftOne(brandWithSeries.profile, `${ask}${note}${fresh ? `\n\n${fresh}` : ""}`, date, undefined, [{ id: chosen.id, kind: chosen.kind as "image" | "video", description: chosen.description }], allowance);
     const post = await savePost(brand, draft, date, undefined, chosen);
     return NextResponse.json({ id: post.id, date });
   }
   const uploads = await uploadOptions(id);
-  const draft = await draftOne(brandWithSeries.profile, ask, date, undefined, uploads.options, allowance);
+  const draft = await draftOne(brandWithSeries.profile, `${ask}${fresh ? `\n\n${fresh}` : ""}`, date, undefined, uploads.options, allowance);
   const post = await savePost(brand, draft, date, undefined, draft.useUpload ? uploads.byId.get(draft.useUpload) : undefined);
   return NextResponse.json({ id: post.id, date });
 });

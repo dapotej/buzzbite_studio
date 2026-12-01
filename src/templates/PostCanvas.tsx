@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { DEFAULT_LOOK, isAnimated, type BrandProfile, type Look, type PostSpec } from "@/lib/types";
+import { DEFAULT_LOOK, TEMPLATES, isAnimated, type BrandProfile, type Look, type PostSpec } from "@/lib/types";
 
 /** Length of the animated-graphic template, in seconds. Video posts use their clip's length. */
 export const MOTION_SECONDS = 9;
@@ -81,7 +81,16 @@ export function PostCanvas({ brand, spec, logoOnLight, logoOnDark, animate = tru
   if (bg === "accent") Object.assign(vars, { "--bgc": bgColour, "--on-bgc": inkOn(bgColour, dark) });
   const bgClass = bg === "accent" ? "bl-colour" : `bl-${bg}`;
   const anim = isAnimated(spec) ? " bl-anim" : "";
-  const wrap = (cls: string, body: ReactNode) => <div className={`bl-post ${cls} ${lk}${anim}${still}`} style={vars}>{body}</div>;
+  // One of four variants per post (from its own words, so it's stable): a background shape and small
+  // layout changes, so the same design looks different from post to post.
+  const variant = [...`${spec.template}|${spec.headline}|${spec.kicker}`].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 4;
+  const plain = !TEMPLATES[spec.template]?.usesPhoto && !["newspaper", "motion", "carousel", "explainer", "reel"].includes(spec.template);
+  const wrap = (cls: string, body: ReactNode) => (
+    <div className={`bl-post ${cls} ${lk}${anim}${still} bl-v${variant}`} style={vars}>
+      {plain && variant > 0 && <i className="bl-deco" aria-hidden="true" />}
+      {body}
+    </div>
+  );
 
   switch (spec.template) {
     case "photo":
@@ -346,7 +355,7 @@ export function PostCanvas({ brand, spec, logoOnLight, logoOnDark, animate = tru
           <h1 className="bl-h bl-h-m" style={{ marginTop: 30 }}><Md text={spec.headline} /></h1>
           <div className="bl-st-board">
             {spec.items.slice(0, 3).map((it, i) => (
-              <div key={i} className={`bl-st bl-st-${i + 1}`} style={{ background: ["#FFE680", "#FFB8D2", "#B9F0C9"][i], color: "#1E1E1E" }}>
+              <div key={i} className={`bl-st bl-st-${i + 1}`} style={{ background: ["#FFE680", "#FFB8D2", "#B9F0C9", "#BFE3FF"][(i + variant) % 4], color: "#1E1E1E" }}>
                 <i aria-hidden="true" />{it.title}{it.detail && <small>{it.detail}</small>}
               </div>
             ))}
