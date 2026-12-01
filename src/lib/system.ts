@@ -153,16 +153,19 @@ export async function lapsedAccounts(): Promise<{ warned: number; disconnected: 
     select w.id, w.name, coalesce(w.trial_ends_at, now()) as ended, w.plan, w.plan_status, w.billing
     from workspaces w
     where w.plan not in ('internal', 'free')
-      and ((w.plan = 'trial' and w.trial_ends_at < now()) or w.plan_status = 'canceled')
-      and exists (select 1 from brands b where b.workspace_id = w.id and jsonb_array_length(coalesce(b.social->'accounts', '[]'::jsonb)) > 0)
+      and ((w.plan = 'trial' and w.trial_ends_at < now()) or w.plan_status in ('canceled', 'past_due'))
+      and exists (select 1 from brands b where b.workspace_id = w.id
+        and (jsonb_array_length(coalesce(b.social->'accounts', '[]'::jsonb)) > 0 or jsonb_typeof(b.social->'ads') = 'object'))
   `) as { id: string; name: string; ended: string; plan: string; plan_status: string; billing: { currentPeriodEnd?: string } }[];
   let warned = 0, disconnected = 0;
   for (const w of rows) {
-    // A cancelled card plan stays active until the end of the period it paid for.
+    // A cancelled card plan stays active until the end of the period it paid for. A plan whose
+    // payments keep failing is treated the same from the end of the last paid period.
+    if (w.plan_status === "past_due" && !w.billing?.currentPeriodEnd) continue;
     const ended = new Date(w.plan === "trial" ? w.ended : w.billing?.currentPeriodEnd ?? w.ended);
     if (ended.getTime() > Date.now()) continue;
     const cutoff = new Date(ended.getTime() + GRACE_DAYS * 86400_000);
-    const why = w.plan === "trial" ? "Your free trial has ended" : "Your plan has ended";
+    const why = w.plan === "trial" ? "Your free trial has ended" : w.plan_status === "past_due" ? "Your payment hasn't gone through" : "Your plan has ended";
     if (Date.now() < cutoff.getTime()) {
       await notifyWorkspace(w.id, {
         kind: "failed", dedupe: `lapse-warn:${ended.toISOString().slice(0, 10)}`, link: "/settings#billing",
@@ -172,17 +175,19 @@ export async function lapsedAccounts(): Promise<{ warned: number; disconnected: 
       warned++;
       continue;
     }
-    const brands = (await client()`select id, social from brands where workspace_id = ${w.id}`) as { id: string; social: { profileId?: string | null; accounts?: { id: string }[] } }[];
+    const brands = (await client()`select id, social from brands where workspace_id = ${w.id}`) as { id: string; social: { profileId?: string | null; accounts?: { id: string }[]; ads?: { accountId: string } | null } }[];
     for (const b of brands) {
-      for (const a of b.social?.accounts ?? []) {
-        try { await disconnectAccount(a.id); } catch (e) { console.error("could not disconnect", a.id, e); }
+      // Social accounts, and the Facebook connection the brand's ads run from (unless it's one of them).
+      const ids = new Set([...(b.social?.accounts ?? []).map((a) => a.id), ...(b.social?.ads?.accountId ? [b.social.ads.accountId] : [])]);
+      for (const id of ids) {
+        try { await disconnectAccount(id); } catch (e) { console.error("could not disconnect", id, e); }
       }
-      await client()`update brands set social = ${JSON.stringify({ ...b.social, accounts: [] })}::jsonb where id = ${b.id}`;
+      await client()`update brands set social = ${JSON.stringify({ ...b.social, accounts: [], ads: null })}::jsonb where id = ${b.id}`;
     }
     await notifyWorkspace(w.id, {
       kind: "failed", dedupe: `lapse-off:${ended.toISOString().slice(0, 10)}`, link: "/settings#billing",
       title: "We've disconnected your social accounts",
-      body: `${why}, so Instagram and LinkedIn are no longer connected and nothing will be posted. Choose a plan and reconnect them in the Brand kit whenever you're ready: your brand, posts and photos are all still here.`,
+      body: `${why}, so Instagram, LinkedIn and your Meta ad account are no longer connected and nothing will be posted. Choose a plan and reconnect them in the Brand kit whenever you're ready: your brand, posts and photos are all still here.`,
     });
     disconnected++;
   }

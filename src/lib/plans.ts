@@ -29,7 +29,7 @@ const UNLIMITED = 1_000_000;
 export const PLANS: Record<PlanId, Plan> = {
   internal: { name: "Internal", usd: null, gbp: null, ngn: null, brands: UNLIMITED, posts: UNLIMITED, videos: UNLIMITED, reels: UNLIMITED, photos: UNLIMITED, ads: UNLIMITED, talks: UNLIMITED, budgetUsd: null, blurb: "Buzzbite's own workspace.", features: [] },
   free: { name: "Complimentary", usd: null, gbp: null, ngn: null, brands: UNLIMITED, posts: UNLIMITED, videos: UNLIMITED, reels: UNLIMITED, photos: UNLIMITED, ads: UNLIMITED, talks: UNLIMITED, budgetUsd: null, blurb: "No limits, never billed.", features: [] },
-  trial: { name: "Free trial", usd: null, gbp: null, ngn: null, brands: 1, posts: 12, videos: 4, reels: 1, photos: 5, ads: 1, talks: 1, budgetUsd: 14, blurb: "14 days to try Buzzbite with one brand.", features: [] },
+  trial: { name: "Free trial", usd: null, gbp: null, ngn: null, brands: 1, posts: 12, videos: 4, reels: 1, photos: 5, ads: 1, talks: 1, budgetUsd: 14, blurb: "14 days to try Buzzbite with one brand and one connected social account.", features: [] },
   starter: {
     name: "Starter", usd: 49, gbp: 39, ngn: 45_000, brands: 1, posts: 12, videos: 4, reels: 1, photos: 20, ads: 2, talks: 1, budgetUsd: null,
     blurb: "For a business that posts a few times a week.",

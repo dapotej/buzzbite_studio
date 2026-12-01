@@ -355,6 +355,7 @@ export function SocialAccounts({ brand, back, onChange }: { brand: Brand; back?:
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
+  const [limits, setLimits] = useState<{ trial: boolean; socialTotal: number | null } | null>(null);
 
   useEffect(() => {
     const back = new URLSearchParams(window.location.search);
@@ -362,9 +363,10 @@ export function SocialAccounts({ brand, back, onChange }: { brand: Brand; back?:
     fetch(`/api/brands/${brand.id}/social`).then(async (res) => {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) return setError(data.error ?? "Could not load connected accounts.");
-      setConfigured(data.configured); setAccounts(data.accounts); onChange?.(data.accounts);
+      setConfigured(data.configured); setAccounts(data.accounts); onChange?.(data.accounts); setLimits(data.limits ?? null);
       const done = back.get("connected") as Platform | null;
-      if (done && data.accounts.some((a: SocialAccount) => a.platform === done)) setNote(`${PLATFORM_NAMES[done]} is connected. Approved posts now go out automatically.`);
+      if (data.notice) setError(data.notice);
+      else if (done && data.accounts.some((a: SocialAccount) => a.platform === done)) setNote(`${PLATFORM_NAMES[done]} is connected. Approved posts now go out automatically.`);
     }).catch(() => setError("Could not load connected accounts."));
   }, [brand.id]);
 
@@ -373,6 +375,7 @@ export function SocialAccounts({ brand, back, onChange }: { brand: Brand; back?:
     const res = await fetch(`/api/brands/${brand.id}/social/connect`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ platform, ...(back ? { back } : {}) }) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { setBusy(null); return setError(data.error ?? "Could not start connecting."); }
+    // Swapping an account: the old one stays connected until the new login is done.
     window.location.href = data.url;
   }
   async function disconnect(a: SocialAccount) {
@@ -392,7 +395,8 @@ export function SocialAccounts({ brand, back, onChange }: { brand: Brand; back?:
         <p className="small muted">Auto-posting is not switched on yet. Add your Zernio API key as ZERNIO_API_KEY in Vercel, then redeploy.</p>
       ) : (
         <>
-          <p className="small muted">Approved posts go out to these accounts on their date, at the posting time below. Instagram needs a Business or Creator account.</p>
+          <p className="small muted">Approved posts go out to these accounts on their date, at the posting time below. Instagram needs a Business or Creator account. One account per platform: connecting a different one swaps it in.</p>
+          {limits?.trial && <p className="small" style={{ margin: 0 }}>Your free trial includes {limits.socialTotal} connected account. <a href="/settings#billing">Choose a plan</a> to connect Instagram and LinkedIn.</p>}
           {accounts.length > 0 && (
             <div className="accounts">
               {accounts.map((a) => (

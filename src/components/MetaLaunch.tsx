@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { AdLaunch, AdResult, AdSet, MetaAdsAccount } from "@/lib/types";
 
 type Choice = MetaAdsAccount & { usable: boolean; why: string | null };
-type Status = { configured: boolean; connected: MetaAdsAccount | null; choices: Choice[] };
+type Status = { configured: boolean; allowed?: boolean; connected: MetaAdsAccount | null; choices: Choice[] };
 
 const money = (n: number, cur: string) => {
   try { return new Intl.NumberFormat("en-GB", { style: "currency", currency: cur, maximumFractionDigits: n < 100 ? 2 : 0 }).format(n); } catch { return `${n} ${cur}`; }
@@ -154,6 +154,7 @@ export function MetaLaunch({ brandId, ad, owner, country, ready, exportImages, o
       </div>
       {!status ? <p className="small muted">Checking your Meta connection…</p>
         : !status.configured ? <p className="small muted">Running ads needs Zernio set up (ZERNIO_API_KEY).</p>
+        : status.allowed === false ? <p className="small" style={{ margin: 0 }}>Publishing ads from Buzzbite comes with a paid plan. During your free trial, download these ads and run them yourself. <a href="/settings#billing">Choose a plan</a></p>
         : !owner ? <p className="small muted">Only the workspace owner can run ads.</p>
         : !status.connected ? (
           status.choices.length ? (

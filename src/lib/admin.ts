@@ -187,3 +187,27 @@ export async function signupsBetween(from: Date, to: Date): Promise<{ day: strin
     from generate_series(${start}::date, ${to.toISOString().slice(0, 10)}::date, interval '1 day') d order by d`) as { day: string; n: number }[];
   return rows.map((r) => ({ day: r.day, n: Number(r.n) }));
 }
+
+export type ConnectionRow = {
+  workspace_id: string; workspace: string; plan: string; plan_status: string; trial_ends_at: string | null;
+  accounts: number; ads: number; group: "paying" | "trial" | "lapsed" | "ours";
+};
+
+/** Connected accounts right now (each costs a Zernio fee), by who they belong to. */
+export async function connectionsNow(): Promise<ConnectionRow[]> {
+  const rows = (await sql()`
+    select w.id as workspace_id, w.name as workspace, w.plan, w.plan_status, w.trial_ends_at,
+      coalesce(sum(jsonb_array_length(coalesce(b.social->'accounts', '[]'::jsonb))), 0)::int as accounts,
+      count(*) filter (where jsonb_typeof(b.social->'ads') = 'object'
+        and not exists (select 1 from jsonb_array_elements(coalesce(b.social->'accounts', '[]'::jsonb)) a where a->>'id' = b.social->'ads'->>'accountId'))::int as ads
+    from workspaces w join brands b on b.workspace_id = w.id
+    group by w.id
+    having coalesce(sum(jsonb_array_length(coalesce(b.social->'accounts', '[]'::jsonb))), 0) > 0 or count(*) filter (where jsonb_typeof(b.social->'ads') = 'object') > 0
+    order by 6 desc`) as Omit<ConnectionRow, "group">[];
+  return rows.map((r) => ({
+    ...r, accounts: Number(r.accounts), ads: Number(r.ads),
+    group: r.plan === "internal" || r.plan === "free" ? "ours"
+      : r.plan === "trial" ? (r.trial_ends_at && new Date(r.trial_ends_at).getTime() < Date.now() ? "lapsed" : "trial")
+      : r.plan_status === "canceled" || r.plan_status === "past_due" ? "lapsed" : "paying",
+  }));
+}

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { costliestPostsBetween, economicsBetween, monthlyUsd, spendByKind } from "@/lib/admin";
+import { connectionsNow, costliestPostsBetween, economicsBetween, monthlyUsd, spendByKind } from "@/lib/admin";
 import { PLANS, SPEND, currencyForCountry, isComplimentary, monthlyBudgetUsd, providerForCountry, withExtraBrands, zernioMonthlyUsd, type PlanId } from "@/lib/plans";
 import { PageHead, Panel, Stat, usd } from "../_parts/PageHead";
 import { RangePicker } from "../_parts/RangePicker";
@@ -10,7 +10,16 @@ export const metadata = { title: "Money" };
 /** What came in, what it cost us (by customer and by what it was for), and what's left, for a date range. */
 export default async function Money({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
   const range = rangeOf((await searchParams).range, "month");
-  const [econ, kinds, posts] = await Promise.all([economicsBetween(range.from, range.to), spendByKind(range.from, range.to), costliestPostsBetween(range.from, range.to)]);
+  const [econ, kinds, posts, conns] = await Promise.all([economicsBetween(range.from, range.to), spendByKind(range.from, range.to), costliestPostsBetween(range.from, range.to), connectionsNow()]);
+  // Zernio right now: every connected account, and what it costs a month, split by who it's for.
+  const connTotal = conns.reduce((n, c) => n + c.accounts + c.ads, 0);
+  const zernioNow = zernioMonthlyUsd(connTotal);
+  const GROUPS = { paying: "Paying customers", trial: "Free trials", lapsed: "Not paying (trial ended, cancelled or payment failing)", ours: "Buzzbite and complimentary" } as const;
+  const byGroup = (Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((g) => {
+    const n = conns.filter((c) => c.group === g).reduce((s, c) => s + c.accounts + c.ads, 0);
+    return { g, label: GROUPS[g], n, cost: connTotal ? (n / connTotal) * zernioNow : 0 };
+  });
+  const lapsed = conns.filter((c) => c.group === "lapsed");
   // Plan prices and Zernio are monthly: spread over the range's length.
   const months = range.days / 30.44;
   const accounts = econ.reduce((n, c) => n + c.accounts, 0);
@@ -38,6 +47,20 @@ export default async function Money({ searchParams }: { searchParams: Promise<{ 
         <Stat label="AI cost" value={usd(ai, true)} note={`Claude ${usd(claude, true)} · media ${usd(media, true)}`} />
         <Stat label="Contribution" value={usd(margin, true)} note={revenue ? `${Math.round((margin / revenue) * 100)}% margin` : "no revenue in this range"} tone={margin < 0 ? "bad" : "good"} />
       </div>
+
+      <Panel title="Connected accounts (Zernio, right now)" sub={`${connTotal} connected account${connTotal === 1 ? "" : "s"}, about ${usd(zernioNow, true)} a month. Trials get 1 social account and no ad account; accounts are disconnected 7 days after a trial or plan ends.`} flush>
+        <table className="adm-table">
+          <thead><tr><th>Who</th><th className="num">Accounts</th><th className="num">About a month</th></tr></thead>
+          <tbody>
+            {byGroup.map((r) => (
+              <tr key={r.g}><td>{r.label}</td><td className="num">{r.n}</td><td className="num"><span className={r.g === "lapsed" && r.n ? "adm-bad" : undefined}>{r.n ? usd(r.cost, true) : "–"}</span></td></tr>
+            ))}
+            {lapsed.map((c) => (
+              <tr key={c.workspace_id}><td className="adm-sub">↳ <Link href={`/admin/workspaces/${c.workspace_id}`}>{c.workspace}</Link> · {c.plan === "trial" ? "trial ended" : c.plan_status === "past_due" ? "payment failing" : "cancelled"}</td><td className="num">{c.accounts + c.ads}</td><td className="num">–</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </Panel>
 
       <Panel title="Per customer" sub={`AI share is AI cost against what they pay. We're alerted at ${Math.round(SPEND.alert * 100)}%, extras pause at ${Math.round(SPEND.extras * 100)}%, and everything stops for review at ${Math.round(SPEND.stop * 100)}%.`} flush>
         <table className="adm-table">

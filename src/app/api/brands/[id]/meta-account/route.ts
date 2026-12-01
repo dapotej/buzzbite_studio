@@ -1,16 +1,21 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSession } from "@/lib/accounts";
+import { connectionLimits } from "@/lib/connections";
 import { getBrand, setBrandSocial } from "@/lib/db";
+
+const TRIAL_ADS = "Publishing ads from Buzzbite comes with a paid plan. During your free trial you can make ads and download them to run yourself.";
 import { handle, notFound } from "@/lib/http";
 import { ensureProfile, listMetaAdAccounts, metaAdsConnectUrl, postingConfigured } from "@/lib/zernio";
 
 /** The brand's Meta ad account, and the ad accounts it could use. */
 export const GET = handle(async (_req: Request, ctx: { params: Promise<{ id: string }> }) => {
   const { id } = await ctx.params;
+  const s = await requireSession();
   const brand = await getBrand(id);
   if (!brand) return notFound();
   if (!postingConfigured()) return NextResponse.json({ configured: false, connected: null, choices: [] });
+  if (!connectionLimits(s.workspace).ads) return NextResponse.json({ configured: true, allowed: false, connected: null, choices: [] });
   const choices = brand.social.profileId ? await listMetaAdAccounts(brand.social.profileId) : [];
   return NextResponse.json({
     configured: true,
@@ -30,6 +35,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const { id } = await ctx.params;
   const s = await requireSession();
   if (s.role !== "owner") return NextResponse.json({ error: "Only the workspace owner can connect an ad account." }, { status: 403 });
+  if (!connectionLimits(s.workspace).ads) return NextResponse.json({ error: TRIAL_ADS, upgrade: true }, { status: 403 });
   const brand = await getBrand(id);
   if (!brand) return notFound();
   const { back } = Connect.parse(await req.json());
@@ -50,6 +56,7 @@ export const PUT = handle(async (req: Request, ctx: { params: Promise<{ id: stri
   const { id } = await ctx.params;
   const s = await requireSession();
   if (s.role !== "owner") return NextResponse.json({ error: "Only the workspace owner can choose the ad account." }, { status: 403 });
+  if (!connectionLimits(s.workspace).ads) return NextResponse.json({ error: TRIAL_ADS, upgrade: true }, { status: 403 });
   const brand = await getBrand(id);
   if (!brand?.social.profileId) return notFound();
   const pick = Choose.parse(await req.json());

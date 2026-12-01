@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { requireSession } from "@/lib/accounts";
+import { connectionLimits, enforceSocialLimits } from "@/lib/connections";
 import { getBrand, setBrandSocial } from "@/lib/db";
 import { handle, notFound } from "@/lib/http";
 import { disconnectAccount, listAccounts, postingConfigured } from "@/lib/zernio";
@@ -7,13 +9,15 @@ import { disconnectAccount, listAccounts, postingConfigured } from "@/lib/zernio
 /** The brand's connected accounts, refreshed from the posting service. */
 export const GET = handle(async (_req: Request, ctx: { params: Promise<{ id: string }> }) => {
   const { id } = await ctx.params;
+  const s = await requireSession();
   const brand = await getBrand(id);
   if (!brand) return notFound();
-  if (!postingConfigured()) return NextResponse.json({ configured: false, accounts: brand.social.accounts });
-  if (!brand.social.profileId) return NextResponse.json({ configured: true, accounts: [] });
-  const accounts = await listAccounts(brand.social.profileId);
+  const limits = connectionLimits(s.workspace);
+  if (!postingConfigured()) return NextResponse.json({ configured: false, accounts: brand.social.accounts, limits });
+  if (!brand.social.profileId) return NextResponse.json({ configured: true, accounts: [], limits });
+  const { accounts, notice } = await enforceSocialLimits(s.workspace, brand, await listAccounts(brand.social.profileId));
   await setBrandSocial(id, { ...brand.social, accounts });
-  return NextResponse.json({ configured: true, accounts });
+  return NextResponse.json({ configured: true, accounts, limits, notice });
 });
 
 const Del = z.object({ account: z.string().min(1).max(64) });
