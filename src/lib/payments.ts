@@ -83,6 +83,18 @@ async function stripeCustomer(ws: Workspace, email: string): Promise<string> {
 /** True when the workspace already pays by card: plan changes then go through the portal. */
 const hasStripeSubscription = (ws: Workspace) => ws.billing.provider === "stripe" && !!ws.billing.subscriptionId && ws.plan_status !== "canceled";
 
+/**
+ * Stripe's tax category for Buzzbite: software as a service, business use. Stripe Managed Payments
+ * (Stripe as merchant of record, handling sales tax and VAT) needs one on every product.
+ */
+const SAAS_TAX_CODE = "txcd_10103001";
+
+/** Gives a price's product the SaaS tax category, for products made before it was set. */
+async function ensureTaxCode(price: string) {
+  const p = await stripe<{ product: string }>(`/prices/${price}`, null);
+  await stripe(`/products/${p.product}`, { tax_code: SAAS_TAX_CODE });
+}
+
 export async function stripeCheckout(ws: Workspace, plan: PaidPlanId, email: string, origin: string, currency: "usd" | "gbp" = "usd"): Promise<string> {
   await loadStripeConfig();
   const price = stripePrice(plan);
@@ -106,7 +118,14 @@ export async function stripeCheckout(ws: Workspace, plan: PaidPlanId, email: str
     ...(discount ? { "discounts[0][promotion_code]": discount } : { allow_promotion_codes: "true" }),
     "customer_update[name]": "auto", "customer_update[address]": "auto",
   };
-  return (await stripe<{ url: string }>("/checkout/sessions", form)).url;
+  try {
+    return (await stripe<{ url: string }>("/checkout/sessions", form)).url;
+  } catch (e) {
+    // Products set up before Managed Payments have no tax category: add it once and try again.
+    if (!(e instanceof PaymentError) || !/tax code/i.test(e.message)) throw e;
+    await ensureTaxCode(price);
+    return (await stripe<{ url: string }>("/checkout/sessions", form)).url;
+  }
 }
 
 export async function stripePortal(ws: Workspace, origin: string, toPlans = false): Promise<string> {
@@ -332,7 +351,10 @@ async function stripeSetExtraBrands(ws: Workspace, count: number): Promise<void>
   const prorate = { proration_behavior: "create_prorations" };
   if (item && count === 0) await stripe(`/subscription_items/${item.id}`, null, { method: "DELETE" });
   else if (item) await stripe(`/subscription_items/${item.id}`, { quantity: String(count), ...prorate });
-  else if (count > 0) await stripe("/subscription_items", { subscription: ws.billing.subscriptionId, price, quantity: String(count), ...prorate });
+  else if (count > 0) {
+    await ensureTaxCode(price).catch(() => {});
+    await stripe("/subscription_items", { subscription: ws.billing.subscriptionId, price, quantity: String(count), ...prorate });
+  }
   await setWorkspacePlan(ws.id, { billing: { extraBrands: count } });
 }
 
@@ -441,7 +463,7 @@ export async function setupLiveStripe(): Promise<string[]> {
   const prev = await loadStripeConfig(true);
 
   const product = async (id: string, name: string, description: string, meta: Record<string, string>) => {
-    const fields = { name, description, ...metaFields(meta) };
+    const fields = { name, description, tax_code: SAAS_TAX_CODE, ...metaFields(meta) };
     try { await stripe(`/products/${id}`, fields); } catch { await stripe("/products", { id, ...fields }); log.push(`Created product ${name}`); }
     return id;
   };
