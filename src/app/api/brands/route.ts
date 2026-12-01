@@ -19,7 +19,7 @@ const Body = z.object({
 
 function blankProfile(name: string, website: string): BrandProfile {
   return {
-    name, oneLiner: "", offerings: [], audience: [], pillars: [], voice: { traits: [], do: [], dont: [] },
+    name, oneLiner: "", offerings: [], audience: [], pillars: [], series: [], voice: { traits: [], do: [], dont: [] },
     facts: [], ctas: [], hashtags: [], website, imageStyle: "",
     colors: { primary: "#2F5BEA", dark: "#15171C", light: "#F5F6F8", supporting: [] },
     fonts: { display: "Poppins", body: "Inter" }, look: DEFAULT_LOOK,

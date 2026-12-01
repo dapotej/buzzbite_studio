@@ -58,6 +58,7 @@ export const BrandProfileSchema = z.object({
   offerings: z.array(z.object({ name: z.string(), description: z.string() })),
   audience: z.array(z.string()).describe("Who the content is for, most important first."),
   pillars: z.array(z.object({ name: z.string(), description: z.string() })).describe("3-6 recurring content themes."),
+  series: z.array(z.object({ name: z.string(), description: z.string() })).describe("4-6 signature series: recurring post formats only this brand would make, each with a memorable name and what one post in it looks like (e.g. 'Red Flag Diaries: one real-life red flag, how it shows up and the boundary that answers it'). Built from the brand's own products, audience, world and voice, never generic social-media formats like checklists, myth vs fact, hot takes or 'X tips'."),
   voice: z.object({ traits: z.array(z.string()), do: z.array(z.string()), dont: z.array(z.string()) }),
   facts: z.array(z.string()).describe("Verified facts, numbers and claims that posts may use. Nothing invented."),
   ctas: z.array(z.string()).describe("Calls to action, e.g. 'Book a demo at example.com'."),

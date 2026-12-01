@@ -1,7 +1,7 @@
 import "server-only";
-import { planPosts, writeExplainer, type PostDraft, type UploadOption } from "./ai";
+import { planPosts, writeExplainer, writeSeries, type PostDraft, type UploadOption } from "./ai";
 import {
-  createPost, unusedUploads, finishMedia, getPost, insertMedia, latestTrendReport, listPendingMedia, listPostsBetween, recentPostTitles, updatePost,
+  createPost, unusedUploads, finishMedia, getPost, insertMedia, latestTrendReport, listPendingMedia, listPostsBetween, recentPostTitles, updatePost, updateBrand,
 } from "./db";
 import { castingFor } from "./casting";
 import { checkJob, describeFalError, queueImage, queueReferenceImage, queueVideo } from "./media";
@@ -46,8 +46,24 @@ export async function emptyDates(brand: Brand, from: string, to: string): Promis
 
 const todayLong = () => new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
+/**
+ * A brand needs its signature series before posts are planned (they're what make its feed its own).
+ * Brands made before series existed, or whose owner cleared them, get them written now and saved.
+ */
+export async function withSeries(brand: Brand): Promise<Brand> {
+  if (brand.profile.series?.length) return brand;
+  try {
+    const series = await writeSeries(brand.profile);
+    return (await updateBrand(brand.id, { profile: { ...brand.profile, series } })) ?? brand;
+  } catch (e) {
+    console.error("could not write signature series", e);
+    return brand;
+  }
+}
+
 /** Plans and saves posts for up to `limit` empty dates. Returns how many were made and how many remain. */
-export async function fillDates(brand: Brand, from: string, to: string, limit = 7): Promise<{ made: number; remaining: number }> {
+export async function fillDates(brandIn: Brand, from: string, to: string, limit = 7): Promise<{ made: number; remaining: number }> {
+  const brand = await withSeries(brandIn);
   const empty = await emptyDates(brand, from, to);
   const batch = empty.slice(0, limit);
   if (!batch.length) return { made: 0, remaining: 0 };

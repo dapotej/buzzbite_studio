@@ -22,7 +22,7 @@ const day = (v: unknown) => (v == null ? null : v instanceof Date ? v.toISOStrin
 
 /** Fills fields added after a brand was saved, so older rows keep working. */
 function normalizeProfile(p: BrandProfile): BrandProfile {
-  return { ...p, imageStyle: p.imageStyle ?? "", colors: { ...p.colors, supporting: p.colors?.supporting ?? [] }, look: { ...DEFAULT_LOOK, ...(p.look ?? {}) } };
+  return { ...p, series: p.series ?? [], imageStyle: p.imageStyle ?? "", colors: { ...p.colors, supporting: p.colors?.supporting ?? [] }, look: { ...DEFAULT_LOOK, ...(p.look ?? {}) } };
 }
 function toBrand(r: Row): Brand {
   const s = (r.settings ?? {}) as Partial<BrandSettings>;

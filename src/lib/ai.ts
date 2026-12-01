@@ -79,7 +79,8 @@ const brandBrief = ({ look: _look, ...b }: BrandProfile) => JSON.stringify(b, nu
 function brandStyle(b: BrandProfile): string {
   const l = b.look;
   const out = ["This brand's style (follow it; it is what makes the brand's feed its own):"];
-  if (l.templates.length) out.push(`- Favourite designs, best first: ${l.templates.join(", ")}. Use these for about half the posts; use the other designs for the rest so the feed never feels repetitive.`);
+  if (l.templates.length) out.push(`- This brand's designs, best first: ${l.templates.join(", ")}. Use only these, plus reel, video, motion and explainer for moving posts. Vary between them.`);
+  if (b.series?.length) out.push(`- This brand's signature series (its recurring formats; most posts come from these, each named in the kicker):\n${b.series.map((s) => `  - ${s.name}: ${s.description}`).join("\n")}`);
   if (l.headlines.trim()) out.push(`- Headlines: ${l.headlines.trim()}`);
   out.push(l.emphasis === "none"
     ? "- Never wrap words in *asterisks*: this brand's headlines have no highlighted phrase."
@@ -93,7 +94,8 @@ const VOICE_RULES = `Writing rules:
 - Plain, specific, confident. Short sentences.
 - Never invent statistics, client names, prices or results. Use only facts in the brand profile.
 - No hype words (revolutionary, game-changer, unlock, elevate, seamless), no exclamation marks.
-- The brand's own voice do/don't lists win over these rules where they conflict.`;
+- The brand's own voice do/don't lists win over these rules where they conflict.
+- Make it unmistakably this brand's: use its own products, customers, places, words and moments. If another brand could post it by swapping the name, rewrite it.`;
 
 const DESIGN_GUIDE = `Post designs (template ids):
 ${TEMPLATE_IDS.map((t) => `- ${t}: ${TEMPLATES[t].guide}`).join("\n")}
@@ -279,9 +281,10 @@ Today is ${context.today}. Write one finished post for each of these publish dat
 Planning rules:
 - Spread posts across the brand's pillars; tie posts to the season, holidays and events near their date where it fits the audience.
 - Visual mix: ${brand.look.templates.length
-    ? `lean on the brand's favourite designs (${brand.look.templates.join(", ")}), with others for variety`
+    ? `use only the brand's designs (${brand.look.templates.join(", ")}), varied, plus reel, video, motion and explainer for moving posts`
     : "about half photo templates (photo, photo_band, photo_frame, photo_stat), about a fifth video, the rest graphics (statement, stat, list, chat, poster)"}; about one carousel a week (for educational or step-by-step topics), one reel a fortnight (for stories, launches and quick tips worth narrating) and one explainer a fortnight (for how it works, why choose us, tips and numbers, especially for apps, software and services). About one post in three moves: a video, a reel, or a graphic design with animated true; never a week without one. Never use the same template on two consecutive dates, and use at least five different designs in any seven posts.
-- Content formats: mix them, never the same format twice in a row: a practical tip, myth vs fact, an opinion or hot take, behind the scenes, a question to the audience, a checklist, a short story or example, proof or a number, a product or service spotlight, a seasonal moment. Match the design to the format (versus for myth vs fact, quote for a belief, social for a hot take, note for a to-do or checklist, chat for a customer conversation, photo or split for places, people and products).
+- Content: build most of the plan from the brand's signature series, and the rest from ideas only this brand could have (its products, customers, places, rituals, opinions and stories). Generic social formats (checklists and to-do lists, myth vs fact, hot takes, "X tips", "questions to ask yourself", "you made it" notes) at most one in this batch, and only reworked into the brand's own frame. Never two posts with the same shape in a row.
+- Seasons: when a post ties to a holiday or season, take the brand's own angle on it, never the stock version (no generic holiday to-do lists or "before you log off" checklists).
 - Topics: every post in this batch has its own topic and angle. At most one post per occasion (one Christmas post, one end-of-year post, one planning post), however big the season.
 - Each post must say something different. Do not repeat these recent posts:
 ${context.recentTitles.slice(0, 40).map((t) => `  - ${t}`).join("\n") || "  (none yet)"}
@@ -325,6 +328,7 @@ export const IMPROVABLE_FIELDS = {
   offerings: "Products and services: one per line, as Name: a short, concrete description of what it is and who it's for.",
   audience: "Audience: 3-6 lines, one audience per line, each specific (who they are, what they want).",
   pillars: "Content pillars: 3-6 recurring themes, one per line, as Name: what posts in this theme cover.",
+  series: "Signature series: 4-6 recurring post formats only this brand would make, one per line, as Name: what one post in the series looks like. Specific to the brand's products, audience and voice; never generic formats like checklists, myth vs fact, hot takes or 'X tips'.",
   traits: "Voice: 3-5 personality traits of how the brand sounds, one per line, each a short phrase.",
   do: "Always: 3-6 writing rules the brand always follows, one per line, practical and specific.",
   dont: "Never: 3-6 things the brand never says or does in posts, one per line, practical and specific.",
@@ -347,6 +351,19 @@ export async function improveField(brand: BrandProfile, field: ImprovableField, 
     maxTokens: 6000,
   });
   return out.text.trim();
+}
+
+/** Signature series for a brand that has none yet: recurring formats only it would make. */
+export async function writeSeries(brand: BrandProfile): Promise<{ name: string; description: string }[]> {
+  const out = await structured({
+    action: "brand series",
+    system: "You are a creative director building a distinctive social media content strategy for one brand. Invent its signature series: recurring post formats with memorable names that only this brand would make, so its feed could never be mistaken for anyone else's. Ground every series in the brand's own products, audience, world, language and point of view. Never generic formats (checklists, myth vs fact, hot takes, 'X tips', quote of the day, behind the scenes, Q&A). Never invent facts, prices or claims.",
+    prompt: `Brand profile:\n${brandBrief(brand)}\n\nWrite 5 signature series. Each: a short memorable name (2-4 words, in the brand's voice) and one sentence on what one post in it looks like.`,
+    schema: z.object({ series: z.array(z.object({ name: z.string(), description: z.string() })) }),
+    effort: "medium",
+    maxTokens: 8000,
+  });
+  return out.series.slice(0, 6);
 }
 
 /** Writes one finished post from a brief (a trend idea or the owner's request). */

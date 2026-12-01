@@ -169,7 +169,7 @@ export function ColourPicker({ colors, onChange }: { colors: BrandProfile["color
 
 type Tab = "look" | "words" | "photos" | "posting" | "more" | "presenters";
 // Fields "Improve with AI" can rewrite. Not facts: AI must never invent those.
-const IMPROVABLE = new Set(["imageStyle", "offerings", "audience", "pillars", "traits", "do", "dont", "ctas", "hashtags"]);
+const IMPROVABLE = new Set(["imageStyle", "offerings", "audience", "pillars", "series", "traits", "do", "dont", "ctas", "hashtags"]);
 
 const TABS: [Tab, string][] = [["look", "Look"], ["words", "Business and voice"], ["photos", "Photos"], ["presenters", "Presenters"], ["posting", "Accounts and posting"], ["more", "More"]];
 
@@ -203,7 +203,7 @@ export function BrandKit({ brand }: { brand: Brand }) {
     for (const c of [colors.primary, colors.dark, colors.light, ...colors.supporting]) if (!HEX.test(c)) return setError(`"${c}" is not a colour. Use the form #1A2B3C.`);
     const profile: BrandProfile = {
       name: g("name") || brand.name, oneLiner: g("oneLiner"), website: g("website"),
-      offerings: textToPairs(g("offerings")), audience: lines(g("audience")), pillars: textToPairs(g("pillars")),
+      offerings: textToPairs(g("offerings")), audience: lines(g("audience")), pillars: textToPairs(g("pillars")), series: textToPairs(g("series")),
       voice: { traits: lines(g("traits")), do: lines(g("do")), dont: lines(g("dont")) },
       facts: lines(g("facts")), ctas: lines(g("ctas")), hashtags: lines(g("hashtags")),
       colors, fonts, imageStyle: g("imageStyle"), look,
@@ -276,6 +276,7 @@ export function BrandKit({ brand }: { brand: Brand }) {
         <h2>Audience and voice</h2>
         {area("audience", "Audience", p.audience.join("\n"), "One group per line, most important first.")}
         {area("pillars", "Content pillars", pairsToText(p.pillars), "3-6 themes, one per line, as Name: description", 5)}
+        {area("series", "Signature series", pairsToText(p.series ?? []), "Recurring post formats only your brand would make, one per line, as Name: what a post in it looks like. Most posts come from these, so your feed never looks like anyone else's. Leave empty and Buzzbite writes them.", 5)}
         {area("traits", "Voice", p.voice.traits.join("\n"), "One trait per line.", 3)}
         {area("do", "Always", p.voice.do.join("\n"))}
         {area("dont", "Never", p.voice.dont.join("\n"))}
