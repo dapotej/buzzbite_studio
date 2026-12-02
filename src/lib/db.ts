@@ -4,7 +4,7 @@ import { neon } from "@neondatabase/serverless";
 import { requireSession } from "./accounts";
 import { noteAlert, resolveAlerts } from "./alerts";
 import { recordFal } from "./usage";
-import { DEFAULT_LOOK, EMPTY_PUBLISHING, friendlyIssue, type Brand, type BrandProfile, type BrandSettings, type BrandSocial, type AdGoal, type AdLaunch, type Presenter, type AdSet, type AdSpec, type Idea, type LibraryItem, type Media, type Post, type PostSpec, type PostStatus, type Publishing, type TrendItem, type TrendReport } from "./types";
+import { DEFAULT_LOOK, EMPTY_PUBLISHING, friendlyIssue, type Focus, type Brand, type BrandProfile, type BrandSettings, type BrandSocial, type AdGoal, type AdLaunch, type Presenter, type AdSet, type AdSpec, type Idea, type LibraryItem, type Media, type Post, type PostSpec, type PostStatus, type Publishing, type TrendItem, type TrendReport } from "./types";
 
 function client() {
   const url = process.env.DATABASE_URL;
@@ -378,7 +378,7 @@ function toAdSet(r: Record<string, unknown>): AdSet {
   return {
     id: r.id as string, brand_id: r.brand_id as string, post_id: (r.post_id as string) ?? null,
     goal: r.goal as AdGoal, brief: r.brief as string, offer: r.offer as string, link: r.link as string,
-    spec: r.spec as AdSpec, image_url: ((r.image_url ?? r.photo_url) as string) ?? null, video_url: (r.video_url as string) ?? null, issue: friendlyIssue((r.issue as string) ?? null), launch: (r.launch as AdLaunch) ?? null, media_id: (r.media_id as string) ?? null,
+    spec: r.spec as AdSpec, image_url: ((r.image_url ?? r.photo_url) as string) ?? null, photo_focus: (r.photo_focus as Focus | null) ?? null, video_url: (r.video_url as string) ?? null, issue: friendlyIssue((r.issue as string) ?? null), launch: (r.launch as AdLaunch) ?? null, media_id: (r.media_id as string) ?? null,
     photo_status: (r.photo_status as AdSet["photo_status"]) ?? (r.image_url ? "ready" : null),
     created_at: new Date(r.created_at as string).toISOString(),
   };
@@ -392,7 +392,7 @@ export async function createAdSet(a: { brand_id: string; post_id: string | null;
 
 export async function listAdSets(brandId: string): Promise<AdSet[]> {
   const rows = await client()`
-    select a.*, m.url as photo_url, m.status as photo_status from ad_sets a left join media m on m.id = a.media_id
+    select a.*, m.url as photo_url, m.status as photo_status, (select f.focus from media f where f.brand_id = a.brand_id and f.url = coalesce(a.image_url, m.url) and f.focus is not null limit 1) as photo_focus from ad_sets a left join media m on m.id = a.media_id
     where a.brand_id = ${brandId} and a.brand_id in (select id from brands where workspace_id = ${await currentWorkspace()})
     order by a.created_at desc limit 100`;
   return rows.map(toAdSet);
@@ -400,7 +400,7 @@ export async function listAdSets(brandId: string): Promise<AdSet[]> {
 
 export async function getAdSet(id: string): Promise<AdSet | null> {
   const rows = await client()`
-    select a.*, m.url as photo_url, m.status as photo_status from ad_sets a left join media m on m.id = a.media_id
+    select a.*, m.url as photo_url, m.status as photo_status, (select f.focus from media f where f.brand_id = a.brand_id and f.url = coalesce(a.image_url, m.url) and f.focus is not null limit 1) as photo_focus from ad_sets a left join media m on m.id = a.media_id
     where a.id = ${id} and a.brand_id in (select id from brands where workspace_id = ${await currentWorkspace()})`;
   return rows[0] ? toAdSet(rows[0]) : null;
 }

@@ -19,6 +19,8 @@ type Props = {
   variant: AdVariant;
   size: AdSize;
   photo: string | null;
+  /** Where to crop the photo so faces and products stay in view (% of width and height). */
+  focus?: { x: number; y: number } | null;
   logoOnLight: string | null;
   logoOnDark: string | null;
   /** The animated version: the photo drifts, words arrive one by one, the button pops (exported as MP4). */
@@ -32,8 +34,10 @@ type Props = {
  * for preview. Sizes share one unit (--u) so type keeps its proportions; Story keeps text out of
  * the top 14% and bottom 35%, where Instagram and Facebook put their own buttons.
  */
-export function AdCanvas({ brand, variant: v, size, photo, logoOnLight, logoOnDark, motion = false, video = null }: Props) {
+export function AdCanvas({ brand, variant: v, size, photo, focus = null, logoOnLight, logoOnDark, motion = false, video = null }: Props) {
   const { w, h } = AD_SIZES[size];
+  // Crop round the faces and product, not the middle: ad sizes run from square to tall story to wide link.
+  const crop: CSSProperties | undefined = focus ? { objectPosition: `${focus.x}% ${focus.y}%` } : undefined;
   const [broken, setBroken] = useState(false);
   const imgRef = useRef<HTMLImageElement>(null);
   // A photo that failed before the page's script loaded never fires onError: check it once mounted.
@@ -61,8 +65,8 @@ export function AdCanvas({ brand, variant: v, size, photo, logoOnLight, logoOnDa
   const lightLogo = logoOnLight ?? logoOnDark;
   const lightMark = lightLogo ? <img className="cr-logo" src={lightLogo} alt={brand.name} /> : <span className="cr-word" style={{ color: dark }}>{brand.name}</span>;
   const pic = motion && video
-    ? <video className="cr-photo cr-video" src={video} poster={photo ?? undefined} crossOrigin="anonymous" muted loop playsInline autoPlay preload="auto" />
-    : photo && !broken ? <img ref={imgRef} className="cr-photo" src={viaApp(photo)} alt="" onError={() => setBroken(true)} />
+    ? <video className="cr-photo cr-video" src={video} poster={photo ?? undefined} crossOrigin="anonymous" muted loop playsInline autoPlay preload="auto" style={crop} />
+    : photo && !broken ? <img ref={imgRef} className="cr-photo" src={viaApp(photo)} alt="" onError={() => setBroken(true)} style={crop} />
     : <div className="cr-photo cr-nophoto"><span>{broken ? "The photo didn't load. Refresh the page, or choose another photo." : "Making the photo…"}</span></div>;
   const cta = <span className="cr-cta">{v.cta}<i aria-hidden="true">→</i></span>;
   const badge = v.badge ? <span className="cr-badge">{v.badge}</span> : null;

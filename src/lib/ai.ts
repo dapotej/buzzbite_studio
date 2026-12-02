@@ -298,6 +298,28 @@ ${context.trends ? `\nWhat is happening now (from today's trend research):\n${co
   return out.posts.filter((p) => allowed.has(p.date));
 }
 
+const FocusBoxSchema = z.object({
+  left: z.number().describe("Left edge of the box, % of the image width (0-100)."),
+  top: z.number().describe("Top edge, % of the image height (0-100)."),
+  right: z.number().describe("Right edge, % of the width."),
+  bottom: z.number().describe("Bottom edge, % of the height."),
+});
+
+/** Where to crop a photo so nothing important is cut: the centre of the box that must stay in view. */
+export async function findFocus(url: string): Promise<{ x: number; y: number }> {
+  const b = await structured({
+    action: "photo focus",
+    system: "You mark the part of a photo that must never be cropped out when it is fitted into frames of other shapes.",
+    prompt: "Give the smallest box that contains everything that must stay visible: every person's whole head and face with a little room above, the hands doing the action, and the main product or object. Ignore the background. Percentages of the image's width and height.",
+    schema: FocusBoxSchema,
+    effort: "low",
+    maxTokens: 2000,
+    images: [url],
+  });
+  const c = (v: number) => Math.round(Math.max(0, Math.min(100, v)));
+  return { x: c((b.left + b.right) / 2), y: c((b.top + b.bottom) / 2) };
+}
+
 /**
  * Writes an explainer's script, chapters and screens. A separate call keeps the post schema small
  * (the API caps how complex one output schema may be). With `current`, changes only what is asked.

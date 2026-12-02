@@ -273,7 +273,10 @@ export const PostSpecSchema = z.object({
   animated: z.boolean().describe("Graphic designs only (statement, stat, list, chat, poster, quote, versus, note, social): true to post it as a short animation where the words and shapes move in. False for photo, video, carousel, reel and motion."),
 });
 export type Slide = PostSpec["slides"][number];
-export const MediaRefSchema = z.object({ id: z.string(), url: z.string(), kind: z.enum(["image", "video"]) });
+/** Where to crop a photo: the centre of what must stay in view (faces, product), in % of width and height. */
+export const FocusSchema = z.object({ x: z.number(), y: z.number() });
+export type Focus = z.infer<typeof FocusSchema>;
+export const MediaRefSchema = z.object({ id: z.string(), url: z.string(), kind: z.enum(["image", "video"]), focus: FocusSchema.nullable().optional() });
 export type MediaRef = z.infer<typeof MediaRefSchema>;
 /** The spec as stored: Claude's design plus the photo and clip made for it. */
 /** The finished files for a reel: per scene a photo, its clip and its voice-over, plus the music. */
@@ -340,6 +343,8 @@ export type Media = {
   url: string | null;
   /** Uploaded videos: a still frame for thumbnails, and what Claude looks at to describe the clip. */
   poster_url: string | null;
+  /** Where to crop the photo so faces and products stay in view (images only, once known). */
+  focus?: Focus | null;
   description: string;
   error: string | null;
   created_at: string;
@@ -430,7 +435,7 @@ export type AdSpec = z.infer<typeof AdSpecSchema>;
 
 export type AdSet = {
   id: string; brand_id: string; post_id: string | null; goal: AdGoal; brief: string; offer: string; link: string;
-  spec: AdSpec; image_url: string | null; video_url: string | null; media_id: string | null; issue: string | null; launch: AdLaunch | null; photo_status: "ready" | "pending" | "failed" | null;
+  spec: AdSpec; image_url: string | null; video_url: string | null; photo_focus?: Focus | null; media_id: string | null; issue: string | null; launch: AdLaunch | null; photo_status: "ready" | "pending" | "failed" | null;
   created_at: string;
 };
 

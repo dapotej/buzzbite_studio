@@ -259,7 +259,7 @@ export function AdSetView({ brand, initial, photos, owner, country }: { brand: B
                 <strong>Ad {i + 1} · {ANGLES[v.angle]}</strong>
                 <span className="chip">{v.cta}</span>
               </div>
-              <ScaledAd brand={brand.profile} variant={shown} size={size} photo={ad.image_url} logoOnLight={brand.logo_on_light} logoOnDark={brand.logo_on_dark} canvasRef={(el) => { refs.current[i] = el; }} motion={motion} video={ad.video_url} replayKey={`${size}-${motion}-${replay}`} />
+              <ScaledAd brand={brand.profile} variant={shown} size={size} photo={ad.image_url} focus={ad.photo_focus} logoOnLight={brand.logo_on_light} logoOnDark={brand.logo_on_dark} canvasRef={(el) => { refs.current[i] = el; }} motion={motion} video={ad.video_url} replayKey={`${size}-${motion}-${replay}`} />
               <p className="small muted" style={{ margin: 0 }}>{v.why}</p>
               <ul className="promo-checks">
                 {checks(shown, hasLogo, photoReady, motion).map((c) => <li key={c.text} className={c.ok ? "ok" : "warn"}>{c.text}</li>)}
@@ -302,7 +302,7 @@ export function AdSetView({ brand, initial, photos, owner, country }: { brand: B
 
       {/* One ad at a time, off screen, while "Download all" runs. */}
       <div ref={stageRef} aria-hidden="true" style={{ position: "fixed", left: -30000, top: 0, pointerEvents: "none" }}>
-        {stage && <AdCanvas key={stage.n} brand={brand.profile} variant={stage.v} size={stage.size} photo={ad.image_url} logoOnLight={brand.logo_on_light} logoOnDark={brand.logo_on_dark} motion={stage.motion} video={stage.motion ? ad.video_url : null} />}
+        {stage && <AdCanvas key={stage.n} brand={brand.profile} variant={stage.v} size={stage.size} photo={ad.image_url} focus={ad.photo_focus} logoOnLight={brand.logo_on_light} logoOnDark={brand.logo_on_dark} motion={stage.motion} video={stage.motion ? ad.video_url : null} />}
       </div>
     </div>
   );

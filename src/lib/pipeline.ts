@@ -1,4 +1,5 @@
 import "server-only";
+import { ensureFocus } from "./focus";
 import { designInSeason, seasonNotes } from "./seasons";
 import { planPosts, writeExplainer, writeSeries, type PostDraft, type UploadOption } from "./ai";
 import {
@@ -111,11 +112,11 @@ export async function savePost(brand: Brand, draft: PostDraft, date: string | nu
       spec = {
         ...spec, template: "video",
         clip: { id: upload.id, url: upload.url, kind: "video" },
-        media: upload.poster_url ? { id: upload.id, url: upload.poster_url, kind: "image" } : null,
+        media: upload.poster_url ? { id: upload.id, url: upload.poster_url, kind: "image", focus: await ensureFocus(upload.id, upload.poster_url) } : null,
       };
     } else if (upload.kind === "image") {
       const photoTemplate = TEMPLATES[spec.template]?.usesPhoto && spec.template !== "video" && spec.template !== "reel";
-      spec = { ...spec, template: photoTemplate ? spec.template : "photo", media: { id: upload.id, url: upload.url, kind: "image" } };
+      spec = { ...spec, template: photoTemplate ? spec.template : "photo", media: { id: upload.id, url: upload.url, kind: "image", focus: await ensureFocus(upload.id, upload.url) } };
     }
   }
   const post = await createPost({
@@ -128,6 +129,9 @@ export async function savePost(brand: Brand, draft: PostDraft, date: string | nu
 }
 
 /** Queues a photo in the brand's art direction, drawn from the product reference photos when it shows the product. */
+/** Designs crop photos to other shapes, so keep what matters well inside the frame. */
+const SAFE_FRAMING = "Keep every person's whole head and face and the main product well inside the frame, near the centre, with clear space around them; nothing important touching or cut by the edges.";
+
 /** The illustration style for a brand: drawn from its look, in its own colours. */
 export function illustrationStyle(brand: Brand): string {
   const c = brand.profile.colors;
@@ -142,7 +146,7 @@ export function illustrationStyle(brand: Brand): string {
 export async function queuePhoto(brand: Brand, imagePrompt: string, showsProduct: boolean, aspect: "4:5" | "9:16", illustrated = false) {
   if (illustrated) {
     const frame = aspect === "9:16" ? "Vertical 9:16 frame." : "Portrait 4:5 frame with calm space for a headline.";
-    return queueImage(`${illustrationStyle(brand)} Scene: ${imagePrompt.trim()}${castingFor(imagePrompt, brand.settings.tz)} ${frame} No text, letters, logos or signage.`, aspect);
+    return queueImage(`${illustrationStyle(brand)} Scene: ${imagePrompt.trim()}${castingFor(imagePrompt, brand.settings.tz)} ${frame} ${SAFE_FRAMING} No text, letters, logos or signage.`, aspect);
   }
   const style = brand.profile.imageStyle || "natural, modern, premium photography";
   const refs = brand.settings.references;
@@ -154,12 +158,12 @@ export async function queuePhoto(brand: Brand, imagePrompt: string, showsProduct
       `The attached photo${refs.length > 1 ? "s show" : " shows"} the brand's real product. Draw the product exactly as it appears there: same shape, size, number, position and orientation. ` +
       `Copy only the product; the scene, place, people and light come from the description above.\n` +
       refs.map((r, i) => (r.note.trim() ? `Reference ${i + 1}: ${r.note.trim()}\n` : "")).join("") +
-      `Art direction: ${style}\nNo readable text, letters, logos or brand names anywhere in the image. ${frame}`,
+      `Art direction: ${style}\nNo readable text, letters, logos or brand names anywhere in the image. ${frame} ${SAFE_FRAMING}`,
       refs.map((r) => r.url),
       aspect,
     );
   }
-  return queueImage(`${imagePrompt.trim()}${cast} Art direction: ${style}. ${frame} No text, letters, logos or signage.`, aspect);
+  return queueImage(`${imagePrompt.trim()}${cast} Art direction: ${style}. ${frame} ${SAFE_FRAMING} No text, letters, logos or signage.`, aspect);
 }
 
 /** Queues the photo a post needs (or a reel's scenes). Posts that need no photo go straight to review. */
@@ -196,6 +200,8 @@ export async function advance(brand: Brand): Promise<{ pending: number }> {
     const claimed = out.state === "failed"
       ? await finishMedia(m.id, { status: "failed", error: out.error })
       : await finishMedia(m.id, { status: "ready", url: out.url });
+    // A finished photo for a post or an ad: find where to crop it so faces and products stay in view.
+    const focus = claimed && out.state !== "failed" && m.kind === "image" && (m.role === "image" || !m.post_id) ? await ensureFocus(m.id, out.url) : null;
     if (!claimed || !m.post_id) continue;
     const post = await getPost(m.post_id);
     if (!post) continue;
@@ -213,7 +219,7 @@ export async function advance(brand: Brand): Promise<{ pending: number }> {
         await updatePost(post.id, { status: "review", issue: `The photo could not be made: ${out.error}` });
         continue;
       }
-      const spec: PostSpec = { ...post.spec, media: { id: m.id, url: out.url, kind: "image" } };
+      const spec: PostSpec = { ...post.spec, media: { id: m.id, url: out.url, kind: "image", focus } };
       if (post.spec.template === "video" && !post.spec.clip) {
         try {
           const job = await queueVideo(post.spec.motionPrompt || "Slow, subtle camera push-in. Natural movement.", out.url);

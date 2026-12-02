@@ -97,7 +97,7 @@ export function AdsStudio({ brand, ads, photos, allowance, fromPost }: { brand: 
         <div className="lib">
           {ads.map((a) => (
             <Link key={a.id} href={`/b/${brand.id}/promote/${a.id}`} className="mtile" style={{ textDecoration: "none" }}>
-              {a.spec.variants[0] && <ScaledAd brand={brand.profile} variant={a.spec.variants[0]} size="square" photo={a.image_url} logoOnLight={brand.logo_on_light} logoOnDark={brand.logo_on_dark} />}
+              {a.spec.variants[0] && <ScaledAd brand={brand.profile} variant={a.spec.variants[0]} size="square" photo={a.image_url} focus={a.photo_focus} logoOnLight={brand.logo_on_light} logoOnDark={brand.logo_on_dark} />}
               <span className="row" style={{ gap: 6 }}><span className="chip">{AD_GOALS[a.goal]}</span><span className="chip">{a.spec.variants.length} ads</span></span>
               <strong style={{ fontSize: 14 }}>{a.spec.title}</strong>
               <span className="mdesc">{new Date(a.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} · {a.spec.audience}</span>

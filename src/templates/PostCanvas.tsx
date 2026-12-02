@@ -623,14 +623,14 @@ function Media(props: { spec: PostSpec; animate: boolean; className?: string; ke
 function MediaFill({ spec, animate, kenBurns = false }: { spec: PostSpec; animate: boolean; className?: string; kenBurns?: boolean }) {
   const cls = "bl-fill";
   if (animate && spec.clip?.url) {
-    return <video className={cls} src={spec.clip.url} poster={spec.media?.url} crossOrigin="anonymous" muted loop playsInline autoPlay preload="auto" />;
+    return <video className={cls} src={spec.clip.url} poster={spec.media?.url} crossOrigin="anonymous" muted loop playsInline autoPlay preload="auto" style={focusStyle(spec.media?.focus)} />;
   }
   if (spec.media?.url) {
     // Thumbnails load a small, resized copy; the full photo is used for previews and downloads.
     const src = !animate && spec.media.url.includes(".public.blob.vercel-storage.com")
       ? `/_next/image?url=${encodeURIComponent(spec.media.url)}&w=384&q=70`
       : spec.media.url;
-    return <img className={`${cls}${kenBurns && !spec.clip ? " bl-kb" : ""}`} src={src} crossOrigin="anonymous" alt="" loading={animate ? "eager" : "lazy"} decoding="async" />;
+    return <img className={`${cls}${kenBurns && !spec.clip ? " bl-kb" : ""}`} src={src} crossOrigin="anonymous" alt="" loading={animate ? "eager" : "lazy"} decoding="async" style={focusStyle(spec.media.focus)} />;
   }
   return <div className={`${cls} bl-ph-wait`}><span>Photo not ready yet</span></div>;
 }
@@ -666,4 +666,9 @@ function Motion({ spec, vars, logo, name, animate, look }: { spec: PostSpec; var
       </div>
     </div>
   );
+}
+
+/** Crops a photo around its focus (faces, product) instead of its middle, in every frame shape. */
+function focusStyle(f: { x: number; y: number } | null | undefined): CSSProperties | undefined {
+  return f ? { objectPosition: `${f.x}% ${f.y}%` } : undefined;
 }
