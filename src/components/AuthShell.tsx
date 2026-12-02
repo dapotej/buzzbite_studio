@@ -9,7 +9,7 @@ export function AuthShell({ title, lede, children, footer }: { title: string; le
   return (
     <div className="auth">
       <aside className="auth-art" aria-label="Buzzbite">
-        <a href="https://buzzbite.io" className="auth-logo"><img src="/brand/wordmark-white.png" alt="Buzzbite" width={150} height={30} /></a>
+        <a href="https://buzzbite.io" className="auth-logo"><img src="/brand/wordmark-white.png?v=2" alt="Buzzbite" width={150} height={30} /></a>
         <div className="auth-pitch">
           <h2>Your social media. <mark>Taken care of.</mark></h2>
           <ol className="auth-steps">

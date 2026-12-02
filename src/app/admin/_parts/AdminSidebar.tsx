@@ -28,7 +28,7 @@ export function AdminSidebar({ user, issues }: { user: string; issues: number })
   return (
     <aside className={`adm-side${open ? " open" : ""}`}>
       <div className="adm-brand">
-        <Link href="/admin" className="adm-logo"><img src="/wordmark-white.png" alt="Buzzbite" width="104" height="20" /><span>Admin</span></Link>
+        <Link href="/admin" className="adm-logo"><img src="/wordmark-white.png?v=2" alt="Buzzbite" width="104" height="20" /><span>Admin</span></Link>
         <button type="button" className="adm-menu" aria-expanded={open} aria-label="Menu" onClick={() => setOpen(!open)}>
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d={open ? "M6 6l12 12M18 6L6 18" : "M4 7h16M4 12h16M4 17h16"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
         </button>

@@ -11,7 +11,7 @@ const LIME = "#D6FF4F";
 const LILAC = "#DED4F5";
 const PAPER = "#F7F5FF";
 const LINE = "#E4DEF5";
-const WORDMARK = "https://buzzbite.io/assets/wordmark-white.png";
+const WORDMARK = "https://buzzbite.io/assets/wordmark-white.png?v=2";
 const DISPLAY = "'Bricolage Grotesque','Arial Black',Helvetica,Arial,sans-serif";
 const BODY = "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
