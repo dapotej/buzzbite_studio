@@ -85,7 +85,7 @@ export type BrandProfile = z.infer<typeof BrandProfileSchema>;
 /** The posting plan: which weekdays to post on (0 = Monday) and at what time. */
 /** A photo of the brand's real product, copied by the image model whenever a post shows the product. */
 export type ProductReference = { url: string; note: string };
-export type BrandSettings = { days: number[]; time: string; /** "best": each post at the best time for its day (learned); "fixed": always `time`. */ timeMode: "best" | "fixed"; /** IANA time zone posts go out in. */ tz: string; references: ProductReference[]; /** Narrator for reels. */ voice: string };
+export type BrandSettings = { days: number[]; time: string; /** "best": each post at the best time for its day (learned); "fixed": always `time`. */ timeMode: "best" | "fixed"; /** IANA time zone posts go out in. */ tz: string; references: ProductReference[]; /** Narrator for reels. */ voice: string; /** Where post photos come from: real stock photos first with AI when needed ("mix"), AI only, or real photos only. */ photoSource: "mix" | "ai" | "stock" };
 
 /** Narrator voices for reels (ElevenLabs voices on fal.ai). */
 export const VOICES: { id: string; label: string }[] = [
@@ -243,6 +243,7 @@ export const PostSpecSchema = z.object({
   imagePrompt: z
     .string()
     .describe("Photo templates and video: a concrete photo to generate in the brand's art direction (subject, place, light, composition). No text in the image. Empty for other templates."),
+  stockQuery: z.string().describe("Photo templates and video: a short search (2-5 words) for a real stock photo of the scene, e.g. 'founder packing orders', 'hair stylist with client', 'small team laptop'. Empty when the photo must show the brand's own product or is illustrated."),
   motionPrompt: z.string().describe("video only: how the photo should move in the clip (camera, subject motion), or empty."),
   illustrated: z.boolean().describe("Photo templates: true to make the image an illustration in the brand's colours instead of a photo. Good for ideas, seasons, metaphors and feelings; about one photo post in four. False for real scenes, products and video."),
   showsProduct: z.boolean().describe("True when the photo shows the brand's own physical product (for example its screens or vehicles), so the brand's product reference photos are used to draw it correctly."),
@@ -276,7 +277,10 @@ export type Slide = PostSpec["slides"][number];
 /** Where to crop a photo: the centre of what must stay in view (faces, product), in % of width and height. */
 export const FocusSchema = z.object({ x: z.number(), y: z.number() });
 export type Focus = z.infer<typeof FocusSchema>;
-export const MediaRefSchema = z.object({ id: z.string(), url: z.string(), kind: z.enum(["image", "video"]), focus: FocusSchema.nullable().optional() });
+/** Who took a stock photo, for the credit Unsplash asks for. */
+export const CreditSchema = z.object({ id: z.string(), name: z.string(), profile: z.string(), page: z.string() });
+export type Credit = z.infer<typeof CreditSchema>;
+export const MediaRefSchema = z.object({ id: z.string(), url: z.string(), kind: z.enum(["image", "video"]), focus: FocusSchema.nullable().optional(), credit: CreditSchema.nullable().optional() });
 export type MediaRef = z.infer<typeof MediaRefSchema>;
 /** The spec as stored: Claude's design plus the photo and clip made for it. */
 /** The finished files for a reel: per scene a photo, its clip and its voice-over, plus the music. */
@@ -339,7 +343,9 @@ export type Media = {
   role: string | null;
   kind: "image" | "video" | "audio";
   status: "ready" | "pending" | "failed";
-  source: "upload" | "ai";
+  source: "upload" | "ai" | "stock";
+  /** Stock photos: the photographer, for the credit. */
+  credit?: Credit | null;
   url: string | null;
   /** Uploaded videos: a still frame for thumbnails, and what Claude looks at to describe the clip. */
   poster_url: string | null;

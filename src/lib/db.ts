@@ -57,7 +57,7 @@ function toBrand(r: Row): Brand {
     id: r.id as string,
     name: r.name as string,
     profile: normalizeProfile(r.profile as BrandProfile),
-    settings: { days: Array.isArray(s.days) && s.days.length ? s.days : [0, 2, 4], time: s.time || "10:00", timeMode: s.timeMode === "fixed" ? "fixed" : "best", tz: s.tz || "Africa/Lagos", references: Array.isArray(s.references) ? s.references : [], voice: s.voice || "Rachel" },
+    settings: { days: Array.isArray(s.days) && s.days.length ? s.days : [0, 2, 4], time: s.time || "10:00", timeMode: s.timeMode === "fixed" ? "fixed" : "best", tz: s.tz || "Africa/Lagos", references: Array.isArray(s.references) ? s.references : [], voice: s.voice || "Rachel", photoSource: s.photoSource === "ai" || s.photoSource === "stock" ? s.photoSource : "mix" },
     logo_on_light: (r.logo_on_light as string) ?? null,
     logo_on_dark: (r.logo_on_dark as string) ?? null,
     presenters: Array.isArray(r.presenters) ? (r.presenters as Presenter[]) : [],
@@ -71,7 +71,7 @@ function normalizeSpec(s: Partial<PostSpec>): PostSpec {
   return {
     talk: !!s.talk, explainer: s.explainer ?? { chapters: [], beats: [] }, explainerBrief: s.explainerBrief ?? "", template: s.template ?? "statement", theme: s.theme ?? "dark", kicker: s.kicker ?? "", headline: s.headline ?? "", quote: s.quote ?? "", sub: s.sub ?? "",
     note: s.note ?? "", big: s.big ?? "", bigLabel: s.bigLabel ?? "", items: s.items ?? [], bubbles: s.bubbles ?? [], lines: s.lines ?? [],
-    endline: s.endline ?? "", cta: s.cta ?? "", imagePrompt: s.imagePrompt ?? "", motionPrompt: s.motionPrompt ?? "", showsProduct: s.showsProduct ?? false, illustrated: s.illustrated ?? false,
+    endline: s.endline ?? "", cta: s.cta ?? "", imagePrompt: s.imagePrompt ?? "", stockQuery: s.stockQuery ?? "", motionPrompt: s.motionPrompt ?? "", showsProduct: s.showsProduct ?? false, illustrated: s.illustrated ?? false,
     slides: s.slides ?? [], scenes: s.scenes ?? [], music: s.music ?? "", animated: s.animated ?? false, reel: s.reel ?? null,
     explainerAudio: s.explainerAudio ?? null, explainerMusic: s.explainerMusic ?? null, triedDesigns: s.triedDesigns ?? [],
     media: s.media ?? null, clip: s.clip ?? null,

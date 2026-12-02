@@ -103,6 +103,7 @@ ${TEMPLATE_IDS.map((t) => `- ${t}: ${TEMPLATES[t].guide}`).join("\n")}
 Design rules:
 - On-image text is tiny: headlines six words or fewer; the detail goes in the captions.
 - Photo templates and video need imagePrompt: a concrete, believable scene in the brand's art direction, composed for a 4:5 portrait frame with calm space for the headline. Never ask for text, logos or signage in the image. Never depict real, identifiable people.
+- stockQuery: for photo templates and video, a short search (2-5 words) for a real stock photo of the scene ("founder packing orders", "personal trainer with client", "small team laptop"). Buzzbite uses a real photo when a good one exists and makes an AI photo from imagePrompt otherwise, so always write imagePrompt too. Leave stockQuery empty when the photo shows the brand's own product or is illustrated.
 - illustrated: for about one photo post in four, set true to make the picture an illustration in the brand's colours instead of a photo. Use it for ideas a photo can't show well: concepts, metaphors, seasons, feelings, "imagine if" moments. Then write imagePrompt as the illustration's scene (still no text). Keep photos for real places, people at work and the product.
 - showsProduct: true when the photo includes the brand's own physical product (its screens, vehicles, packaging); the brand's reference photos are then used to draw it. False for scenes without it.
 - When the art direction describes how the brand's product looks or is mounted (its shape, orientation, placement, camera angle), repeat that description word for word in the imagePrompt whenever the product appears. Image models get these details wrong unless they are spelled out.
@@ -318,6 +319,38 @@ export async function findFocus(url: string): Promise<{ x: number; y: number }> 
   });
   const c = (v: number) => Math.round(Math.max(0, Math.min(100, v)));
   return { x: c((b.left + b.right) / 2), y: c((b.top + b.bottom) / 2) };
+}
+
+const StockPickSchema = z.object({
+  choice: z.number().int().describe("The number of the best photo (1 = first), or 0 if none is good enough."),
+});
+
+/**
+ * Chooses the stock photo that best fits a post, or none. Photos must look real and on brand, show
+ * whole faces and products (nothing important cut by the edges), and carry no text or logos.
+ */
+export async function pickStockPhoto(
+  brand: BrandProfile,
+  post: { title: string; headline: string; scene: string; query: string },
+  photos: string[],
+): Promise<number> {
+  const out = await structured({
+    action: "pick stock photo",
+    system: "You are a photo editor choosing a real stock photo for a small business's social media post.",
+    prompt: `The ${photos.length} photos above are numbered 1 to ${photos.length} in order.
+
+Brand: ${brand.name}. ${brand.oneLiner}
+Brand photo style: ${brand.imageStyle || "bright, candid, real people at work"}
+Post: ${post.title}. Headline: ${post.headline}
+The scene we want: ${post.scene || post.query}
+
+Pick the photo that best fits the post and the brand. Reject any photo that: looks AI-generated or staged like generic stock (handshakes, people pointing at screens); is black and white or heavily filtered; has a person's head or the main product cut off by the edge; shows readable text, logos or brand names; or doesn't match the scene. Prefer candid, well-lit, in-focus photos of real people at work, with space for a headline. Answer 0 if none is good enough.`,
+    schema: StockPickSchema,
+    effort: "low",
+    maxTokens: 2000,
+    images: photos,
+  });
+  return out.choice - 1;
 }
 
 /**

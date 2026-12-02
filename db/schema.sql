@@ -299,3 +299,4 @@ alter table users add column if not exists last_seen_at timestamptz;
 
 -- Where to crop a photo so faces and products stay in view: {x, y} in % of width and height.
 alter table media add column if not exists focus jsonb;
+alter table media add column if not exists credit jsonb;

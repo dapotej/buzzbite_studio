@@ -1,5 +1,6 @@
 import "server-only";
 import { ensureFocus } from "./focus";
+import { findStockPhoto, wantsStock } from "./stock";
 import { designInSeason, seasonNotes } from "./seasons";
 import { planPosts, writeExplainer, writeSeries, type PostDraft, type UploadOption } from "./ai";
 import {
@@ -173,6 +174,28 @@ export async function startMedia(brand: Brand, post: Post, previous?: PostSpec):
   const t = TEMPLATES[post.spec.template];
   if (!t?.usesPhoto || post.spec.media || !post.spec.imagePrompt.trim()) {
     return (await updatePost(post.id, { status: "review", issue: null }))!;
+  }
+  // Real photo first, when the brand allows it and Unsplash has one that fits.
+  if (wantsStock(brand, post.spec)) {
+    try {
+      const stock = await findStockPhoto(brand, post.spec, post.title, post.id);
+      if (stock) {
+        const focus = await ensureFocus(stock.id, stock.url);
+        const spec: PostSpec = { ...post.spec, media: { id: stock.id, url: stock.url, kind: "image", focus, credit: stock.credit } };
+        if (post.spec.template !== "video") return (await updatePost(post.id, { spec, status: "review", issue: null }))!;
+        const job = await queueVideo(post.spec.motionPrompt || "Slow, subtle camera push-in. Natural movement.", stock.url);
+        await insertMedia({
+          brand_id: brand.id, post_id: post.id, role: "video", kind: "video", status: "pending", source: "ai", url: null,
+          description: `${stock.description} (animated)`, fal_endpoint: job.endpoint, fal_request_id: job.requestId,
+        });
+        return (await updatePost(post.id, { spec, status: "making", issue: null }))!;
+      }
+    } catch (e) {
+      console.error("stock photo failed:", e instanceof Error ? e.message : e);
+    }
+    if (brand.settings.photoSource === "stock") {
+      return (await updatePost(post.id, { status: "review", issue: "No real photo fitted this post. Try a different photo, upload your own, or allow AI photos in Brand kit → Photos." }))!;
+    }
   }
   try {
     const job = await queuePhoto(brand, post.spec.imagePrompt, post.spec.showsProduct, "4:5", post.spec.illustrated);

@@ -14,7 +14,7 @@ import { pickFreshDesign } from "@/lib/designs";
 export const maxDuration = 300;
 
 const QUICK: Record<string, string> = {
-  new_photo: "Use a different photo: write a fresh imagePrompt for a new scene that fits the post, and set newPhoto true.",
+  new_photo: "Use a different photo: write a fresh imagePrompt for a new scene that fits the post, a fresh stockQuery for it (unless the photo shows the product or is illustrated), and set newPhoto true.",
   shorter: "Make both captions about half as long. Keep the hook and the call to action.",
   different_design: "Redesign this post with a different template that suits the message. Keep the message the same.",
   make_reel: "Turn this into a reel (template reel): 3-4 scenes, each with a vertical imagePrompt, a motionPrompt, a short on-screen caption and a voice-over line (6-14 words), reading as one script with a hook first and a call to action last; plus a music brief. Keep the topic and the headline as the reel's title.",

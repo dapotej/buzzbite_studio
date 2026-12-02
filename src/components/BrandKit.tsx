@@ -15,7 +15,7 @@ const textToPairs = (s: string) => lines(s).map((l) => { const i = l.indexOf(":"
 
 const SAMPLE: PostSpec = {
   template: "statement", theme: "dark", kicker: "Preview", headline: "Your brand, *on autopilot.*", quote: "", animated: false, talk: false, explainer: { chapters: [], beats: [] }, explainerBrief: "", sub: "", note: "", big: "", bigLabel: "",
-  items: [], bubbles: [], lines: [], endline: "", cta: "", imagePrompt: "", motionPrompt: "", showsProduct: false, illustrated: false, slides: [], scenes: [], music: "", media: null, clip: null,
+  items: [], bubbles: [], lines: [], endline: "", cta: "", imagePrompt: "", stockQuery: "", motionPrompt: "", showsProduct: false, illustrated: false, slides: [], scenes: [], music: "", media: null, clip: null,
 };
 
 const LOOK_LABELS: Record<keyof typeof LOOK_OPTIONS, string> = {
@@ -185,6 +185,7 @@ export function BrandKit({ brand }: { brand: Brand }) {
   const [tz, setTz] = useState(brand.settings.tz);
   const [refs, setRefs] = useState<ProductReference[]>(brand.settings.references);
   const [voice, setVoice] = useState(brand.settings.voice);
+  const [photoSource, setPhotoSource] = useState(brand.settings.photoSource);
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState("");
@@ -210,7 +211,7 @@ export function BrandKit({ brand }: { brand: Brand }) {
     };
     setState("saving"); setError("");
     const res = await fetch(`/api/brands/${brand.id}`, { method: "PATCH", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ profile, settings: { ...brand.settings, time, timeMode, tz, references: refs, voice }, logo_on_light: logos.light, logo_on_dark: logos.dark }) });
+      body: JSON.stringify({ profile, settings: { ...brand.settings, time, timeMode, tz, references: refs, voice, photoSource }, logo_on_light: logos.light, logo_on_dark: logos.dark }) });
     if (!res.ok) { setState("idle"); return setError((await res.json().catch(() => ({}))).error ?? "Could not save."); }
     setState("saved"); router.refresh(); setTimeout(() => setState("idle"), 2000);
   }
@@ -288,7 +289,14 @@ export function BrandKit({ brand }: { brand: Brand }) {
       <div className="stack" hidden={tab !== "photos"}>
         <section className="card stack">
           <h2>Photo style</h2>
-          {area("imageStyle", "How AI photos should look", p.imageStyle, "People, places, light, colours and mood. Stuck? Use Improve with AI.", 5)}
+          <label className="field">Where photos come from<span className="hint">Real photos come from Unsplash, credited to the photographer. Photos of your own product are always made from your product photos.</span>
+            <select value={photoSource} onChange={(e) => setPhotoSource(e.target.value as typeof photoSource)}>
+              <option value="mix">Real photos first, AI when none fits</option>
+              <option value="stock">Real photos only</option>
+              <option value="ai">AI photos only</option>
+            </select>
+          </label>
+          {area("imageStyle", "How photos should look", p.imageStyle, "People, places, light, colours and mood. Stuck? Use Improve with AI.", 5)}
         </section>
         <ProductPhotos brandId={brand.id} refs={refs} onChange={setRefs} />
       </div>

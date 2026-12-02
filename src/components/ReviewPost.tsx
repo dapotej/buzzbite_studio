@@ -277,6 +277,11 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
           }}>
           <div className="stage-col">
             {isExplainer(preview ?? p.spec) ? <ExplainerPlayer spec={preview ?? p.spec} brand={brand.profile} logo={brand.logo_on_light ?? brand.logo_on_dark} /> : isReel(p.spec) ? <ReelPlayer spec={preview ?? p.spec} brand={brand.profile} logo={brand.logo_on_dark ?? brand.logo_on_light} /> : <ScaledPost key={p.id + p.updated_at} brand={brand.profile} spec={preview ?? p.spec} logoOnLight={brand.logo_on_light} logoOnDark={brand.logo_on_dark} canvasRef={canvasRef} slide={slide} badge={false} />}
+            {p.spec.media?.credit && (
+              <p className="hint" style={{ textAlign: "center", margin: "8px 0 0" }}>
+                Photo by <a href={p.spec.media.credit.profile} target="_blank" rel="noreferrer">{p.spec.media.credit.name}</a> on <a href="https://unsplash.com/?utm_source=buzzbite&utm_medium=referral" target="_blank" rel="noreferrer">Unsplash</a>
+              </p>
+            )}
             {p.spec.template === "carousel" && p.spec.slides.length > 1 && (
               <div className="slides-nav">
                 <button className="btn btn-ghost" type="button" onClick={() => setSlide((s) => Math.max(0, s - 1))} disabled={slide === 0} aria-label="Previous slide">←</button>
