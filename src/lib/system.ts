@@ -1,4 +1,5 @@
 import "server-only";
+import { cleanStorage } from "./storage";
 import { neon } from "@neondatabase/serverless";
 import { runAsWorkspace } from "./accounts";
 import { signValue } from "./auth";
@@ -71,6 +72,8 @@ export async function dailyCheck(): Promise<{ brands: number; pending: number; s
       console.error("daily check failed for brand", o.brand_id, e);
     }
   }
+  // Keep media storage small: drop lab tests, files already posted and files nothing uses.
+  await cleanStorage(true).then((r) => console.log(`storage: removed ${r.deleted ?? 0} of ${r.files} files${r.error ? ` (${r.error})` : ""}`)).catch((e) => console.error("storage clean-up failed:", e));
   // Tomorrow is a posting day with nothing approved: say so while there's still time.
   const brands = (await client()`select id, name, settings, social from brands where jsonb_array_length(coalesce(social->'accounts', '[]'::jsonb)) > 0`) as { id: string; name: string; settings: { days?: number[]; tz?: string }; social: unknown }[];
   for (const b of brands) {

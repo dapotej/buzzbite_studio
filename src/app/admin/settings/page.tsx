@@ -4,6 +4,7 @@ import { postingConfigured } from "@/lib/zernio";
 import { PageHead, Panel, day } from "../_parts/PageHead";
 import { ConnectWebhooks } from "../_parts/ConnectWebhooks";
 import { StripeLive } from "../_parts/StripeLive";
+import { StorageClean } from "../_parts/StorageClean";
 
 export const metadata = { title: "Settings" };
 
@@ -37,6 +38,9 @@ export default async function Settings() {
             ))}
           </tbody>
         </table>
+      </Panel>
+      <Panel title="Media storage" sub="Photos, videos and posting files live in Vercel Blob. Clean-up keeps only what posts, brands and ads still use. It also runs every morning.">
+        <StorageClean />
       </Panel>
       <StripeLive mode={cards.mode} liveSetUpAt={cards.liveSetUpAt} />
       {postingConfigured() && (
