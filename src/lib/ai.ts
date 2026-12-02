@@ -342,9 +342,9 @@ export async function pickStockPhoto(
 Brand: ${brand.name}. ${brand.oneLiner}
 Brand photo style: ${brand.imageStyle || "bright, candid, real people at work"}
 Post: ${post.title}. Headline: ${post.headline}
-The scene we want: ${post.scene || post.query}
+The kind of scene we'd like (a guide, not a checklist): ${post.query}
 
-Pick the photo that best fits the post and the brand. Reject any photo that: looks AI-generated or staged like generic stock (handshakes, people pointing at screens); is black and white or heavily filtered; has a person's head or the main product cut off by the edge; shows readable text, logos or brand names; or doesn't match the scene. Prefer candid, well-lit, in-focus photos of real people at work, with space for a headline. Answer 0 if none is good enough.`,
+Pick the photo that best fits the post's message and the brand. It doesn't need to match every detail of the scene; any real, natural photo that suits the post is fine. Reject any photo that: looks AI-generated or staged like generic stock (handshakes, people pointing at screens); is black and white or heavily filtered; has a person's head or the main product cut off by the edge; shows readable text, logos or brand names; or has nothing to do with the post. Prefer candid, well-lit, in-focus photos of real people at work, with space for a headline. Answer 0 if none is good enough.`,
     schema: StockPickSchema,
     effort: "low",
     maxTokens: 2000,

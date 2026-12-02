@@ -176,7 +176,9 @@ export async function startMedia(brand: Brand, post: Post, previous?: PostSpec):
     return (await updatePost(post.id, { status: "review", issue: null }))!;
   }
   // Real photo first, when the brand allows it and Unsplash has one that fits.
-  if (wantsStock(brand, post.spec)) {
+  const tryStock = wantsStock(brand, post.spec);
+  console.log(`photo for ${post.id}: ${tryStock ? "trying Unsplash" : `AI (source ${brand.settings.photoSource}, key ${process.env.UNSPLASH_ACCESS_KEY ? "set" : "missing"}, query "${post.spec.stockQuery}")`}`);
+  if (tryStock) {
     try {
       const stock = await findStockPhoto(brand, post.spec, post.title, post.id);
       if (stock) {

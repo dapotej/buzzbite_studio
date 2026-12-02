@@ -48,9 +48,10 @@ export async function findStockPhoto(brand: Brand, spec: PostSpec, title: string
   const found = await unsplash<{ results: UPhoto[] }>(`/search/photos?query=${encodeURIComponent(query)}&per_page=20&orientation=portrait&content_filter=high`);
   const used = new Set(((await sql()`select credit->>'id' as id from media where brand_id = ${brand.id} and source = 'stock' and credit is not null`) as { id: string }[]).map((r) => r.id));
   const options = found.results.filter((p) => !used.has(p.id)).slice(0, 8);
+  console.log(`stock: "${query}" → ${found.results.length} results, ${options.length} unused`);
   if (!options.length) return null;
   const pick = await pickStockPhoto(brand.profile, { title, headline: spec.headline, scene: spec.imagePrompt, query }, options.map((p) => `${p.urls.small}`));
-  if (pick < 0 || pick >= options.length) return null;
+  if (pick < 0 || pick >= options.length) { console.log(`stock: none of ${options.length} photos fitted "${query}"`); return null; }
   const p = options[pick];
   // Unsplash asks apps to report each use of a photo.
   const dl = new URL(p.links.download_location);
