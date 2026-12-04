@@ -7,13 +7,30 @@ import { MEDIA_HOST } from "./fileHosts";
 // New files go to Cloudflare R2 (served from media.buzzbite.io) when it is set up; files from before
 // the move stay readable on Vercel Blob until they are copied across.
 
+// Trimmed: a space or line break pasted with a key makes R2 refuse every request.
+const v = (name: string) => (process.env[name] ?? "").trim();
 const env = () => ({
-  account: process.env.R2_ACCOUNT_ID ?? "",
-  key: process.env.R2_ACCESS_KEY_ID ?? "",
-  secret: process.env.R2_SECRET_ACCESS_KEY ?? "",
-  bucket: process.env.R2_BUCKET ?? "",
-  publicUrl: (process.env.R2_PUBLIC_URL || `https://${MEDIA_HOST}`).replace(/\/+$/, ""),
+  account: v("R2_ACCOUNT_ID"),
+  key: v("R2_ACCESS_KEY_ID"),
+  secret: v("R2_SECRET_ACCESS_KEY"),
+  bucket: v("R2_BUCKET"),
+  publicUrl: (v("R2_PUBLIC_URL") || `https://${MEDIA_HOST}`).replace(/\/+$/, ""),
 });
+
+/** What each R2 setting looks like (length and shape only, never the value). */
+function describeSettings(): string[] {
+  const e = env();
+  const hex = (x: string, n: number) => x.length === n && /^[0-9a-f]+$/.test(x);
+  const raw = (name: string) => process.env[name] ?? "";
+  const out = [
+    `Account ID: ${e.account.length} characters${hex(e.account, 32) ? " (looks right)" : " — should be 32 letters/numbers (0-9, a-f), from the R2 overview page"}`,
+    `Access Key ID: ${e.key.length} characters${hex(e.key, 32) ? " (looks right)" : " — should be 32 letters/numbers"}`,
+    `Secret Access Key: ${e.secret.length} characters${hex(e.secret, 64) ? " (looks right)" : " — should be 64 letters/numbers"}`,
+    `Bucket: ${e.bucket === "buzzbite-media" ? "buzzbite-media (looks right)" : `"${e.bucket}" — expected buzzbite-media`}`,
+  ];
+  for (const n of ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET"]) if (raw(n) !== raw(n).trim()) out.push(`${n} had spaces or a line break around it (ignored now).`);
+  return out;
+}
 
 export const r2Configured = () => { const e = env(); return !!(e.account && e.key && e.secret && e.bucket); };
 
@@ -109,6 +126,7 @@ export async function listFiles(): Promise<StoredFile[]> {
 export async function testR2(): Promise<{ ok: boolean; steps: string[] }> {
   const steps: string[] = [];
   if (!r2Configured()) return { ok: false, steps: ["R2 settings are missing in Vercel."] };
+  steps.push(...describeSettings());
   const key = `_check/${Date.now()}.txt`;
   try {
     await putFile(key, Buffer.from("ok"), "text/plain", { exactKey: true });
