@@ -1,75 +1,119 @@
 import "server-only";
-import { del, list } from "@vercel/blob";
 import { neon } from "@neondatabase/serverless";
+import { deleteFiles, listFiles, r2Configured, r2Has, putFile, r2PublicBase } from "./files";
 
-// Keeps Blob storage small. Three kinds of file can go:
-// - test files from the model lab (lab/…);
-// - the finished files made for posting once the post has gone out (the platforms keep their own copy);
-// - anything nothing in the database points at any more (re-made photos, superseded exports, deleted posts),
-//   once it is a day old so a file being saved right now is never caught.
+// Keeps file storage small and moves old files from Vercel Blob to Cloudflare R2.
+// Clean-up removes: model-lab tests; the finished files made for posting once the post has gone out
+// (the platforms keep their own copy); and anything nothing in the database points at any more, once
+// it is a day old so a file being saved right now is never caught.
 
 const sql = () => neon(process.env.DATABASE_URL!);
-const BLOB_URL = /https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\/[^\s"'\\)]+/g;
+const OLD_HOST = /https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//;
+const FILE_URL = /https:\/\/(?:[a-z0-9]+\.public\.blob\.vercel-storage\.com|media\.buzzbite\.io)\/[^\s"'\\)]+/g;
 const DAY = 86400_000;
 
 export type StorageReport = {
   files: number; bytes: number;
+  blob: { files: number; bytes: number };
   remove: { files: number; bytes: number; lab: number; posted: number; unused: number };
   deleted?: number; error?: string;
 };
 
-async function allBlobs() {
-  const out: { url: string; pathname: string; size: number; uploadedAt: Date }[] = [];
-  let cursor: string | undefined;
-  do {
-    const page = await list({ cursor, limit: 1000 });
-    out.push(...page.blobs);
-    cursor = page.hasMore ? page.cursor : undefined;
-  } while (cursor);
-  return out;
-}
+const tables = async () => ((await sql()`select table_name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'`) as { table_name: string }[]).map((t) => t.table_name);
 
-/** Every Blob URL any row in the database mentions. */
+/** Every stored-file URL any row in the database mentions. */
 async function referencedUrls(): Promise<Set<string>> {
-  const tables = (await sql()`select table_name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'`) as { table_name: string }[];
   const urls = new Set<string>();
-  for (const { table_name } of tables) {
-    const rows = (await sql().query(`select t::text as row from "${table_name}" t`)) as { row: string }[];
-    for (const { row } of rows) for (const m of row.matchAll(BLOB_URL)) urls.add(m[0].replace(/[.,]+$/, ""));
+  for (const t of await tables()) {
+    const rows = (await sql().query(`select t::text as row from "${t}" t`)) as { row: string }[];
+    for (const { row } of rows) for (const m of row.matchAll(FILE_URL)) urls.add(m[0].replace(/[.,]+$/, ""));
   }
   return urls;
 }
 
 /** Works out what can go and, with apply, deletes it. */
 export async function cleanStorage(apply: boolean): Promise<StorageReport> {
-  const blobs = await allBlobs();
+  const files = await listFiles();
   const used = await referencedUrls();
-  const posted = new Set(((await sql()`select id from posts where status = 'posted'`) as { id: string }[]).map((r) => r.id));
-  const report: StorageReport = { files: blobs.length, bytes: 0, remove: { files: 0, bytes: 0, lab: 0, posted: 0, unused: 0 } };
+  const posts = (await sql()`select id, status from posts`) as { id: string; status: string }[];
+  const posted = new Set(posts.filter((p) => p.status === "posted").map((p) => p.id));
+  const waiting = new Set(posts.filter((p) => p.status === "approved").map((p) => p.id));
+  const r: StorageReport = { files: files.length, bytes: 0, blob: { files: 0, bytes: 0 }, remove: { files: 0, bytes: 0, lab: 0, posted: 0, unused: 0 } };
   const doomed: string[] = [];
-  for (const b of blobs) {
-    report.bytes += b.size;
-    const postDir = b.pathname.match(/^brands\/[^/]+\/posts\/([^/]+)\//)?.[1];
-    const why = b.pathname.startsWith("lab/") ? "lab"
+  for (const f of files) {
+    r.bytes += f.size;
+    if (f.store === "blob") { r.blob.files++; r.blob.bytes += f.size; }
+    const postDir = f.pathname.match(/^brands\/[^/]+\/posts\/([^/]+)\//)?.[1];
+    // An old Blob file already copied to R2: keep it only while a scheduled post may still fetch it.
+    const moved = f.store === "blob" && used.has(f.url.replace(OLD_HOST, `${r2PublicBase()}/`));
+    const why = f.pathname.startsWith("lab/") || f.pathname.startsWith("_check/") ? "lab"
       : postDir && posted.has(postDir) ? "posted"
-      : !used.has(b.url) && Date.now() - new Date(b.uploadedAt).getTime() > DAY ? "unused"
+      : moved && !(postDir && waiting.has(postDir)) ? "unused"
+      : !used.has(f.url) && Date.now() - f.uploadedAt.getTime() > DAY ? "unused"
       : null;
     if (!why) continue;
-    report.remove[why]++;
-    report.remove.files++;
-    report.remove.bytes += b.size;
-    doomed.push(b.url);
+    r.remove[why]++;
+    r.remove.files++;
+    r.remove.bytes += f.size;
+    doomed.push(f.url);
   }
-  if (!apply) return report;
-  let deleted = 0;
+  if (!apply) return r;
   try {
-    for (let i = 0; i < doomed.length; i += 100) {
-      await del(doomed.slice(i, i + 100));
-      deleted += doomed.slice(i, i + 100).length;
-    }
+    await deleteFiles(doomed);
+    r.deleted = doomed.length;
   } catch (e) {
-    report.error = e instanceof Error ? e.message : String(e);
+    r.error = e instanceof Error ? e.message : String(e);
   }
-  report.deleted = deleted;
+  return r;
+}
+
+export type MoveReport = { copied: number; left: number; failed: string[]; switched: boolean };
+
+/**
+ * Copies files the database still uses from Vercel Blob to R2 under the same path, a batch at a time
+ * (call again until left is 0). When everything is copied, points the database at the R2 copies.
+ * The Blob originals stay until the clean-up removes them.
+ */
+export async function moveToR2(budgetMs = 240_000): Promise<MoveReport> {
+  if (!r2Configured()) throw new Error("R2 is not set up in Vercel.");
+  const start = Date.now();
+  const todo = [...(await referencedUrls())].filter((u) => OLD_HOST.test(u));
+  const report: MoveReport = { copied: 0, left: 0, failed: [], switched: false };
+  for (const url of todo) {
+    if (Date.now() - start > budgetMs) { report.left++; continue; }
+    const key = decodeURIComponent(new URL(url).pathname.replace(/^\/+/, ""));
+    try {
+      if (await r2Has(key)) continue;
+      const res = await fetch(url);
+      if (res.status === 404) continue; // already gone from Blob: nothing to copy
+      if (!res.ok) throw new Error(`Blob ${res.status}`);
+      await putFile(key, Buffer.from(await res.arrayBuffer()), res.headers.get("content-type") ?? "application/octet-stream", { exactKey: true });
+      report.copied++;
+    } catch (e) {
+      report.failed.push(`${key}: ${e instanceof Error ? e.message : e}`);
+      report.left++;
+    }
+  }
+  if (report.left === 0 && report.failed.length === 0) {
+    await switchUrls();
+    report.switched = true;
+  }
   return report;
+}
+
+/** Rewrites every old Blob address in the database to its R2 copy. */
+async function switchUrls() {
+  const cols = (await sql()`
+    select table_name, column_name, data_type from information_schema.columns
+    where table_schema = 'public' and data_type in ('text', 'character varying', 'jsonb', 'json')`) as { table_name: string; column_name: string; data_type: string }[];
+  const to = `${r2PublicBase()}/`;
+  for (const c of cols) {
+    const col = `"${c.column_name}"`;
+    const cast = c.data_type === "jsonb" ? "::jsonb" : c.data_type === "json" ? "::json" : "";
+    await sql().query(
+      `update "${c.table_name}" set ${col} = regexp_replace(${col}::text, 'https://[a-z0-9]+\\.public\\.blob\\.vercel-storage\\.com/', $1, 'g')${cast}
+       where ${col}::text ~ 'https://[a-z0-9]+\\.public\\.blob\\.vercel-storage\\.com/'`,
+      [to],
+    );
+  }
 }

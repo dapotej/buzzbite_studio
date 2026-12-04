@@ -1,6 +1,6 @@
 import "server-only";
 import { fal } from "@fal-ai/client";
-import { put } from "@vercel/blob";
+import { putFile } from "./files";
 import sharp from "sharp";
 import { signValue } from "./auth";
 import { assertSpendAllowed, assertTalkAllowed, assertVideoAllowed } from "./limits";
@@ -203,16 +203,16 @@ export async function checkJob(endpoint: string, requestId: string, kind: "image
       .resize(opts.vertical ? { width: 1080, height: 1920, fit: "cover", position: "attention" } : { width: 1080, height: 1350, fit: "cover", position: "attention" })
       .jpeg({ quality: 84, mozjpeg: true })
       .toBuffer();
-    const blob = await put(`brands/${brandId}/ai-${requestId}.jpg`, jpeg, { access: "public", contentType: "image/jpeg", addRandomSuffix: true });
-    return { state: "done", url: blob.url, contentType: "image/jpeg" };
+    const url = await putFile(`brands/${brandId}/ai-${requestId}.jpg`, jpeg, "image/jpeg");
+    return { state: "done", url, contentType: "image/jpeg" };
   }
   if (kind === "audio") {
     const type = file.headers.get("content-type") || "audio/mpeg";
     const ext = /wav/.test(type) ? "wav" : /ogg/.test(type) ? "ogg" : "mp3";
-    const blob = await put(`brands/${brandId}/ai-${requestId}.${ext}`, file.body!, { access: "public", contentType: type, addRandomSuffix: true });
-    return { state: "done", url: blob.url, contentType: type };
+    const url = await putFile(`brands/${brandId}/ai-${requestId}.${ext}`, file.body!, type);
+    return { state: "done", url, contentType: type };
   }
   const contentType = file.headers.get("content-type") || "video/mp4";
-  const blob = await put(`brands/${brandId}/ai-${requestId}.mp4`, file.body!, { access: "public", contentType, addRandomSuffix: true });
-  return { state: "done", url: blob.url, contentType };
+  const url = await putFile(`brands/${brandId}/ai-${requestId}.mp4`, file.body!, contentType);
+  return { state: "done", url, contentType };
 }

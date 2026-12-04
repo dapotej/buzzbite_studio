@@ -1,5 +1,5 @@
 "use client";
-import { upload } from "@vercel/blob/client";
+import { uploadFile } from "@/lib/uploadFile";
 import { createRoot } from "react-dom/client";
 import { PostCanvas, POST_W } from "@/templates/PostCanvas";
 import { ensureFonts, exportMp4, exportPng, slidesPdf } from "./export";
@@ -46,7 +46,7 @@ export async function makePostFiles(brand: Brand, post: Post, onProgress: (fract
 
   const dir = `brands/${brand.id}/posts/${post.id}`;
   const put = async (blob: Blob, name: string) =>
-    (await upload(`${dir}/${name}`, blob, { access: "public", handleUploadUrl: "/api/media/upload", contentType: blob.type })).url;
+    (await uploadFile(`${dir}/${name}`, blob, { contentType: blob.type })).url;
   /** A video's cover still, uploaded. A cover that fails never stops the post: the platform picks a frame instead. */
   const coverOf = async (make: () => Promise<Blob>): Promise<{ cover?: string }> => {
     try { return { cover: await put(await make(), "cover.jpg") }; }

@@ -15,7 +15,7 @@ const nextConfig: NextConfig = {
   // Brand logos are stored as data URLs; allow request bodies big enough for them.
   experimental: { serverActions: { bodySizeLimit: "4mb" } },
   // Calendar thumbnails load resized copies of photos stored in Vercel Blob.
-  images: { remotePatterns: [{ protocol: "https", hostname: "*.public.blob.vercel-storage.com" }], formats: ["image/webp"] },
+  images: { remotePatterns: [{ protocol: "https", hostname: "*.public.blob.vercel-storage.com" }, { protocol: "https", hostname: "media.buzzbite.io" }], formats: ["image/webp"] },
   poweredByHeader: false,
   // The ads section moved to /promote (ad blockers hide or block pages and calls under /ads).
   async redirects() {

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isOurFile } from "@/lib/fileHosts";
 import { z } from "zod";
 import { requireSession } from "@/lib/accounts";
 import { handle } from "@/lib/http";
@@ -11,7 +12,7 @@ const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("test"), picked: z.array(z.string().max(120)).min(1).max(6), voice: z.string().max(40).optional() }),
   z.object({ action: z.literal("advance"), id: z.uuid() }),
   z.object({ action: z.literal("retry"), id: z.uuid(), model: z.string().max(120) }),
-  z.object({ action: z.literal("voice"), reference: z.url().refine((u) => new URL(u).hostname.endsWith(".public.blob.vercel-storage.com")) }),
+  z.object({ action: z.literal("voice"), reference: z.url().refine(isOurFile) }),
   z.object({ action: z.literal("advance-voice"), id: z.uuid() }),
 ]);
 

@@ -1,10 +1,11 @@
 "use client";
+import { isOurFile } from "@/lib/fileHosts";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { inkOn, lookClasses } from "./PostCanvas";
 import { AD_SIZES, type AdSize, type AdVariant, type BrandProfile } from "@/lib/types";
 
 /** Stored photos load through the app's own image route: same site, so the browser never blocks them, and resized. */
-const viaApp = (src: string) => (/^https:\/\/[^/]+\.public\.blob\.vercel-storage\.com\//.test(src) ? `/_next/image?url=${encodeURIComponent(src)}&w=1080&q=85` : src);
+const viaApp = (src: string) => (isOurFile(src) ? `/_next/image?url=${encodeURIComponent(src)}&w=1080&q=85` : src);
 
 /** Renders *highlighted* words as accent spans; for motion, every word is its own span so words can arrive one by one. */
 function Md({ text, words = false }: { text: string; words?: boolean }) {

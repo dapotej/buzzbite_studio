@@ -1,5 +1,5 @@
 "use client";
-import { upload } from "@vercel/blob/client";
+import { uploadFile } from "@/lib/uploadFile";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { LibraryItem, Media } from "@/lib/types";
 
@@ -80,12 +80,9 @@ export function useMedia(brandId: string, initial: LibraryItem[] = []) {
       if (!kind) { setError(`${file.name} is not a photo or video (use JPG, PNG, WebP, MP4, MOV or WebM).`); continue; }
       try {
         const safe = file.name.replace(/[^\w.-]+/g, "-");
-        const blob = await upload(`brands/${brandId}/${safe}`, file, {
-          access: "public",
-          handleUploadUrl: "/api/media/upload",
+        const blob = await uploadFile(`brands/${brandId}/${safe}`, file, {
           contentType: contentTypeOf(file),
-          multipart: file.size > 50 * 1024 * 1024,
-          onUploadProgress: (p) => onProgress?.(file.name, p.percentage),
+          onProgress: (pct) => onProgress?.(file.name, pct),
         });
         // Save it straight away, so it shows up even if the cover still below can't be made.
         const res = await fetch(`/api/brands/${brandId}/media`, {
@@ -100,7 +97,7 @@ export function useMedia(brandId: string, initial: LibraryItem[] = []) {
           onProgress?.(`${file.name}: making a cover`, 100);
           const still = await videoStill(file);
           if (still) {
-            const cover = await upload(`brands/${brandId}/${safe.replace(/\.[^.]+$/, "")}-cover.jpg`, still, { access: "public", handleUploadUrl: "/api/media/upload", contentType: "image/jpeg" });
+            const cover = await uploadFile(`brands/${brandId}/${safe.replace(/\.[^.]+$/, "")}-cover.jpg`, still, { contentType: "image/jpeg" });
             const r = await fetch(`/api/media/${m.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ poster_url: cover.url }) });
             if (r.ok) setItems((cur) => cur.map((x) => (x.id === m.id ? { ...x, poster_url: cover.url } : x)));
           }

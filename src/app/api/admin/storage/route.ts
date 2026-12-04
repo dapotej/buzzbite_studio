@@ -1,18 +1,21 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/accounts";
+import { testR2 } from "@/lib/files";
 import { handle } from "@/lib/http";
-import { cleanStorage } from "@/lib/storage";
+import { cleanStorage, moveToR2 } from "@/lib/storage";
 
 export const maxDuration = 300;
 
-/** Internal: how much Blob storage is used and what can go. POST with {apply:true} deletes it. */
+/** Internal: storage use and clean-up, the R2 check, and moving old files to R2. */
 export const POST = handle(async (req: Request) => {
   const s = await requireSession();
   if (s.workspace.plan !== "internal" || s.role !== "owner") return NextResponse.json({ error: "Not allowed." }, { status: 403 });
-  const { apply } = (await req.json().catch(() => ({}))) as { apply?: boolean };
+  const { action, apply } = (await req.json().catch(() => ({}))) as { action?: "test" | "move" | "check"; apply?: boolean };
   try {
+    if (action === "test") return NextResponse.json(await testR2());
+    if (action === "move") return NextResponse.json(await moveToR2());
     return NextResponse.json(await cleanStorage(!!apply));
   } catch (e) {
-    return NextResponse.json({ error: `Vercel Blob refused: ${e instanceof Error ? e.message : e}` }, { status: 502 });
+    return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 502 });
   }
 });

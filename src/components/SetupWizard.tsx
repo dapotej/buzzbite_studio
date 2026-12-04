@@ -1,5 +1,5 @@
 "use client";
-import { upload } from "@vercel/blob/client";
+import { uploadFile } from "@/lib/uploadFile";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ColourPicker, LogoUpload, SocialAccounts } from "./BrandKit";
@@ -39,7 +39,7 @@ export function SetupWizard({ workspaceId, initialBrand, initialStep }: { worksp
       for (const f of Array.from(list).slice(0, 6 - files.length)) {
         if (f.size > 25 * 1024 * 1024) throw new Error(`${f.name} is over 25 MB.`);
         const safe = f.name.replace(/[^\w.-]+/g, "-");
-        const up = await upload(`setup/${workspaceId}/${safe}`, f, { access: "public", handleUploadUrl: "/api/media/upload", contentType: f.type || undefined });
+        const up = await uploadFile(`setup/${workspaceId}/${safe}`, f, { contentType: f.type || undefined });
         added.push({ name: f.name, url: up.url });
       }
       setFiles([...files, ...added]);

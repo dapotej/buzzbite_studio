@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isOurFile } from "@/lib/fileHosts";
 import { z } from "zod";
 import { requireSession } from "@/lib/accounts";
 import { getAdSet, getBrand, setAdLaunch } from "@/lib/db";
@@ -8,7 +9,7 @@ import { PostingError, createMetaAd, setMetaAdSetEnd } from "@/lib/zernio";
 
 export const maxDuration = 120;
 
-const blob = z.url().refine((u) => new URL(u).hostname.endsWith(".public.blob.vercel-storage.com"), "Not a Buzzbite upload.");
+const blob = z.url().refine(isOurFile, "Not a Buzzbite upload.");
 const Body = z.object({
   /** Per variant: the 4:5 feed image and the 9:16 Stories/Reels image, uploaded by the browser. */
   images: z.array(z.object({ feed: blob, story: blob })).min(1).max(3),

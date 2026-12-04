@@ -1,4 +1,5 @@
 "use client";
+import { isOurFile } from "@/lib/fileHosts";
 import { getFontEmbedCSS, toCanvas, toJpeg, toPng } from "html-to-image";
 import { Muxer, ArrayBufferTarget } from "mp4-muxer";
 import { MOTION_SECONDS, POST_H, POST_W } from "@/templates/PostCanvas";
@@ -25,7 +26,7 @@ const opts = (fontEmbedCSS: string) => ({
 
 /** Photos live on Vercel Blob; fetch them through the app's own image route so the browser never blocks them. */
 function sameOrigin(src: string): string {
-  if (/^https:\/\/[^/]+\.public\.blob\.vercel-storage\.com\//.test(src)) return `/_next/image?url=${encodeURIComponent(src)}&w=1080&q=90`;
+  if (isOurFile(src)) return `/_next/image?url=${encodeURIComponent(src)}&w=1080&q=90`;
   return src;
 }
 

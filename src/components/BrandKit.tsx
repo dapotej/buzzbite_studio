@@ -1,7 +1,7 @@
 "use client";
 import { ImproveField } from "./ImproveField";
 import { Presenters } from "./Presenters";
-import { upload } from "@vercel/blob/client";
+import { uploadFile } from "@/lib/uploadFile";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { logoToDataUrl, whiteVersion } from "./logo";
@@ -488,7 +488,7 @@ function ProductPhotos({ brandId, refs, onChange }: { brandId: string; refs: Pro
       const added: ProductReference[] = [];
       for (const file of Array.from(files).slice(0, 4 - refs.length)) {
         if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { setError(`${file.name} is not a PNG, JPEG or WebP photo.`); continue; }
-        const blob = await upload(`brands/${brandId}/reference/${file.name.replace(/[^\w.-]+/g, "-")}`, file, { access: "public", handleUploadUrl: "/api/media/upload" });
+        const blob = await uploadFile(`brands/${brandId}/reference/${file.name.replace(/[^\w.-]+/g, "-")}`, file, {});
         added.push({ url: blob.url, note: "" });
       }
       onChange([...refs, ...added]);

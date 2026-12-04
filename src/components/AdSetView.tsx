@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { upload } from "@vercel/blob/client";
+import { uploadFile } from "@/lib/uploadFile";
 import { ScaledAd } from "./AdPreview";
 import { MetaLaunch } from "./MetaLaunch";
 import { MediaPicker } from "./MediaPicker";
@@ -178,7 +178,7 @@ export function AdSetView({ brand, initial, photos, owner, country }: { brand: B
           const el = await staged(v, s, false);
           if (!el) throw new Error("Could not draw the ad.");
           const jpg = await exportNode(el, AD_SIZES[s].w, AD_SIZES[s].h, "jpeg");
-          const up = await upload(`brands/${brand.id}/creative/${ad.id}-ad${i + 1}-${s}.jpg`, jpg, { access: "public", handleUploadUrl: "/api/media/upload", contentType: "image/jpeg" });
+          const up = await uploadFile(`brands/${brand.id}/creative/${ad.id}-ad${i + 1}-${s}.jpg`, jpg, { contentType: "image/jpeg" });
           urls[key] = up.url;
         }
         out.push(urls);

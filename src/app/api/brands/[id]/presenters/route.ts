@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isOurFile } from "@/lib/fileHosts";
 import { z } from "zod";
 import { getBrand, getMediaRow, insertMedia, setPresenters } from "@/lib/db";
 import { handle, notFound } from "@/lib/http";
@@ -9,7 +10,7 @@ import { VOICES } from "@/lib/types";
 export const maxDuration = 60;
 const MAX_PRESENTERS = 3;
 
-const blob = z.url().refine((u) => new URL(u).hostname.endsWith(".public.blob.vercel-storage.com"), "Not a Buzzbite upload.");
+const blob = z.url().refine(isOurFile, "Not a Buzzbite upload.");
 const Start = z.discriminatedUnion("action", [
   z.object({ action: z.literal("looks"), description: z.string().trim().min(10).max(500) }),
   z.object({ action: z.literal("voice"), voice: z.string().max(40) }),

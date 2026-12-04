@@ -1,6 +1,6 @@
 import "server-only";
 import { fal } from "@fal-ai/client";
-import { put } from "@vercel/blob";
+import { putFile } from "./files";
 import { neon } from "@neondatabase/serverless";
 import { checkJob, queueImage, queueVoice } from "./media";
 
@@ -189,8 +189,7 @@ export async function advanceTest(id: string): Promise<void> {
       const src = (data as { video?: { url?: string } }).video?.url;
       if (!src) throw new Error(`Finished but returned no video: ${JSON.stringify(data).slice(0, 200)}`);
       const file = await fetch(src);
-      const blob = await put(`lab/${job.model.replace(/\W+/g, "-")}-${job.requestId}.mp4`, file.body!, { access: "public", contentType: "video/mp4", addRandomSuffix: true });
-      job.url = blob.url;
+      job.url = await putFile(`lab/${job.model.replace(/\W+/g, "-")}-${job.requestId}.mp4`, file.body!, "video/mp4");
       job.state = "done";
     } catch (e) {
       job.state = "failed";
@@ -290,8 +289,7 @@ export async function advanceVoiceTest(id: string): Promise<void> {
       const src = d.audio?.url ?? d.audio_file?.url ?? (typeof d.audio_url === "string" ? d.audio_url : d.audio_url?.url);
       if (!src) throw new Error(`Finished but returned no audio: ${JSON.stringify(data).slice(0, 200)}`);
       const file = await fetch(src);
-      const blob = await put(`lab/voice-${job.model.replace(/\W+/g, "-")}-${job.requestId}.${(file.headers.get("content-type") ?? "").includes("wav") ? "wav" : "mp3"}`, file.body!, { access: "public", contentType: file.headers.get("content-type") ?? "audio/mpeg", addRandomSuffix: true });
-      job.url = blob.url;
+      job.url = await putFile(`lab/voice-${job.model.replace(/\W+/g, "-")}-${job.requestId}.${(file.headers.get("content-type") ?? "").includes("wav") ? "wav" : "mp3"}`, file.body!, file.headers.get("content-type") ?? "audio/mpeg");
       job.state = "done";
     } catch (e) {
       job.state = "failed";

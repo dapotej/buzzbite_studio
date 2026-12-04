@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isOurFile } from "@/lib/fileHosts";
 import { assertBrandAllowed } from "@/lib/limits";
 import { z } from "zod";
 import { draftBrandProfile } from "@/lib/ai";
@@ -14,7 +15,7 @@ const Body = z.object({
   source: z.string().max(60_000).default(""),
   website: z.string().trim().max(200).default(""),
   /** Brand guidelines or other materials uploaded during setup: PDFs and images. */
-  files: z.array(z.url().refine((u) => new URL(u).hostname.endsWith(".public.blob.vercel-storage.com"), "Not a Buzzbite upload.")).max(6).default([]),
+  files: z.array(z.url().refine(isOurFile, "Not a Buzzbite upload.")).max(6).default([]),
 });
 
 function blankProfile(name: string, website: string): BrandProfile {

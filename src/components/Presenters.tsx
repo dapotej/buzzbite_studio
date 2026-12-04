@@ -1,9 +1,10 @@
 "use client";
-import { upload } from "@vercel/blob/client";
+import { isOurFile } from "@/lib/fileHosts";
+import { uploadFile as storeFile } from "@/lib/uploadFile";
 import { useEffect, useRef, useState } from "react";
 import { VOICES, type Brand, type Media, type Presenter } from "@/lib/types";
 
-const viaApp = (src: string) => (/^https:\/\/[^/]+\.public\.blob\.vercel-storage\.com\//.test(src) ? `/_next/image?url=${encodeURIComponent(src)}&w=384&q=75` : src);
+const viaApp = (src: string) => (isOurFile(src) ? `/_next/image?url=${encodeURIComponent(src)}&w=384&q=75` : src);
 
 /** Waits for pending media (looks, voice samples) to finish, checking every 4 seconds. */
 function usePending(items: Media[], set: (items: Media[]) => void) {
@@ -93,7 +94,7 @@ export function Presenters({ brand }: { brand: Brand }) {
   }
   async function uploadFile(file: File, kind: "photo" | "voice"): Promise<string> {
     const safe = file.name.replace(/[^\w.-]+/g, "-");
-    return (await upload(`brands/${brand.id}/presenter/${kind}-${safe}`, file, { access: "public", handleUploadUrl: "/api/media/upload", contentType: file.type || undefined })).url;
+    return (await storeFile(`brands/${brand.id}/presenter/${kind}-${safe}`, file, { contentType: file.type || undefined })).url;
   }
   async function addPhotos(files: FileList | null) {
     if (!files?.length) return;

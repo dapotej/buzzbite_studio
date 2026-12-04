@@ -1,4 +1,5 @@
-import { del } from "@vercel/blob";
+import { deleteFiles } from "@/lib/files";
+import { isOurFile } from "@/lib/fileHosts";
 import { NextResponse } from "next/server";
 import { after } from "next/server";
 import { z } from "zod";
@@ -37,8 +38,7 @@ export const DELETE = handle(async (_req: Request, ctx: { params: Promise<{ id: 
   const use = found.url ? (await mediaInUse(found.brand_id)).get(found.url) : undefined;
   if (use) return NextResponse.json({ error: `This is used in the post "${use.title}". Change that post's photo first.` }, { status: 409 });
   const row = await deleteMedia(id);
-  if (row?.url) await del(row.url).catch(() => undefined);
-  if (row?.poster_url) await del(row.poster_url).catch(() => undefined);
+  await deleteFiles([row?.url, row?.poster_url].filter((u): u is string => !!u)).catch(() => undefined);
   return NextResponse.json({ ok: true });
 });
 
@@ -48,7 +48,7 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
   const row = await getMediaRow(id);
   if (!row || row.kind !== "video" || row.source !== "upload") return notFound();
   const { poster_url } = z.object({
-    poster_url: z.url().refine((u) => new URL(u).hostname.endsWith(".public.blob.vercel-storage.com"), "Not a Buzzbite upload."),
+    poster_url: z.url().refine(isOurFile, "Not a Buzzbite upload."),
   }).parse(await req.json());
   await setMediaPoster(id, poster_url);
   const brand = await getBrand(row.brand_id);

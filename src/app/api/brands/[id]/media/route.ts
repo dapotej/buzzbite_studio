@@ -1,10 +1,11 @@
 import { after, NextResponse } from "next/server";
+import { isOurFile } from "@/lib/fileHosts";
 import { z } from "zod";
 import { describeUpload } from "@/lib/ai";
 import { getBrand, insertMedia, mediaLibrary, setMediaDescription } from "@/lib/db";
 import { handle, notFound } from "@/lib/http";
 
-const blobUrl = z.url().refine((u) => new URL(u).hostname.endsWith(".public.blob.vercel-storage.com"), "Not a Buzzbite upload.");
+const blobUrl = z.url().refine(isOurFile, "Not a Buzzbite upload.");
 const Body = z.object({
   url: blobUrl,
   kind: z.enum(["image", "video"]),
@@ -43,7 +44,7 @@ export const DELETE = handle(async (req: Request, ctx: { params: Promise<{ id: s
   const { id } = await ctx.params;
   if (!(await getBrand(id))) return notFound();
   const { ids } = z.object({ ids: z.array(z.uuid()).max(200) }).parse(await req.json());
-  const { del } = await import("@vercel/blob");
+  const { deleteFiles } = await import("@/lib/files");
   const { deleteMedia } = await import("@/lib/db");
   const library = await mediaLibrary(id);
   const removable = new Set(library.filter((m) => m.older).map((m) => m.id));
@@ -51,7 +52,7 @@ export const DELETE = handle(async (req: Request, ctx: { params: Promise<{ id: s
   for (const mid of ids) {
     if (!removable.has(mid)) continue;
     const row = await deleteMedia(mid);
-    if (row?.url) await del(row.url).catch(() => undefined);
+    if (row?.url) await deleteFiles([row.url]).catch(() => undefined);
     deleted++;
   }
   return NextResponse.json({ deleted });

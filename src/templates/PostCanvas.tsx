@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import { isOurFile } from "@/lib/fileHosts";
 import { DEFAULT_LOOK, TEMPLATES, isAnimated, type BrandProfile, type Look, type PostSpec } from "@/lib/types";
 
 /** Length of the animated-graphic template, in seconds. Video posts use their clip's length. */
@@ -627,7 +628,7 @@ function MediaFill({ spec, animate, kenBurns = false }: { spec: PostSpec; animat
   }
   if (spec.media?.url) {
     // Thumbnails load a small, resized copy; the full photo is used for previews and downloads.
-    const src = !animate && spec.media.url.includes(".public.blob.vercel-storage.com")
+    const src = !animate && isOurFile(spec.media.url)
       ? `/_next/image?url=${encodeURIComponent(spec.media.url)}&w=384&q=70`
       : spec.media.url;
     return <img className={`${cls}${kenBurns && !spec.clip ? " bl-kb" : ""}`} src={src} crossOrigin="anonymous" alt="" loading={animate ? "eager" : "lazy"} decoding="async" style={focusStyle(spec.media.focus)} />;
