@@ -79,21 +79,27 @@ export async function moveToR2(budgetMs = 240_000): Promise<MoveReport> {
   const start = Date.now();
   const todo = [...(await referencedUrls())].filter((u) => OLD_HOST.test(u));
   const report: MoveReport = { copied: 0, left: 0, failed: [], switched: false };
-  for (const url of todo) {
-    if (Date.now() - start > budgetMs) { report.left++; continue; }
+  console.log(`move: ${todo.length} old addresses in use`);
+  const one = async (url: string) => {
+    if (Date.now() - start > budgetMs) { report.left++; return; }
     const key = decodeURIComponent(new URL(url).pathname.replace(/^\/+/, ""));
     try {
-      if (await r2Has(key)) continue;
-      const res = await fetch(url);
-      if (res.status === 404) continue; // already gone from Blob: nothing to copy
+      if (await r2Has(key)) return;
+      const res = await fetch(url, { cache: "no-store" });
+      if (res.status === 404) return; // already gone from Blob: nothing to copy
       if (!res.ok) throw new Error(`Blob ${res.status}`);
       await putFile(key, Buffer.from(await res.arrayBuffer()), res.headers.get("content-type") ?? "application/octet-stream", { exactKey: true });
       report.copied++;
     } catch (e) {
-      report.failed.push(`${key}: ${e instanceof Error ? e.message : e}`);
+      const msg = `${key}: ${e instanceof Error ? `${e.message}${e.cause ? ` (${String((e.cause as Error).message ?? e.cause)})` : ""}` : e}`;
+      console.error("move failed:", msg);
+      report.failed.push(msg);
       report.left++;
     }
-  }
+  };
+  // A few at a time: quicker than one by one, gentle on both stores.
+  for (let i = 0; i < todo.length; i += 6) await Promise.all(todo.slice(i, i + 6).map(one));
+  console.log(`move: copied ${report.copied}, ${report.left} left, ${report.failed.length} failed`);
   if (report.left === 0 && report.failed.length === 0) {
     await switchUrls();
     report.switched = true;

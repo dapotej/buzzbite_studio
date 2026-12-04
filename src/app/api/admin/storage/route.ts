@@ -16,6 +16,7 @@ export const POST = handle(async (req: Request) => {
     if (action === "move") return NextResponse.json(await moveToR2());
     return NextResponse.json(await cleanStorage(!!apply));
   } catch (e) {
+    console.error("storage action failed:", action, e);
     return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 502 });
   }
 });
