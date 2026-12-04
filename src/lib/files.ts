@@ -55,8 +55,11 @@ export async function putFile(path: string, body: Body, contentType: string, opt
     return b.url;
   }
   const key = opts.exactKey ? path : uniqueKey(path);
-  const data = body instanceof ReadableStream ? await new Response(body).arrayBuffer() : body;
-  const res = await r2().fetch(objectUrl(key), { method: "PUT", body: data as BodyInit, headers: { "content-type": contentType, "cache-control": "public, max-age=31536000, immutable" } });
+  // Read the whole file first and send it as bytes, so R2 gets its size (Content-Length); a streamed
+  // body goes out without one and R2 refuses it.
+  const data = new Uint8Array(body instanceof Uint8Array ? body : await new Response(body as BodyInit).arrayBuffer());
+  const signed = await r2().sign(objectUrl(key), { method: "PUT", headers: { "content-type": contentType, "cache-control": "public, max-age=31536000, immutable" } });
+  const res = await fetch(signed.url, { method: "PUT", headers: signed.headers, body: data, cache: "no-store" });
   if (res.ok) return publicUrl(key);
   const why = `R2 upload failed (${res.status}): ${(await res.text()).slice(0, 200)}`;
   if (opts.exactKey) throw new Error(why);
