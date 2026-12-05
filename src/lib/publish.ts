@@ -22,14 +22,15 @@ const message = (e: unknown) => (e instanceof PostingError ? e.message : "Someth
  * Hands an approved post to the posting service for its date and the brand's posting time.
  * Any earlier booking of the post is cancelled first. Problems are saved on the post, never thrown.
  */
-export async function schedulePost(brand: Brand, post: Post, opts: { now?: boolean } = {}): Promise<Post> {
+export async function schedulePost(brand: Brand, post: Post, opts: { now?: boolean; sameFiles?: boolean } = {}): Promise<Post> {
   if (!postingConfigured() || post.status !== "approved") return post;
   const targets = postTargets(brand, post);
   if (!targets.length) return post;
   const save = async (patch: Parameters<typeof setPublishing>[1]) => (await setPublishing(post.id, patch)) ?? post;
 
   const files = post.publishing.files;
-  if (!files || post.publishing.filesKey !== designKey(post.spec, brand.updated_at)) {
+  // sameFiles: re-sending the exact files already approved (e.g. after they moved storage), so skip the check.
+  if (!files || (!opts.sameFiles && post.publishing.filesKey !== designKey(post.spec, brand.updated_at))) {
     return save({ error: "The post changed since its files were made. Open it and approve it again.", state: null });
   }
   if (!post.publish_on && !opts.now) return save({ error: "Give the post a date to schedule it.", state: null });

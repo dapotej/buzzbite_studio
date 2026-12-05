@@ -36,6 +36,10 @@ export function StorageClean({ r2 }: { r2: boolean }) {
       if (m.failed.length && m.left === m.failed.length) { setLines([`Copied ${total} files, ${m.failed.length} failed:`, ...m.failed.slice(0, 5)]); return; }
     }
   });
+  const rebook = () => run("Re-sending…", async () => {
+    const r = await call<{ rebooked: number; problems: string[] }>({ action: "rebook" });
+    setLines([`Re-sent ${r.rebooked} scheduled posts to Zernio with their current files.`, ...(r.problems.length ? [`${r.problems.length} need a look:`, ...r.problems] : [])]);
+  });
   const check = (apply: boolean) => run(apply ? "Removing…" : "Checking…", async () => setReport(await call<Report>({ action: "check", apply })));
   return (
     <div className="stack">
@@ -53,6 +57,7 @@ export function StorageClean({ r2 }: { r2: boolean }) {
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
         {r2 && <button type="button" className="btn btn-ghost" onClick={test} disabled={!!busy}>{busy === "Testing…" ? busy : "Test R2"}</button>}
         {r2 && <button type="button" className="btn btn-ghost" onClick={move} disabled={!!busy}>{busy === "Moving…" ? busy : "Move old files to R2"}</button>}
+        <button type="button" className="btn btn-ghost" onClick={rebook} disabled={!!busy}>{busy === "Re-sending…" ? busy : "Re-send scheduled posts"}</button>
         <button type="button" className="btn btn-ghost" onClick={() => check(false)} disabled={!!busy}>{busy === "Checking…" ? busy : "Check storage"}</button>
         {report && report.deleted === undefined && report.remove.files > 0 && (
           <button type="button" className="btn" onClick={() => check(true)} disabled={!!busy}>{busy === "Removing…" ? busy : `Remove ${report.remove.files} files`}</button>

@@ -46,9 +46,12 @@ export async function cleanStorage(apply: boolean): Promise<StorageReport> {
     const postDir = f.pathname.match(/^brands\/[^/]+\/posts\/([^/]+)\//)?.[1];
     // An old Blob file already copied to R2: keep it only while a scheduled post may still fetch it.
     const moved = f.store === "blob" && used.has(f.url.replace(OLD_HOST, `${r2PublicBase()}/`));
+    // Never touch the files of a post that is approved but not out yet: Zernio fetches them by the
+    // address it was given when the post was booked, which may be this exact file.
+    if (postDir && waiting.has(postDir)) continue;
     const why = f.pathname.startsWith("lab/") || f.pathname.startsWith("_check/") ? "lab"
       : postDir && posted.has(postDir) ? "posted"
-      : moved && !(postDir && waiting.has(postDir)) ? "unused"
+      : moved ? "unused"
       : !used.has(f.url) && Date.now() - f.uploadedAt.getTime() > DAY ? "unused"
       : null;
     if (!why) continue;

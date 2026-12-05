@@ -5,7 +5,8 @@ import { runAsWorkspace } from "./accounts";
 import { signValue } from "./auth";
 import { getBrand, getPost } from "./db";
 import { advance } from "./pipeline";
-import { syncBrand, syncPost } from "./publish";
+import { schedulePost, syncBrand, syncPost } from "./publish";
+import { getSetting, setSetting } from "./settings";
 import { sendDigests, notify, notifyWorkspace } from "./notify";
 import { disconnectAccount } from "./zernio";
 import { runLifecycle } from "./lifecycle";
@@ -56,6 +57,29 @@ export async function syncOne(o: Owner & { post_id: string }): Promise<void> {
 }
 
 /** The daily safety net: anything a webhook missed is picked up here. */
+/**
+ * Books every scheduled post again with Zernio, so it fetches the post's current files. Needed once
+ * after files moved to R2: Zernio keeps the file address it was given at booking time.
+ */
+export async function rebookScheduled(): Promise<{ rebooked: number; problems: string[] }> {
+  const rows = (await client()`
+    select p.id, b.id as brand_id, b.workspace_id from posts p join brands b on b.id = p.brand_id
+    where p.status = 'approved' and p.publishing->>'zernioId' is not null and p.publishing->>'state' = 'scheduled'`) as (Owner & { id: string })[];
+  let rebooked = 0;
+  const problems: string[] = [];
+  for (const r of rows) {
+    await runAsWorkspace(r.workspace_id, async () => {
+      const [brand, post] = await Promise.all([getBrand(r.brand_id), getPost(r.id)]);
+      if (!brand || !post) return;
+      const after = await schedulePost(brand, post, { sameFiles: true });
+      if (after.publishing.error || after.publishing.state !== "scheduled") problems.push(`${post.title}: ${after.publishing.error ?? "not scheduled"}`);
+      else rebooked++;
+    }).catch((e) => problems.push(`${r.id}: ${e instanceof Error ? e.message : e}`));
+  }
+  console.log(`rebook: ${rebooked} rebooked, ${problems.length} problems`, problems);
+  return { rebooked, problems };
+}
+
 export async function dailyCheck(): Promise<{ brands: number; pending: number; synced: number; failed: number }> {
   const rows = (await client()`
     select distinct b.id as brand_id, b.workspace_id from brands b
@@ -71,6 +95,10 @@ export async function dailyCheck(): Promise<{ brands: number; pending: number; s
       failed++;
       console.error("daily check failed for brand", o.brand_id, e);
     }
+  }
+  // Once, after the move to R2: re-book scheduled posts so Zernio fetches the R2 files.
+  if (!(await getSetting("rebooked_after_r2"))) {
+    await rebookScheduled().then(() => setSetting("rebooked_after_r2", new Date().toISOString())).catch((e) => console.error("rebook failed:", e));
   }
   // Keep media storage small: drop lab tests, files already posted and files nothing uses.
   await cleanStorage(true).then((r) => console.log(`storage: removed ${r.deleted ?? 0} of ${r.files} files${r.error ? ` (${r.error})` : ""}`)).catch((e) => console.error("storage clean-up failed:", e));
