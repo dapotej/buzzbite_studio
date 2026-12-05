@@ -1,7 +1,7 @@
 import "server-only";
 import { neon } from "@neondatabase/serverless";
 import { PostingError, getAnalytics, getFollowerStats, postingConfigured, type ZMetrics } from "./zernio";
-import type { Brand, Platform, PostSpec } from "./types";
+import { PLATFORMS, type Brand, type Platform, type PostSpec } from "./types";
 
 // Results: how each post did, read from Zernio's analytics and kept here so the Results page is
 // fast and the planner can learn which designs and themes work for each brand.
@@ -52,8 +52,9 @@ export async function syncResults(brand: Brand, opts: { force?: boolean } = {}):
         if (!postId) continue;
         const entries = p.platforms?.length ? p.platforms : [{ platform: p.platform, platformPostUrl: p.platformPostUrl, analytics: p.analytics }];
         for (const e of entries) {
-          if (e.platform !== "instagram" && e.platform !== "linkedin") continue;
-          await upsertMetrics(brand.id, postId, e.platform, e.analytics ?? {}, e.platformPostUrl ?? null, p.publishedAt ?? null);
+          const platform = e.platform as Platform;
+          if (!PLATFORMS.includes(platform)) continue;
+          await upsertMetrics(brand.id, postId, platform, e.analytics ?? {}, e.platformPostUrl ?? null, p.publishedAt ?? null);
         }
       }
       if (page >= res.pages || res.posts.length < 100) break;

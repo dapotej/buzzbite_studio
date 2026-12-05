@@ -2,7 +2,7 @@ import "server-only";
 import { getBrand, listPostsInFlight, setPublishing, updatePost } from "./db";
 import { notify } from "./notify";
 import { postingTime } from "./timing";
-import { PLATFORMS, designKey, type Brand, type Platform, type Post } from "./types";
+import { PLATFORMS, PLATFORM_NAMES, designKey, type Brand, type Platform, type Post, type PublishFile } from "./types";
 import { PostingError, createPost, deletePost, getPost, postingConfigured, type ZTarget } from "./zernio";
 
 /** The current wall-clock time in a time zone, as "YYYY-MM-DDTHH:MM". */
@@ -10,10 +10,29 @@ function localNow(tz: string): string {
   return new Date().toLocaleString("sv-SE", { timeZone: tz, hour12: false }).replace(" ", "T").slice(0, 16);
 }
 
-/** Platforms this post goes to: the ones chosen for it (or all) that have a connected account. */
-export function postTargets(brand: Brand, post: Post): Platform[] {
+/** Platforms chosen for this post (or all) that have a connected account. */
+export function chosenTargets(brand: Brand, post: Post): Platform[] {
   const connected = new Set(brand.social.accounts.map((a) => a.platform));
   return (post.publishing.targets ?? [...PLATFORMS]).filter((p) => connected.has(p));
+}
+
+/**
+ * Platforms this post goes to. TikTok only once the person has confirmed its TikTok settings
+ * (TikTok requires that for every post), so approving without them still posts everywhere else.
+ */
+export function postTargets(brand: Brand, post: Post): Platform[] {
+  return chosenTargets(brand, post).filter((p) => p !== "tiktok" || !!post.publishing.tiktok);
+}
+
+/** The files a platform posts: TikTok uses the Instagram ones on posts made before TikTok was added. */
+export function filesFor(files: Partial<Record<Platform, PublishFile[]>>, platform: Platform): PublishFile[] {
+  return files[platform] ?? (platform === "tiktok" ? files.instagram ?? [] : []);
+}
+
+/** The caption a platform posts with. TikTok falls back to the Instagram caption on older posts. */
+export function captionFor(post: Post, platform: Platform): string {
+  if (platform === "tiktok") return post.tiktok.trim() || post.instagram;
+  return platform === "instagram" ? post.instagram : post.linkedin;
 }
 
 const message = (e: unknown) => (e instanceof PostingError ? e.message : "Something went wrong while scheduling. Try again.");
@@ -25,8 +44,12 @@ const message = (e: unknown) => (e instanceof PostingError ? e.message : "Someth
 export async function schedulePost(brand: Brand, post: Post, opts: { now?: boolean; sameFiles?: boolean } = {}): Promise<Post> {
   if (!postingConfigured() || post.status !== "approved") return post;
   const targets = postTargets(brand, post);
-  if (!targets.length) return post;
   const save = async (patch: Parameters<typeof setPublishing>[1]) => (await setPublishing(post.id, patch)) ?? post;
+  if (!targets.length) {
+    // Only TikTok chosen, and its settings not confirmed yet.
+    if (chosenTargets(brand, post).includes("tiktok")) return save({ error: "Choose this post's TikTok settings and tick the box to schedule it.", state: null });
+    return post;
+  }
 
   const files = post.publishing.files;
   // sameFiles: re-sending the exact files already approved (e.g. after they moved storage), so skip the check.
@@ -45,12 +68,13 @@ export async function schedulePost(brand: Brand, post: Post, opts: { now?: boole
     }
     const zTargets: ZTarget[] = targets.map((platform) => {
       const account = brand.social.accounts.find((a) => a.platform === platform)!;
-      const media = files[platform];
+      const media = filesFor(files, platform);
       const doc = media.find((m) => m.type === "document");
       const cover = media.find((m) => m.type === "video" && m.cover)?.cover;
+      if (platform === "tiktok") return tiktokTarget(post, account.id, media);
       return {
         platform, accountId: account.id,
-        customContent: withDisclosure(post, platform === "instagram" ? post.instagram : post.linkedin),
+        customContent: withDisclosure(post, captionFor(post, platform)),
         customMedia: media.map((m) => ({ url: m.url, type: m.type, ...(m.title ? { title: m.title } : {}), ...(m.type === "video" && m.cover && platform !== "instagram" ? { thumbnail: m.cover } : {}) })),
         ...(platform === "linkedin" && doc ? { platformSpecificData: { documentTitle: doc.title ?? post.title } } : {}),
         // Instagram takes a Reel's cover separately: without it, the grid shows the first frame.
@@ -95,7 +119,7 @@ export async function syncPost(post: Post): Promise<Post> {
     let next = (await setPublishing(post.id, { state: r.state, urls: r.urls, error: r.error })) ?? post;
     if ((r.state === "published" || r.state === "partial") && post.status !== "posted") next = (await updatePost(post.id, { status: "posted" })) ?? next;
     if (r.state !== post.publishing.state) {
-      const where = Object.keys(r.urls).map((p) => (p === "linkedin" ? "LinkedIn" : "Instagram")).join(" and ");
+      const where = (Object.keys(r.urls) as Platform[]).map((p) => PLATFORM_NAMES[p]).join(" and ");
       const link = `/b/${post.brand_id}/review?post=${post.id}`;
       if (r.state === "published") await notify(post.brand_id, { postId: post.id, kind: "posted", title: `Posted: ${post.title}`, body: where ? `Live on ${where}.` : "", link: Object.values(r.urls)[0] ?? link, dedupe: `posted:${post.id}` });
       else if (r.state === "partial") await notify(post.brand_id, { postId: post.id, kind: "failed", title: `Only partly posted: ${post.title}`, body: r.error ?? "", link, dedupe: `partial:${post.id}` });
@@ -125,4 +149,36 @@ export async function syncBrand(brandId: string): Promise<number> {
 function withDisclosure(post: Post, caption: string): string {
   if (!post.spec.talk || /made with ai|ai presenter|ai-generated/i.test(caption)) return caption;
   return `${caption}\n\nThis video was made with AI.`;
+}
+
+/**
+ * A TikTok entry: one video, or the images as a photo post. TikTok requires the person's own
+ * choices (privacy, comments, duet, stitch, promotion) and their consent on every post.
+ */
+function tiktokTarget(post: Post, accountId: string, media: PublishFile[]): ZTarget {
+  const c = post.publishing.tiktok!;
+  const video = media.find((m) => m.type === "video");
+  const images = media.filter((m) => m.type === "image");
+  const caption = withDisclosure(post, captionFor(post, "tiktok"));
+  const promo = c.promo === "none" ? {} : { commercialContentType: c.promo };
+  const common = { privacy_level: c.privacy, allow_comment: c.comments, content_preview_confirmed: true, express_consent_given: true, ...promo };
+  if (video) {
+    return {
+      platform: "tiktok", accountId, customContent: caption,
+      customMedia: [{ url: video.url, type: "video" }],
+      platformSpecificData: { tiktokSettings: {
+        ...common, allow_duet: c.duet, allow_stitch: c.stitch,
+        ...(video.cover ? { video_cover_image_url: video.cover } : {}),
+        // Talking videos use an AI presenter: TikTok has its own label for that.
+        ...(post.spec.talk ? { video_made_with_ai: true } : {}),
+      } },
+    };
+  }
+  // Photo posts: the first line is the title (90 characters), the whole caption is the description.
+  const title = caption.split("\n").find((l) => l.trim())?.replace(/#\S+/g, "").trim().slice(0, 90) || post.title.slice(0, 90);
+  return {
+    platform: "tiktok", accountId, customContent: title,
+    customMedia: images.slice(0, 35).map((m) => ({ url: m.url, type: "image" })),
+    platformSpecificData: { tiktokSettings: { ...common, media_type: "photo", photo_cover_index: 0, description: caption.slice(0, 4000), auto_add_music: true } },
+  };
 }

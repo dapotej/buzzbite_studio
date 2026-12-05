@@ -96,9 +96,23 @@ export const VOICES: { id: string; label: string }[] = [
   { id: "Chris", label: "Chris: casual (male)" }, { id: "Will", label: "Will: friendly (male)" },
 ];
 
-export const PLATFORMS = ["instagram", "linkedin"] as const;
+export const PLATFORMS = ["instagram", "linkedin", "tiktok"] as const;
 export type Platform = (typeof PLATFORMS)[number];
-export const PLATFORM_NAMES: Record<Platform, string> = { instagram: "Instagram", linkedin: "LinkedIn" };
+export const PLATFORM_NAMES: Record<Platform, string> = { instagram: "Instagram", linkedin: "LinkedIn", tiktok: "TikTok" };
+
+/**
+ * TikTok asks the person to choose these for every post, with nothing pre-chosen for them, and to
+ * confirm they saw the post and agree to TikTok's terms. Saved on the post when they confirm.
+ */
+export const TIKTOK_PRIVACY = ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"] as const;
+export type TikTokChoice = {
+  privacy: (typeof TIKTOK_PRIVACY)[number];
+  comments: boolean; duet: boolean; stitch: boolean;
+  /** Commercial content disclosure: none, the brand's own promotion, or a paid partnership. */
+  promo: "none" | "brand_organic" | "brand_content";
+  /** When the person ticked the consent box. */
+  confirmedAt: string;
+};
 
 /** A connected social account (held by the posting service, Zernio). */
 export type SocialAccount = { id: string; platform: Platform; name: string; username: string; picture: string | null };
@@ -113,7 +127,8 @@ export type PublishState = "scheduled" | "publishing" | "published" | "partial" 
 export type Publishing = {
   /** Platforms this post goes to. Null means every connected account. */
   targets: Platform[] | null;
-  files: Record<Platform, PublishFile[]> | null;
+  /** Older posts have no tiktok files: TikTok then uses the Instagram ones (the same images or video). */
+  files: Partial<Record<Platform, PublishFile[]>> | null;
   /** Fingerprint of the design the files were made from; files are stale when it changes. */
   filesKey: string | null;
   zernioId: string | null;
@@ -121,8 +136,10 @@ export type Publishing = {
   error: string | null;
   urls: Partial<Record<Platform, string>>;
   scheduledFor: string | null;
+  /** The TikTok settings the person confirmed for this post; TikTok is skipped without them. */
+  tiktok?: TikTokChoice | null;
 };
-export const EMPTY_PUBLISHING: Publishing = { targets: null, files: null, filesKey: null, zernioId: null, state: null, error: null, urls: {}, scheduledFor: null };
+export const EMPTY_PUBLISHING: Publishing = { targets: null, files: null, filesKey: null, zernioId: null, state: null, error: null, urls: {}, scheduledFor: null, tiktok: null };
 
 /** Fingerprint of everything that changes how a post looks, so files made from an older design are not posted. */
 export function designKey(spec: PostSpec, brandUpdatedAt: string): string {
@@ -318,6 +335,8 @@ export type Post = {
   spec: PostSpec;
   linkedin: string;
   instagram: string;
+  /** TikTok caption; empty on older posts, which then use the Instagram one. */
+  tiktok: string;
   publishing: Publishing;
   created_at: string;
   updated_at: string;

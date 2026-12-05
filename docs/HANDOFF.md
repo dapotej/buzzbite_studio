@@ -27,6 +27,11 @@ Start here in a new session. No secrets are in this file; all keys live in Verce
    - All 195 in-use files were copied and the DB now points only at media.buzzbite.io.
    - Admin → Settings → Media storage has Test R2, Move old files, Check storage and Remove buttons. The clean-up (`src/lib/storage.ts`) also runs in the daily cron.
 
+10. **TikTok (Step 1)**, through Zernio:
+   - `tiktok` is a platform; posts have a `tiktok` caption (older posts fall back to Instagram's), and TikTok uses the Instagram files (video, or images as a photo post).
+   - TikTok requires per-post choices and consent. The Review box (`src/components/TikTokSettings.tsx`) reads the account's options from `/api/brands/[id]/social/tiktok` and saves `publishing.tiktok`. Without it, TikTok is skipped (`postTargets` in `src/lib/publish.ts`). A changed post clears it.
+   - Step 2, not done: 9:16 versions of single-image posts, draft (Creator Inbox) mode, TikTok follower charts.
+
 ## Open items / next steps
 - **Remove the old Vercel Blob copies**: Admin → Settings → Media storage → Check storage → Remove. Blob files of posts approved but not yet posted are kept until they go out.
 - **Unsplash production access**: the demo limit is 50 searches an hour. Apply in the Unsplash dashboard with screenshots of the credit line in Review.

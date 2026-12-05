@@ -1,7 +1,9 @@
 import "server-only";
-import type { Platform, PublishState, SocialAccount } from "./types";
+import { PLATFORMS, PLATFORM_NAMES, type Platform, type PublishState, type SocialAccount } from "./types";
 
-// Zernio (zernio.com) holds the connected Instagram and LinkedIn accounts and publishes
+const isPlatform = (p: unknown): p is Platform => PLATFORMS.includes(p as Platform);
+
+// Zernio (zernio.com) holds the connected Instagram, LinkedIn and TikTok accounts and publishes
 // posts at their scheduled time. API reference: the official @zernio/node SDK types.
 const BASE = process.env.ZERNIO_BASE_URL || "https://zernio.com/api";
 
@@ -74,12 +76,38 @@ export async function listAccounts(profileId: string): Promise<SocialAccount[]> 
   const res = await call<{ accounts?: ZAccount[] }>("GET", "/v1/accounts");
   return (res.accounts ?? [])
     .filter((a) => (typeof a.profileId === "string" ? a.profileId : a.profileId?._id) === profileId)
-    .filter((a) => (a.platform === "instagram" || a.platform === "linkedin") && a.isActive !== false)
+    .filter((a) => isPlatform(a.platform) && a.isActive !== false)
     .map((a) => ({ id: a._id, platform: a.platform as Platform, name: a.displayName || a.username || a.platform, username: a.username ?? "", picture: a.profilePicture ?? null }));
 }
 
 export async function disconnectAccount(accountId: string): Promise<void> {
   await call("DELETE", `/v1/accounts/${accountId}`);
+}
+
+/** What a TikTok account allows: TikTok asks apps to offer exactly these choices on every post. */
+export type TikTokCreatorInfo = {
+  nickname: string; canPostMore: boolean; maxVideoSeconds: number | null;
+  privacy: { value: string; label: string }[];
+  /** null: not offered for this kind of post (duet and stitch on photo posts). enabled false: the creator turned it off in TikTok. */
+  toggles: Record<"comments" | "duet" | "stitch", { enabled: boolean } | null>;
+  promo: { value: string; label: string }[];
+};
+type ZToggle = { enabled?: boolean } | null | undefined;
+export async function tiktokCreatorInfo(accountId: string, mediaType: "video" | "photo"): Promise<TikTokCreatorInfo> {
+  const r = await call<{
+    creator?: { nickname?: string; canPostMore?: boolean };
+    privacyLevels?: { value: string; label: string }[];
+    postingLimits?: { maxVideoDurationSec?: number; interactionSettings?: { allow_comment?: ZToggle; allow_duet?: ZToggle; allow_stitch?: ZToggle } };
+    commercialContentTypes?: { value: string; label: string }[];
+  }>("GET", `/v1/accounts/${accountId}/tiktok/creator-info`, { query: { mediaType } });
+  const t = r.postingLimits?.interactionSettings ?? {};
+  const toggle = (x: ZToggle) => (x ? { enabled: x.enabled !== false } : null);
+  return {
+    nickname: r.creator?.nickname ?? "", canPostMore: r.creator?.canPostMore !== false, maxVideoSeconds: r.postingLimits?.maxVideoDurationSec ?? null,
+    privacy: r.privacyLevels ?? [],
+    toggles: { comments: toggle(t.allow_comment) ?? { enabled: true }, duet: mediaType === "photo" ? null : toggle(t.allow_duet), stitch: mediaType === "photo" ? null : toggle(t.allow_stitch) },
+    promo: (r.commercialContentTypes ?? []).filter((c) => c.value !== "none"),
+  };
 }
 
 export type ZTarget = { platform: Platform; accountId: string; customContent: string; customMedia: { url: string; type: string; title?: string; thumbnail?: string }[]; platformSpecificData?: Record<string, unknown> };
@@ -122,8 +150,8 @@ export async function getPost(id: string): Promise<{ state: PublishState; urls: 
   const urls: Partial<Record<Platform, string>> = {};
   const errors: string[] = [];
   for (const p of post.platforms ?? []) {
-    if ((p.platform === "instagram" || p.platform === "linkedin") && p.platformPostUrl) urls[p.platform] = p.platformPostUrl;
-    if (p.status === "failed" && p.errorMessage) errors.push(`${p.platform === "linkedin" ? "LinkedIn" : "Instagram"}: ${p.errorMessage}`);
+    if (isPlatform(p.platform) && p.platformPostUrl) urls[p.platform] = p.platformPostUrl;
+    if (p.status === "failed" && p.errorMessage) errors.push(`${isPlatform(p.platform) ? PLATFORM_NAMES[p.platform] : p.platform}: ${p.errorMessage}`);
   }
   return { state: toState(post.status), urls, error: errors.join(" ") || null };
 }

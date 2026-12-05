@@ -6,7 +6,7 @@ import { disconnectAccount } from "./zernio";
 
 // Every connected account costs us each month (Zernio charges per account), so connections are
 // limited: a free trial gets one social account and no ad account; paid plans get one account per
-// platform per brand (Instagram and LinkedIn) and one Meta ad account per brand. Brands already
+// platform per brand (Instagram, LinkedIn and TikTok) and one Meta ad account per brand. Brands already
 // follow the plan, so the limits grow with it.
 
 const sql = () => neon(process.env.DATABASE_URL!);

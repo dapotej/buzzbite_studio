@@ -168,7 +168,7 @@ export function SetupWizard({ workspaceId, initialBrand, initialStep }: { worksp
   if (step === 4 && brand) return (
     <section className="card stack" style={{ gap: 18, padding: 26 }}>
       {bar}
-      {head(4, "Connect your accounts", "Connect Instagram and LinkedIn so approved posts go out on their own, on time. Instagram needs a Business or Creator account (free to switch in the Instagram app).")}
+      {head(4, "Connect your accounts", "Connect Instagram, LinkedIn and TikTok so approved posts go out on their own, on time. Instagram needs a Business or Creator account (free to switch in the Instagram app).")}
       <SocialAccounts brand={brand} back={`/setup?brand=${brand.id}&step=4`} onChange={setAccounts} />
       <div className="row" style={{ gap: 10 }}>
         <button className="btn btn-ink btn-lg" type="button" onClick={() => go(5)}>{accounts.length ? "Continue" : "Skip for now"}</button>

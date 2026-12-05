@@ -54,7 +54,7 @@ export async function makePostFiles(brand: Brand, post: Post, onProgress: (fract
   };
 
   try {
-    let files: Record<"instagram" | "linkedin", PublishFile[]>;
+    let files: Record<"instagram" | "linkedin", PublishFile[]> & { tiktok?: PublishFile[] };
     if (post.spec.template === "reel") {
       // Vertical 9:16 with voice-over and music: Instagram posts it as a Reel.
       const { blob, audio } = await exportReel({ spec: post.spec, brand: brand.profile, logo: brand.logo_on_dark ?? brand.logo_on_light }, (f) => onProgress(f * 0.85));
@@ -94,6 +94,8 @@ export async function makePostFiles(brand: Brand, post: Post, onProgress: (fract
       onProgress(0.85);
       files = { instagram: [{ url, type: "image" }], linkedin: [{ url, type: "image" }] };
     }
+    // TikTok takes the same video, or the same images as a photo post.
+    files.tiktok = files.instagram;
     const res = await fetch(`/api/posts/${post.id}/files`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, files }) });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Could not save the post's files.");
     onProgress(1);

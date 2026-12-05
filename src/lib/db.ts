@@ -91,6 +91,7 @@ function toPost(r: Row): Post {
     spec: normalizeSpec(r.spec as Partial<PostSpec>),
     linkedin: r.linkedin as string,
     instagram: r.instagram as string,
+    tiktok: (r.tiktok as string) ?? "",
     publishing: { ...EMPTY_PUBLISHING, ...((r.publishing ?? {}) as Partial<Publishing>) },
     created_at: iso(r.created_at),
     updated_at: iso(r.updated_at),
@@ -175,14 +176,15 @@ export async function createPost(p: {
   spec: PostSpec;
   linkedin: string;
   instagram: string;
+  tiktok?: string;
 }): Promise<Post> {
-  const rows = await client()`insert into posts (brand_id, idea_id, publish_on, status, title, pillar, spec, linkedin, instagram)
-    values (${p.brand_id}, ${p.idea_id ?? null}, ${p.publish_on}, ${p.status}, ${p.title}, ${p.pillar}, ${JSON.stringify(p.spec)}::jsonb, ${p.linkedin}, ${p.instagram}) returning *`;
+  const rows = await client()`insert into posts (brand_id, idea_id, publish_on, status, title, pillar, spec, linkedin, instagram, tiktok)
+    values (${p.brand_id}, ${p.idea_id ?? null}, ${p.publish_on}, ${p.status}, ${p.title}, ${p.pillar}, ${JSON.stringify(p.spec)}::jsonb, ${p.linkedin}, ${p.instagram}, ${p.tiktok ?? ""}) returning *`;
   return toPost(rows[0]);
 }
 export async function updatePost(
   id: string,
-  patch: Partial<Pick<Post, "spec" | "linkedin" | "instagram" | "status" | "publish_on" | "title" | "pillar" | "issue">>,
+  patch: Partial<Pick<Post, "spec" | "linkedin" | "instagram" | "tiktok" | "status" | "publish_on" | "title" | "pillar" | "issue">>,
 ): Promise<Post | null> {
   const cur = await getPost(id);
   if (!cur) return null;
@@ -190,7 +192,7 @@ export async function updatePost(
   // The design is only written when the change includes it, so this never undoes a reel part
   // saved by setReelPart since the post was read.
   const hasSpec = patch.spec !== undefined;
-  const rows = await client()`update posts set spec = case when ${hasSpec} then ${hasSpec ? JSON.stringify(n.spec) : null}::jsonb else spec end, linkedin = ${n.linkedin}, instagram = ${n.instagram},
+  const rows = await client()`update posts set spec = case when ${hasSpec} then ${hasSpec ? JSON.stringify(n.spec) : null}::jsonb else spec end, linkedin = ${n.linkedin}, instagram = ${n.instagram}, tiktok = ${n.tiktok},
     status = ${n.status}, publish_on = ${n.publish_on}, title = ${n.title}, pillar = ${n.pillar}, issue = ${n.issue}, updated_at = now()
     where id = ${id} returning *`;
   const post = toPost(rows[0]);

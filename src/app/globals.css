@@ -149,7 +149,7 @@ input[type="color"] { width: 44px; height: 42px; border: 1px solid var(--line); 
 .caption { white-space: pre-wrap; font: 14px/1.55 var(--text); background: var(--bg); border-radius: 12px; padding: 12px 14px; min-height: 200px; border: 1px solid transparent; }
 .caption:focus { border-color: var(--line-strong); }
 .ch { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; color: #fff; font-size: 11px; font-weight: 800; flex: none; }
-.ch-in { background: #0A66C2; } .ch-ig { background: linear-gradient(45deg, #F58529, #DD2A7B 55%, #8134AF); }
+.ch-in { background: #0A66C2; } .ch-tt { background: #000; } .ch-ig { background: linear-gradient(45deg, #F58529, #DD2A7B 55%, #8134AF); }
 .decide { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .quick { display: flex; flex-wrap: wrap; gap: 6px; }
 .quick button { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 11px; font-size: 13px; font-weight: 600; cursor: pointer; }
@@ -243,6 +243,11 @@ button.slot-add:hover:not(:disabled) { border-color: var(--accent); color: var(-
 .target { border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 999px; padding: 5px 12px; font-weight: 600; font-size: 13px; cursor: pointer; }
 .target[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
 .target[aria-pressed="true"]::before { content: "✓ "; }
+.tiktok-box { border-top: 1px solid var(--line); padding-top: 10px; }
+.tiktok-box label.small { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.tiktok-box select { width: 100%; }
+.check { display: inline-flex; align-items: flex-start; gap: 8px; font-size: 14px; cursor: pointer; }
+.check input { margin-top: 3px; accent-color: var(--accent); }
 .linklike { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .accounts { display: grid; gap: 10px; }
 .account { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }

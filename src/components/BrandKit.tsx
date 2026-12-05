@@ -403,8 +403,8 @@ export function SocialAccounts({ brand, back, onChange }: { brand: Brand; back?:
         <p className="small muted">Auto-posting is not switched on yet. Add your Zernio API key as ZERNIO_API_KEY in Vercel, then redeploy.</p>
       ) : (
         <>
-          <p className="small muted">Approved posts go out to these accounts on their date, at the posting time below. Instagram needs a Business or Creator account. One account per platform: connecting a different one swaps it in.</p>
-          {limits?.trial && <p className="small" style={{ margin: 0 }}>Your free trial includes {limits.socialTotal} connected account. <a href="/settings#billing">Choose a plan</a> to connect Instagram and LinkedIn.</p>}
+          <p className="small muted">Approved posts go out to these accounts on their date, at the posting time below. Instagram needs a Business or Creator account. TikTok asks you to confirm each post before it goes out. One account per platform: connecting a different one swaps it in.</p>
+          {limits?.trial && <p className="small" style={{ margin: 0 }}>Your free trial includes {limits.socialTotal} connected account. <a href="/settings#billing">Choose a plan</a> to connect Instagram, LinkedIn and TikTok.</p>}
           {accounts.length > 0 && (
             <div className="accounts">
               {accounts.map((a) => (

@@ -34,7 +34,7 @@ const File = z.object({
   title: z.string().max(200).optional(),
   cover: z.url().refine(isOurFile, "Not a Buzzbite upload.").optional(),
 });
-const Body = z.object({ key: z.string().max(64), files: z.object({ instagram: z.array(File).min(1).max(10), linkedin: z.array(File).min(1).max(10) }) });
+const Body = z.object({ key: z.string().max(64), files: z.object({ instagram: z.array(File).min(1).max(10), linkedin: z.array(File).min(1).max(10), tiktok: z.array(File).min(1).max(35).optional() }) });
 
 /** Saves the final files the browser made from a post, for posting. */
 export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {

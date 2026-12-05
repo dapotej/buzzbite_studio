@@ -6,6 +6,7 @@ import { EditText } from "./EditText";
 import { ReelPlayer } from "./ReelPlayer";
 import { ExplainerPlayer } from "./ExplainerPlayer";
 import { WORK, WorkProgress } from "./WorkProgress";
+import { TikTokSettings } from "./TikTokSettings";
 import { exportExplainer } from "@/lib/explainer";
 import { exportReel } from "@/lib/reel";
 import { ScaledPost } from "./PostThumb";
@@ -17,7 +18,7 @@ const fmt = (s: string | null) => (s ? new Date(s + "T12:00:00Z").toLocaleDateSt
 
 export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; post: Post | null; strip: Post[]; reviewCount: number }) {
   const router = useRouter();
-  const [platform, setPlatform] = useState<"linkedin" | "instagram">("linkedin");
+  const [platform, setPlatform] = useState<Platform>("linkedin");
   const [caption, setCaption] = useState(post?.linkedin ?? "");
   const [busy, setBusy] = useState<string | null>(null);
   const [ask, setAsk] = useState("");
@@ -35,7 +36,11 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
   const autopost = connected.length > 0;
   useEffect(() => { setSlide(0); }, [post?.id]);
 
-  useEffect(() => { setCaption(post?.[platform] ?? ""); }, [post, platform]);
+  /** The caption shown for a platform: TikTok starts from the Instagram one on older posts. */
+  const captionOf = (x: Post, pl: Platform) => (pl === "tiktok" ? x.tiktok || x.instagram : x[pl]);
+  useEffect(() => { setCaption(post ? captionOf(post, platform) : ""); }, [post, platform]);
+  /** TikTok is chosen for a post but its settings aren't confirmed: TikTok will be skipped. */
+  const tiktokPending = (x: Post) => connected.includes("tiktok") && (x.publishing.targets ?? connected).includes("tiktok") && !x.publishing.tiktok;
   // While this post's photo or clip is being made, check on it.
   useEffect(() => {
     if (post?.status !== "making") return;
@@ -80,6 +85,7 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
     return patch({ status: "approved" }, x.id);
   }
   async function approve() {
+    if (tiktokPending(p)) return setMessage("Choose this post's TikTok settings below and tick the box first, or untick TikTok under Post to.");
     setBusy("approve"); setMessage("");
     try {
       const saved = await approveOne(p, setPrep);
@@ -104,7 +110,10 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
         } catch (e) { failed.push(`${fmt(queue[i].publish_on)}: ${e instanceof Error ? e.message : "failed"}`); }
       }
       setPrep(null);
-      if (failed.length) { setBusy(null); setMessage(`Approved, but some posts were not scheduled. ${failed.join(" ")}`); router.refresh(); return; }
+      const noTikTok = queue.filter(tiktokPending).length;
+      const tikNote = noTikTok ? ` TikTok asks you to check and confirm each post, so ${noTikTok === 1 ? "1 post goes" : `${noTikTok} posts go`} out without TikTok for now: open a post and confirm its TikTok settings to add it.` : "";
+      if (failed.length) { setBusy(null); setMessage(`Approved, but some posts were not scheduled. ${failed.join(" ")}${tikNote}`); router.refresh(); return; }
+      if (noTikTok) { setBusy(null); setMessage(`Approved and scheduled.${tikNote}`); router.refresh(); return; }
     }
     setBusy(null); router.push(`/b/${brand.id}`); router.refresh();
   }
@@ -114,6 +123,7 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
         const a = brand.social.accounts.find((acc) => acc.platform === x);
         return `${PLATFORM_NAMES[x]}: ${a?.name ?? ""}${a?.username ? ` (@${a.username})` : ""}`;
       });
+      if (tiktokPending(p)) return setMessage("Choose this post's TikTok settings below and tick the box first, or untick TikTok under Post to.");
       if (!window.confirm(`Post this now?\n\n${to.join("\n")}\n\nIt goes live straight away.`)) return;
     }
     setBusy(opts.now ? "now" : "schedule"); setMessage("");
@@ -159,7 +169,7 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
     router.refresh();
   }
   async function saveCaption() {
-    if (caption === p[platform]) return;
+    if (caption === captionOf(p, platform)) return;
     try { await patch({ [platform]: caption }); setMessage("Caption saved."); router.refresh(); } catch { setMessage("Could not save the caption."); }
   }
   async function copy() {
@@ -306,10 +316,11 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
             </div>
           )}
           <div className="row" style={{ gap: 8 }}>
-            <span className="ch ch-in">in</span><span className="ch ch-ig">IG</span>
+            <span className="ch ch-in">in</span><span className="ch ch-ig">IG</span>{connected.includes("tiktok") && <span className="ch ch-tt">TT</span>}
             <span className="seg" role="group" aria-label="Caption">
               <button type="button" aria-pressed={platform === "linkedin"} onClick={() => setPlatform("linkedin")}>LinkedIn</button>
               <button type="button" aria-pressed={platform === "instagram"} onClick={() => setPlatform("instagram")}>Instagram</button>
+              {connected.includes("tiktok") && <button type="button" aria-pressed={platform === "tiktok"} onClick={() => setPlatform("tiktok")}>TikTok</button>}
             </span>
             <span className="spacer" />
             <button className="btn btn-ghost" type="button" onClick={copy}>Copy</button>
@@ -319,7 +330,8 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
             <button className="btn btn-ok btn-lg" type="button" onClick={approve} disabled={approveDisabled}>{approveLabel}</button>
             <button className="btn btn-lg" type="button" onClick={() => go(nextInQueue()?.id)} disabled={!nextInQueue()}>Next post</button>
           </div>
-          <PublishPanel brand={brand} post={p} connected={connected} busy={busy} prep={prep} onToggle={toggleTarget} onPublish={publish} onUnapprove={unapprove} />
+          <PublishPanel brand={brand} post={p} connected={connected} busy={busy} prep={prep} onToggle={toggleTarget} onPublish={publish} onUnapprove={unapprove}
+            onTikTok={async (choice) => { const saved = await patch({ tiktokSettings: choice }); setMessage(saved.publishing.error ?? (choice ? "TikTok settings saved." : "")); router.refresh(); }} />
           <div className="quick">
             <button type="button" aria-pressed={editing} disabled={busy !== null || making} onClick={() => { setEditing(!editing); setPreview(null); }}>{editing ? "Close text editor" : "Edit text"}</button>
             {ANIMATABLE.has(p.spec.template) && (
@@ -380,12 +392,13 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
   );
 }
 
-function PublishPanel({ brand, post: p, connected, busy, prep, onToggle, onPublish, onUnapprove }: {
+function PublishPanel({ brand, post: p, connected, busy, prep, onToggle, onPublish, onUnapprove, onTikTok }: {
   brand: Brand; post: Post; connected: Platform[]; busy: string | null; prep: number | null;
   onToggle: (x: Platform) => void; onPublish: (opts?: { now?: boolean }) => void; onUnapprove: () => void;
+  onTikTok: Parameters<typeof TikTokSettings>[0]["onSave"];
 }) {
   if (!connected.length) {
-    return <p className="small muted">To post automatically, connect Instagram or LinkedIn in the <Link href={`/b/${brand.id}/kit#accounts`}>Brand kit</Link>.</p>;
+    return <p className="small muted">To post automatically, connect Instagram, LinkedIn or TikTok in the <Link href={`/b/${brand.id}/kit#accounts`}>Brand kit</Link>.</p>;
   }
   const pub = p.publishing;
   const pct = prep !== null ? ` ${Math.round(prep * 100)}%` : "";
@@ -405,9 +418,13 @@ function PublishPanel({ brand, post: p, connected, busy, prep, onToggle, onPubli
         {connected.map((x) => (
           <button key={x} type="button" className="target" aria-pressed={targets.includes(x)} onClick={() => onToggle(x)} disabled={busy !== null || p.status === "posted"}>
             {PLATFORM_NAMES[x]}{handle(x) && <span className="handle"> {handle(x)}</span>}
+            {x === "tiktok" && targets.includes(x) && !pub.tiktok && p.status !== "posted" && <span className="handle"> · needs your OK</span>}
           </button>
         ))}
       </div>
+      {targets.includes("tiktok") && p.status !== "posted" && pub.state !== "published" && pub.state !== "partial" && p.status !== "making" && (
+        <TikTokSettings key={p.id} brandId={brand.id} video={isVideoPost(p.spec)} saved={pub.tiktok} disabled={busy !== null} onSave={onTikTok} />
+      )}
       {p.status === "posted" || pub.state === "published" || pub.state === "partial" ? (
         <p className="small">
           Posted{pub.state === "partial" ? " to some platforms" : ""}.{" "}

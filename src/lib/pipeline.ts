@@ -122,7 +122,7 @@ export async function savePost(brand: Brand, draft: PostDraft, date: string | nu
   }
   const post = await createPost({
     brand_id: brand.id, idea_id: ideaId ?? null, publish_on: date, status: "review",
-    title: clean.title, pillar: clean.pillar, spec, linkedin: clean.linkedin, instagram: clean.instagram,
+    title: clean.title, pillar: clean.pillar, spec, linkedin: clean.linkedin, instagram: clean.instagram, tiktok: clean.tiktok,
   });
   // An uploaded clip without a cover still is complete: it needs nothing made.
   if (spec.clip) return (await updatePost(post.id, { status: "review", issue: null }))!;

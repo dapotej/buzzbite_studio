@@ -1,6 +1,6 @@
 import "server-only";
 import { neon } from "@neondatabase/serverless";
-import type { Brand, Platform } from "./types";
+import { PLATFORMS, type Brand, type Platform } from "./types";
 
 // Best posting times. Each post goes out at one of a few daily slots. A slot's score starts from
 // what usually works on each platform for that weekday, and each brand's own results take over as
@@ -14,10 +14,12 @@ type Slot = (typeof SLOTS)[number];
 const WEEKDAY: Record<Platform, Record<Slot, number>> = {
   instagram: { "08:30": 0.6, "10:00": 0.75, "12:00": 0.95, "17:30": 0.85, "19:30": 1.0 },
   linkedin: { "08:30": 1.0, "10:00": 0.95, "12:00": 0.9, "17:30": 0.55, "19:30": 0.35 },
+  tiktok: { "08:30": 0.55, "10:00": 0.6, "12:00": 0.85, "17:30": 0.9, "19:30": 1.0 },
 };
 const WEEKEND: Record<Platform, Record<Slot, number>> = {
   instagram: { "08:30": 0.45, "10:00": 1.0, "12:00": 0.9, "17:30": 0.7, "19:30": 0.85 },
   linkedin: { "08:30": 0.3, "10:00": 0.4, "12:00": 0.35, "17:30": 0.25, "19:30": 0.2 },
+  tiktok: { "08:30": 0.5, "10:00": 0.85, "12:00": 0.9, "17:30": 0.8, "19:30": 1.0 },
 };
 /** How many results of its own a slot needs before they count as much as the starting guess. */
 const PRIOR_WEIGHT = 3;
@@ -34,7 +36,7 @@ async function learned(brandId: string, tz: string): Promise<Learned> {
     select platform, published_at, likes + comments + shares + saves + clicks as acts, greatest(reach, impressions, views, 1) as seen
     from post_metrics where brand_id = ${brandId} and published_at is not null and published_at > now() - interval '180 days'`) as { platform: Platform; published_at: string; acts: number; seen: number }[];
   const out: Learned = new Map();
-  for (const platform of ["instagram", "linkedin"] as Platform[]) {
+  for (const platform of PLATFORMS) {
     const mine = rows.filter((r) => r.platform === platform).map((r) => ({ ...r, rate: Number(r.acts) / Number(r.seen) }));
     if (mine.length < 3) continue;
     const median = [...mine].sort((a, b) => a.rate - b.rate)[Math.floor(mine.length / 2)].rate || 1e-6;

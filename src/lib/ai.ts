@@ -114,7 +114,8 @@ Design rules:
 
 const CAPTION_RULES = `Captions:
 - linkedin: 60-150 words, hook in the first line, line breaks between ideas, one call to action, at most 3 hashtags at the end.
-- instagram: 25-70 words, hook first, one call to action, 5-8 relevant hashtags at the end.`;
+- instagram: 25-70 words, hook first, one call to action, 5-8 relevant hashtags at the end.
+- tiktok: 15-50 words, casual and direct. The first line is a hook under 90 characters that works on its own (TikTok shows it as the title of photo posts). Then one or two short lines and one call to action, then 3-5 hashtags (a mix of broad and niche). No links: they don't work in TikTok captions.`;
 
 const PostDraftSchema = z.object({
   title: z.string().describe("Internal title for the calendar, under 10 words."),
@@ -122,6 +123,7 @@ const PostDraftSchema = z.object({
   spec: PostSpecSchema,
   linkedin: z.string(),
   instagram: z.string(),
+  tiktok: z.string(),
 });
 export type PostDraft = z.infer<typeof PostDraftSchema> & { useUpload?: string };
 
@@ -439,7 +441,7 @@ const RevisionSchema = PostDraftSchema.extend({
 });
 
 /** Applies the owner's change request to a post. */
-export async function revisePost(brand: BrandProfile, post: Pick<Post, "title" | "pillar" | "spec" | "linkedin" | "instagram">, instruction: string) {
+export async function revisePost(brand: BrandProfile, post: Pick<Post, "title" | "pillar" | "spec" | "linkedin" | "instagram" | "tiktok">, instruction: string) {
   const { media, clip, ...spec } = post.spec;
   return structured({
     action: "revise post",
@@ -447,7 +449,7 @@ export async function revisePost(brand: BrandProfile, post: Pick<Post, "title" |
       "You revise a finished social post for a brand. Apply the owner's request and change nothing else. " +
       "If they ask for a new photo or the image no longer suits the post, write a new imagePrompt and set newPhoto true.\n\n" +
       VOICE_RULES + "\n\n" + DESIGN_GUIDE + "\n\n" + CAPTION_RULES + "\n\n" + brandStyle(brand),
-    prompt: `Brand profile:\n${brandBrief(brand)}\n\nCurrent post:\n${JSON.stringify({ title: post.title, pillar: post.pillar, spec, linkedin: post.linkedin, instagram: post.instagram }, null, 2)}
+    prompt: `Brand profile:\n${brandBrief(brand)}\n\nCurrent post:\n${JSON.stringify({ title: post.title, pillar: post.pillar, spec, linkedin: post.linkedin, instagram: post.instagram, tiktok: post.tiktok }, null, 2)}
 ${media ? "The post currently has a photo." : ""}${clip ? " It also has a video clip." : ""}
 
 Request: ${instruction}`,

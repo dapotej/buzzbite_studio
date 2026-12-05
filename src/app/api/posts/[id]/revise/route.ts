@@ -2,7 +2,7 @@ import { designInSeason, seasonalDesignsFor } from "@/lib/seasons";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { revisePost, writeExplainer } from "@/lib/ai";
-import { getBrand, getPost, insertMedia, updatePost } from "@/lib/db";
+import { getBrand, getPost, insertMedia, setPublishing, updatePost } from "@/lib/db";
 import { handle, notFound } from "@/lib/http";
 import { LimitError, assertRemakeAllowed, countRemake } from "@/lib/limits";
 import { describeFalError, queueVideo } from "@/lib/media";
@@ -15,7 +15,7 @@ export const maxDuration = 300;
 
 const QUICK: Record<string, string> = {
   new_photo: "Use a different photo: write a fresh imagePrompt for a new scene that fits the post, a fresh stockQuery for it (unless the photo shows the product or is illustrated), and set newPhoto true.",
-  shorter: "Make both captions about half as long. Keep the hook and the call to action.",
+  shorter: "Make every caption about half as long. Keep the hook and the call to action.",
   different_design: "Redesign this post with a different template that suits the message. Keep the message the same.",
   make_reel: "Turn this into a reel (template reel): 3-4 scenes, each with a vertical imagePrompt, a motionPrompt, a short on-screen caption and a voice-over line (6-14 words), reading as one script with a hook first and a call to action last; plus a music brief. Keep the topic and the headline as the reel's title.",
   make_talk: "Turn this into a talking video (template reel with talk true): exactly 1 scene whose voiceover is a 35-75 word script the brand's AI presenter says to camera (hook first, one idea, call to action last; spoken for the brand, never as a customer), imagePrompt describing where the presenter is and what they show, motionPrompt and caption empty, music empty. Keep the topic and the headline.",
@@ -37,6 +37,8 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     await updatePost(id, { status: "review" });
     post.status = "review";
   }
+  // TikTok's consent covers the post as it was shown: a changed post needs it again.
+  if (post.publishing.tiktok) await setPublishing(id, { tiktok: null });
 
   // Asking for a new photo when the post has one is a re-make: check before writing anything.
   if (action === "new_photo" && (post.spec.media?.url || post.spec.reel)) await assertRemakeAllowed(id);
@@ -112,7 +114,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     }
   }
   const updated = await updatePost(id, {
-    title: r.title, pillar: r.pillar, linkedin: r.linkedin, instagram: r.instagram,
+    title: r.title, pillar: r.pillar, linkedin: r.linkedin, instagram: r.instagram, tiktok: r.tiktok,
     spec: { ...r.spec, explainer, media: keepMedia ? post.spec.media : null, clip: keepMedia && r.spec.template === "video" ? post.spec.clip : null, reel: r.spec.template === "reel" ? post.spec.reel ?? null : null, triedDesigns: design ? [...tried, post.spec.template, design].filter((t, i, a) => a.indexOf(t) === i).slice(-12) : post.spec.triedDesigns ?? [], explainerAudio: r.spec.template === "explainer" ? post.spec.explainerAudio ?? null : null },
   });
   // A new photo (or a photo design that has none yet) starts generating now.
