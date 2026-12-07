@@ -28,6 +28,8 @@ export type LoadedBeat = {
   speech: { start: number; end: number };
   /** The beat's own drawn scene, split into layers that come in one step at a time. */
   layers?: { img: HTMLImageElement; at: number }[];
+  /** How to scale and move the scene so its drawing fills the visual area. */
+  sceneFit?: { s: number; x: number; y: number };
 };
 export type LoadedExplainer = { beats: LoadedBeat[]; logo: HTMLImageElement | null; total: number; music?: AudioBuffer | null };
 export type ExplainerInput = { spec: PostSpec; brand: BrandProfile; logo: string | null };
@@ -178,11 +180,13 @@ export async function attachScenes(ex: LoadedExplainer, spec: PostSpec, brand: B
       const layers = await sceneLayers(scene.svg, fontCss).catch(() => null);
       if (!layers?.length) return;
       // Step 0 is there from the start; each later step lands on a new phrase of the line.
-      const m = layers.length, c = lb.chunks;
+      // With fewer phrases than steps, the steps are spread evenly through the speech instead.
+      const m = layers.length, c = lb.chunks, { start, end } = lb.speech;
       lb.layers = layers.map((img, k) => ({
         img,
-        at: k === 0 ? 0.08 : Math.max(0.3, (c.length > 1 ? c[Math.min(c.length - 1, Math.round((k * c.length) / m))] : lb.speech.start + ((lb.speech.end - lb.speech.start) * k) / m) - 0.05),
+        at: k === 0 ? 0.08 : Math.max(0.3, (c.length >= m ? c[Math.round((k * c.length) / m)] : start + ((end - start) * 0.85 * k) / (m - 1)) - 0.05),
       }));
+      lb.sceneFit = sceneFit(layers);
     }));
   }
 }
@@ -245,9 +249,27 @@ async function sceneLayers(svg: string, fontCss: string): Promise<HTMLImageEleme
   return imgs.filter((i): i is HTMLImageElement => !!i);
 }
 
+/** Finds where a scene's drawing actually is and how much to enlarge it to fill the area (up to 1.4x). */
+function sceneFit(layers: HTMLImageElement[]): { s: number; x: number; y: number } {
+  const W = 270, H = 235, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  if (!g) return { s: 1, x: 540, y: 470 };
+  for (const img of layers) g.drawImage(img, 0, 0, W, H);
+  const d = g.getImageData(0, 0, W, H).data;
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return { s: 1, x: 540, y: 470 };
+  const bw = ((x1 - x0 + 1) / W) * 1080, bh = ((y1 - y0 + 1) / H) * 940;
+  return { s: Math.max(1, Math.min(1.4, (1080 * 0.94) / bw, (940 * 0.97) / bh)), x: ((x0 + x1 + 1) / 2 / W) * 1080, y: ((y0 + y1 + 1) / 2 / H) * 940 };
+}
+
 /** Draws a beat's scene: each layer comes in with the style's own motion when its phrase is said. */
-function drawScene(ctx: CanvasRenderingContext2D, layers: NonNullable<LoadedBeat["layers"]>, t: number, th: Theme) {
+function drawScene(ctx: CanvasRenderingContext2D, layers: NonNullable<LoadedBeat["layers"]>, t: number, th: Theme, fit = { s: 1, x: 540, y: 470 }) {
   const h = BOTTOM - TOP + 20, w = (h * 1080) / 940, x = (EX_W - w) / 2, y = TOP - 10;
+  // Centre the drawing in the area and enlarge it if it was drawn small.
+  const k0 = w / 1080;
+  ctx.save();
+  ctx.translate(EX_W / 2, y + h / 2); ctx.scale(fit.s, fit.s); ctx.translate(-(x + fit.x * k0), -(y + fit.y * k0));
   for (const [k, { img, at }] of layers.entries()) {
     const raw = prog(t, at, k === 0 ? 0.55 : 0.45);
     if (raw <= 0) continue;
@@ -266,14 +288,16 @@ function drawScene(ctx: CanvasRenderingContext2D, layers: NonNullable<LoadedBeat
       const p = th.pop(raw);
       const s = 0.82 + 0.18 * p;
       ctx.globalAlpha *= clamp(raw * 2.2);
-      ctx.translate(EX_W / 2, y + h / 2);
+      const px = x + fit.x * k0, py = y + fit.y * k0; // the drawing's own middle
+      ctx.translate(px, py);
       if (th.style === "paper") ctx.rotate((1 - p) * (k % 2 ? 0.05 : -0.05));
       ctx.scale(s, s);
-      ctx.translate(-EX_W / 2, -(y + h / 2));
+      ctx.translate(-px, -py);
     }
     ctx.drawImage(img, x, y, w, h);
     ctx.restore();
   }
+  ctx.restore();
 }
 
 // ---------- helpers ----------
@@ -495,7 +519,7 @@ export function drawExplainerFrame(ctx: CanvasRenderingContext2D, ex: LoadedExpl
   ctx.globalAlpha = out;
   const cy = (TOP + BOTTOM) / 2;
   ctx.translate(EX_W / 2, cy); ctx.scale(push + punch, push + punch); ctx.translate(-EX_W / 2, -cy);
-  if (at.b.layers?.length) drawScene(ctx, at.b.layers, at.local, th);
+  if (at.b.layers?.length) drawScene(ctx, at.b.layers, at.local, th, at.b.sceneFit);
   else drawVisual(ctx, at.b, at.local, th, brand);
   ctx.restore();
 

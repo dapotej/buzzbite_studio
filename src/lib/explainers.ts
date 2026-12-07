@@ -93,7 +93,7 @@ export function cleanSvg(svg: string): string | null {
   s = s.slice(start, end + 6)
     .replace(/<script[\s\S]*?<\/script\s*>/gi, "")
     .replace(/<foreignObject[\s\S]*?<\/foreignObject\s*>/gi, "")
-    .replace(/<(image|iframe|embed|object|a|use)\b[^>]*\/?>(?:[\s\S]*?<\/\1\s*>)?/gi, "")
+    .replace(/<(image|iframe|embed|object|a)\b[^>]*\/?>(?:[\s\S]*?<\/\1\s*>)?/gi, "")
     .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*')/gi, "")
     .replace(/\s(?:xlink:)?href\s*=\s*("(?!#)[^"]*"|'(?!#)[^']*')/gi, "")
     .replace(/@import[^;]*;?/gi, "")
