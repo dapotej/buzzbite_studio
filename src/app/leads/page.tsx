@@ -6,7 +6,7 @@ import { listLeads } from "@/lib/db";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Website sign-ups · Buzzbite" };
 
-const KIND: Record<string, string> = { waitlist: "Waitlist", campaign: "Influencer campaign", creator: "Creator" };
+const KIND: Record<string, string> = { waitlist: "Waitlist", campaign: "Influencer campaign", creator: "Creator", contact: "Contact message" };
 
 /** Sign-ups from the Buzzbite website: waitlist, campaign enquiries and creators. */
 export default async function Leads() {
@@ -20,7 +20,7 @@ export default async function Leads() {
       <div className="head">
         <div>
           <h1 className="title">Website sign-ups</h1>
-          <p className="sub">{count("waitlist")} on the waitlist · {count("campaign")} campaign enquiries · {count("creator")} creators</p>
+          <p className="sub">{count("waitlist")} on the waitlist · {count("campaign")} campaign enquiries · {count("creator")} creators · {count("contact")} contact messages</p>
         </div>
       </div>
       {leads.length === 0 ? (

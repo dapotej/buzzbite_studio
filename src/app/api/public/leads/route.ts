@@ -1,6 +1,7 @@
 import { NextResponse, after } from "next/server";
 import { z } from "zod";
 import { insertLead } from "@/lib/db";
+import { sendEmail } from "@/lib/email";
 import { DAILY_AUTO_PACKS, autoPacksToday, createProspect, makePack } from "@/lib/prospects";
 import { LIMITS, clientIp, limited, noteAttempt } from "@/lib/security";
 
@@ -19,7 +20,7 @@ const cors = (o: string | null) => ({
 
 const s = (max: number) => z.string().trim().max(max).default("");
 const Body = z.object({
-  kind: z.enum(["waitlist", "campaign", "creator"]),
+  kind: z.enum(["waitlist", "campaign", "creator", "contact"]),
   email: z.email().max(200),
   name: s(120), company: s(160), handle: s(120), message: s(3000), source: s(200),
   website: z.string().max(200).optional(), // honeypot: people never fill it in
@@ -35,6 +36,7 @@ export async function POST(req: Request) {
   if (!parsed.success) return NextResponse.json({ error: "Check your email address and try again." }, { status: 400, headers });
   const { website, ...lead } = parsed.data;
   if (website) return NextResponse.json({ ok: true }, { headers }); // a bot: pretend it worked
+  if (lead.kind === "contact" && lead.message.length < 5) return NextResponse.json({ error: "Tell us a little about what you need." }, { status: 400, headers });
   const ipKey = `lead:ip:${await clientIp()}`;
   if (await limited([[ipKey, LIMITS.leadIp]])) return NextResponse.json({ error: "Too many sign-ups from here. Try again later." }, { status: 429, headers });
   await noteAttempt(ipKey);
@@ -44,6 +46,17 @@ export async function POST(req: Request) {
   } catch (e) {
     console.error("lead insert failed", e);
     return NextResponse.json({ error: "Something went wrong. Try again in a moment." }, { status: 500, headers });
+  }
+  // A message from the contact page: send it on to the team's inbox (it is also kept with the leads).
+  if (lead.kind === "contact") {
+    after(async () => {
+      const to = process.env.SUPPORT_EMAIL || "hello@buzzbite.io";
+      const topic = lead.handle || "General";
+      const lines = [`From: ${lead.name || "(no name)"} <${lead.email}>`, ...(lead.company ? [`Company: ${lead.company}`] : []), `Topic: ${topic}`, "", lead.message, "", `Reply to ${lead.email} to answer.`];
+      const text = lines.join("\n");
+      const ok = await sendEmail(to, `Contact: ${topic} from ${lead.name || lead.email}`.slice(0, 150), text).catch(() => false);
+      if (!ok) console.error("contact: could not forward message from", lead.email);
+    });
   }
   // Asked for free posts (e.g. on /accountants): start making their pack now.
   if (lead.source.endsWith("#free-posts") && lead.handle) {
