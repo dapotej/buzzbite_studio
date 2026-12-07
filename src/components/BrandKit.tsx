@@ -171,7 +171,7 @@ type Tab = "look" | "words" | "photos" | "posting" | "more" | "presenters";
 // Fields "Improve with AI" can rewrite. Not facts: AI must never invent those.
 const IMPROVABLE = new Set(["imageStyle", "offerings", "audience", "pillars", "series", "traits", "do", "dont", "ctas", "hashtags"]);
 
-const TABS: [Tab, string][] = [["look", "Look"], ["words", "Business and voice"], ["photos", "Photos"], ["presenters", "Presenters"], ["posting", "Accounts and posting"], ["more", "More"]];
+const TABS: [Tab, string][] = [["look", "Look"], ["words", "Business and voice"], ["photos", "Photos"], ["presenters", "Avatars"], ["posting", "Accounts and posting"], ["more", "More"]];
 
 export function BrandKit({ brand }: { brand: Brand }) {
   const router = useRouter();

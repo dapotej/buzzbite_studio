@@ -80,7 +80,7 @@ export function ReelPlayer({ spec, brand, logo }: { spec: PostSpec; brand: Brand
     return (
       <div className="reel-frame reel-wait" style={first ? { backgroundImage: `url(${first})` } : undefined}>
         {spec.talk
-          ? <div><strong>Making your UGC-style video</strong><span>{!parts[0]?.image ? "Taking the presenter's photo" : !parts[0]?.voice ? "Recording the voice" : "Bringing your presenter to life"}… This usually takes 3–5 minutes, and it carries on if you leave.</span>
+          ? <div><strong>Making your UGC-style video</strong><span>{!parts[0]?.image ? "Taking the avatar's photo" : !parts[0]?.voice ? "Recording the voice" : "Bringing your avatar to life"}… This usually takes 3–5 minutes, and it carries on if you leave.</span>
               <div className="make-bar"><div style={{ width: `${!parts[0]?.image ? 15 : !parts[0]?.voice ? 35 : !parts[0]?.clip ? 60 : 95}%` }} /></div></div>
           : <div><strong>Making your reel</strong><span>{parts.length ? `${done} of ${parts.length} scenes ready` : "Starting…"}. Photos, clips and voice-overs take a few minutes.</span>
               <div className="make-bar"><div style={{ width: `${Math.max(5, parts.length ? (parts.reduce((n, s) => n + (s.image ? 1 : 0) + (s.clip ? 1 : 0) + (s.voice ? 1 : 0), 0) / (parts.length * 3)) * 100 : 0)}%` }} /></div></div>}

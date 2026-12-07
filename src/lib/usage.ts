@@ -28,6 +28,7 @@ const FAL_DEFAULTS: Record<string, number> = {
   "openai/gpt-image-2/edit": 0.25,
   "fal-ai/kling-video/v2.1/standard/image-to-video": 0.25,
   "fal-ai/kling-video/v2.5-turbo/pro/image-to-video": 0.35, // $0.07 a second, 5-second clips
+  "fal-ai/bytedance/omnihuman/v1.5": 3.5, // $0.14 a second; UGC-style videos run 15-30 seconds
   "heygen/avatar-6/image-to-video": 2.0, // about $0.10 a second; talking videos run 15-30 seconds
   "fal-ai/elevenlabs/tts/eleven-v3": 0.03,
   "fal-ai/elevenlabs/music": 0.4,

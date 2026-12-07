@@ -13,8 +13,19 @@ export const REFERENCE_MODEL = process.env.FAL_REFERENCE_MODEL || "openai/gpt-im
 // Reels: narration and background music (ElevenLabs on fal by default).
 export const VOICE_MODEL = process.env.FAL_VOICE_MODEL || "fal-ai/elevenlabs/tts/eleven-v3";
 export const MUSIC_MODEL = process.env.FAL_MUSIC_MODEL || "fal-ai/elevenlabs/music";
-// Talking videos: a photo of the presenter plus the voice line, lip-synced (HeyGen Avatar 6 by default).
-export const TALK_MODEL = process.env.FAL_TALK_MODEL || "heygen/avatar-6/image-to-video";
+// UGC-style videos: a photo of the avatar plus the voice line, brought to life. OmniHuman moves the
+// head, shoulders and hands with the speech (HeyGen keeps the head nearly still), so it is the
+// default; HeyGen is the fallback if OmniHuman refuses a request.
+export const TALK_MODEL = process.env.FAL_TALK_MODEL || "fal-ai/bytedance/omnihuman/v1.5";
+const TALK_FALLBACK = "heygen/avatar-6/image-to-video";
+const TALK_MOTION = "A person filming themselves on their phone, talking casually to the camera like they would to a friend. Natural, lively movement that follows the speech: the head turns, tilts and nods, the shoulders shift, an occasional hand gesture into frame, eyebrows raise on key words, a brief glance away and back, natural blinking. The hand-held phone sways slightly. Not presenting, not performing, not smiling the whole time.";
+
+/** Each talking model names its inputs differently. */
+function talkInput(model: string, imageUrl: string, audioUrl: string): Record<string, unknown> {
+  if (model.includes("omnihuman")) return { image_url: imageUrl, audio_url: audioUrl, prompt: TALK_MOTION, resolution: "720p" };
+  if (model.includes("heygen")) return { image_url: imageUrl, audio_url: audioUrl, motion_prompt: TALK_MOTION };
+  return { image_url: imageUrl, audio_url: audioUrl, prompt: TALK_MOTION };
+}
 export const VIDEO_MODEL = process.env.FAL_VIDEO_MODEL || "fal-ai/kling-video/v2.1/standard/image-to-video";
 
 export class MediaError extends Error {}
@@ -159,11 +170,17 @@ export async function queueClonedVoice(text: string, referenceUrl: string): Prom
 export async function queueTalk(imageUrl: string, audioUrl: string, postId: string): Promise<{ endpoint: string; requestId: string }> {
   await assertTalkAllowed(postId); // plan limit: talking videos per month
   await configure();
-  const res = await submit(TALK_MODEL, {
-    input: { image_url: imageUrl, audio_url: audioUrl, motion_prompt: "Talking casually to their own phone camera like they would to a friend: relaxed, natural blinking, small head tilts and nods, an eyebrow raise, a brief glance away and back, the slight sway of a hand-held phone. Not presenting, not performing, not smiling the whole time." },
-    ...(await hook()),
-  });
-  return { endpoint: TALK_MODEL, requestId: res.request_id };
+  const webhook = await hook();
+  try {
+    const res = await submit(TALK_MODEL, { input: talkInput(TALK_MODEL, imageUrl, audioUrl), ...webhook });
+    return { endpoint: TALK_MODEL, requestId: res.request_id };
+  } catch (e) {
+    // A refused request (unknown model, an input it won't take) falls back; no credit or a bad key doesn't.
+    const status = (e as { status?: number }).status;
+    if (TALK_MODEL === TALK_FALLBACK || (status !== 404 && status !== 422)) throw e;
+    const res = await submit(TALK_FALLBACK, { input: talkInput(TALK_FALLBACK, imageUrl, audioUrl), ...webhook });
+    return { endpoint: TALK_FALLBACK, requestId: res.request_id };
+  }
 }
 
 type Outcome = { state: "pending" } | { state: "done"; url: string; contentType: string } | { state: "failed"; error: string };

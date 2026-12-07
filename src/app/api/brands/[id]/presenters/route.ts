@@ -68,7 +68,7 @@ export const PUT = handle(async (req: Request, ctx: { params: Promise<{ id: stri
   if (!brand) return notFound();
   const b = Save.parse(await req.json());
   const s = await requireSession();
-  if (brand.presenters.length >= MAX_PRESENTERS) return NextResponse.json({ error: `A brand can have up to ${MAX_PRESENTERS} presenters. Delete one first.` }, { status: 400 });
+  if (brand.presenters.length >= MAX_PRESENTERS) return NextResponse.json({ error: `A brand can have up to ${MAX_PRESENTERS} avatars. Delete one first.` }, { status: 400 });
   if (!VOICES.some((v) => v.id === b.voice)) return NextResponse.json({ error: "Unknown voice." }, { status: 400 });
   const base = { id: crypto.randomUUID(), name: b.name, voice: b.voice, created_at: new Date().toISOString() };
   let presenter;

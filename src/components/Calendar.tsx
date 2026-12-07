@@ -375,7 +375,7 @@ export function Calendar({ brand, posts: serverPosts, ideas, today, view, monthS
                     ["carousel", "Carousel", "Swipeable slides"],
                     ["graphic", "Graphic", "Bold design, no photo"],
                     ["explainer", "Explainer", "Animated, with a voice-over"],
-                    ...(brand.presenters.length ? [["talk", "UGC-style video", "Your presenter, filmed on a phone"] as const] : []),
+                    ...(brand.presenters.length ? [["talk", "UGC-style video", "Your avatar, filmed on a phone"] as const] : []),
                   ] as const).map(([k, l, d]) => (
                     <button key={k} type="button" aria-pressed={format === k} onClick={() => setFormat(k)} className={k === "any" ? "fmt-wide" : undefined}>
                       <b>{l}</b><span>{d}</span>

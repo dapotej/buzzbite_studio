@@ -136,7 +136,7 @@ export function Presenters({ brand }: { brand: Brand }) {
     setBusy(null);
   }
   async function change(presenterId: string, action: "main" | "delete") {
-    if (action === "delete" && !confirm("Delete this presenter? UGC-style videos already made keep it.")) return;
+    if (action === "delete" && !confirm("Delete this avatar? UGC-style videos already made keep it.")) return;
     setBusy(presenterId); setError("");
     try { setList((await api("PATCH", { presenterId, action })).presenters); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     setBusy(null);
@@ -147,10 +147,10 @@ export function Presenters({ brand }: { brand: Brand }) {
   return (
     <div className="stack">
       <section className="card stack">
-        <h2>Presenters</h2>
+        <h2>Avatars</h2>
         <p className="small muted" style={{ margin: 0 }}>
-          A presenter speaks for {brand.name} in UGC-style videos, filmed like a creator on their phone: tips, answers to common questions, your product or offer. It can be a fictional AI character, or you, from your own photos and voice.
-          Presenters always speak for your brand, never as a customer, and every UGC-style video says it was made with AI in its caption (and carries TikTok's AI label there).
+          An avatar speaks for {brand.name} in UGC-style videos, filmed like a creator on their phone: tips, answers to common questions, your product or offer. It can be a fictional AI character, or you, from your own photos and voice.
+          Avatars always speak for your brand, never as a customer, and every UGC-style video says it was made with AI in its caption (and carries TikTok's AI label there).
         </p>
         {list.length > 0 && (
           <div className="presenters">
@@ -170,14 +170,14 @@ export function Presenters({ brand }: { brand: Brand }) {
             ))}
           </div>
         )}
-        {!adding && list.length < 3 && <div><button type="button" className="btn" onClick={() => setAdding(true)}>Add a presenter</button></div>}
+        {!adding && list.length < 3 && <div><button type="button" className="btn" onClick={() => setAdding(true)}>Add an avatar</button></div>}
       </section>
 
       {adding && (
         <section className="card stack">
-          <h2>New presenter</h2>
-          <div className="seg" role="group" aria-label="Kind of presenter" style={{ alignSelf: "flex-start" }}>
-            <button type="button" aria-pressed={mode === "ai"} onClick={() => setMode("ai")}>A fictional presenter</button>
+          <h2>New avatar</h2>
+          <div className="seg" role="group" aria-label="Kind of avatar" style={{ alignSelf: "flex-start" }}>
+            <button type="button" aria-pressed={mode === "ai"} onClick={() => setMode("ai")}>A fictional avatar</button>
             <button type="button" aria-pressed={mode === "self"} onClick={() => setMode("self")}>Use yourself</button>
           </div>
           <label className="field">Name<span className="hint">Used in Buzzbite only, e.g. &ldquo;Ada&rdquo;.</span><input type="text" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></label>
@@ -224,15 +224,15 @@ export function Presenters({ brand }: { brand: Brand }) {
                   </label>
                 )}
               </div>
-              <label className="metacheck"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /><span className="small">These photos{ownVoice ? " and this recording are" : " are"} of me, and I agree to Buzzbite making videos{ownVoice ? " and speech" : ""} in my likeness for {brand.name}. Every video is labelled as made with AI, and I can delete this presenter at any time.</span></label>
+              <label className="metacheck"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /><span className="small">These photos{ownVoice ? " and this recording are" : " are"} of me, and I agree to Buzzbite making videos{ownVoice ? " and speech" : ""} in my likeness for {brand.name}. Every video says it was made with AI in its caption, and I can delete this avatar at any time.</span></label>
               {error && <p className="error" role="alert">{error}</p>}
               <div className="row" style={{ gap: 8 }}>
-                <button type="button" className="btn btn-ink" onClick={saveSelf} disabled={busy !== null || !name.trim() || !photos.length || !consent || (ownVoice && !voiceRef)}>{busy === "save" ? "Saving…" : "Save presenter"}</button>
+                <button type="button" className="btn btn-ink" onClick={saveSelf} disabled={busy !== null || !name.trim() || !photos.length || !consent || (ownVoice && !voiceRef)}>{busy === "save" ? "Saving…" : "Save avatar"}</button>
                 {list.length > 0 && <button type="button" className="btn btn-ghost" onClick={() => setAdding(false)}>Cancel</button>}
               </div>
             </div>
           ) : (<>
-          <label className="field">What they look like<span className="hint">Age, face, hair, clothing style and personality, as you&rsquo;d brief a presenter. Describe a fictional person, never a real or famous one. Descriptions of body shape or revealing clothing are declined by the image service.</span>
+          <label className="field">What they look like<span className="hint">Age, face, hair, clothing style and personality, as you&rsquo;d brief an actor. Describe a fictional person, never a real or famous one. Descriptions of body shape or revealing clothing are declined by the image service.</span>
             <textarea rows={3} maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="A friendly Nigerian woman in her early thirties, natural curly hair, smart-casual blazer, warm and upbeat" />
           </label>
           <div><button type="button" className="btn btn-ink" onClick={makeLooks} disabled={busy !== null || description.trim().length < 10}>{busy === "looks" ? "Starting…" : looks.length ? "Make four new looks" : "Make four looks"}</button></div>
@@ -266,7 +266,7 @@ export function Presenters({ brand }: { brand: Brand }) {
           </div>
           {error && <p className="error" role="alert">{error}</p>}
           <div className="row" style={{ gap: 8 }}>
-            <button type="button" className="btn btn-ink" onClick={save} disabled={busy !== null || !chosen || !name.trim() || description.trim().length < 10}>{busy === "save" ? "Saving…" : "Save presenter"}</button>
+            <button type="button" className="btn btn-ink" onClick={save} disabled={busy !== null || !chosen || !name.trim() || description.trim().length < 10}>{busy === "save" ? "Saving…" : "Save avatar"}</button>
             {list.length > 0 && <button type="button" className="btn btn-ghost" onClick={() => setAdding(false)}>Cancel</button>}
           </div>
           </>)}

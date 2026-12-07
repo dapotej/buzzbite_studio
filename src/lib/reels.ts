@@ -173,7 +173,7 @@ function framePrompt(p: Presenter, setting: string, product: boolean, notes: str
 
 async function startTalkMedia(brand: Brand, post: Post, previous?: PostSpec): Promise<Post> {
   const p = presenterFor(brand);
-  if (!p) return (await updatePost(post.id, { status: "review", issue: "UGC-style videos need a presenter. Add one in the Brand kit (Presenters), then press Try again." }))!;
+  if (!p) return (await updatePost(post.id, { status: "review", issue: "UGC-style videos need an avatar. Add one in the Brand kit (Avatars), then press Try again." }))!;
   const scene = post.spec.scenes[0];
   if (!scene?.voiceover.trim()) return (await updatePost(post.id, { status: "review", issue: "This UGC-style video has no script yet. Ask for a change, e.g. \"write the script\"." }))!;
   const was = (previous?.reel ?? post.spec.reel)?.scenes[0];
