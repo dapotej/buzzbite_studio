@@ -225,7 +225,7 @@ export const ExplainerSchema = z.object({
     beats: z.array(z.object({
       chapter: z.number().int().describe("Index of the chapter this beat belongs to (0-based); beats go through the chapters in order."),
       title: z.string().describe("A section title (2-5 words, capitals) on the first beat of each chapter; empty on the others."),
-      voiceover: z.string().describe("What the voice says during this beat: 8-22 words, natural spoken English, one idea. The beats read as one script: hook first, call to action last."),
+      voiceover: z.string().describe("What the voice says during this beat: 5-12 words, natural spoken English, one idea. The beats read as one script: hook first, call to action last."),
       subtitle: z.string().describe("The on-screen subtitle for this beat: 3-7 words taken from the voiceover, with the key word wrapped in *asterisks*."),
       visual: z.string().describe("One of: cards, stats, checklist, mockup, quote, cta. What appears: cards (1-3 icon cards), stats (1-3 big numbers from the brand facts only), checklist (1-3 ticked lines), mockup (a simple drawn product screen), quote (one short line), cta (the call to action, last beat only)."),
       items: z.array(z.object({
@@ -238,7 +238,7 @@ export const ExplainerSchema = z.object({
         title: z.string().describe("The screen's title bar, 1-3 words, e.g. the product's name or the feature."),
         lines: z.array(z.string()).describe("2-4 short labels shown on the screen (chat messages, form fields, list items, notification texts, chart labels...), 2-6 words each."),
       }).describe("Only for visual mockup; otherwise screen chat, title and lines empty."),
-    })).describe("explainer only: 6-10 beats in order. Empty for other templates."),
+    })).describe("explainer only: 7-10 beats in order. Empty for other templates."),
   });
 export type Explainer = z.infer<typeof ExplainerSchema>;
 

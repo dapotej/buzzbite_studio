@@ -29,7 +29,7 @@ export function ExplainerPlayer({ spec, brand, logo }: { spec: PostSpec; brand: 
       sound.current = loaded.beats.some((b) => b.voice) || loaded.music ? soundtrack(await mixExplainer(loaded, 44100)) : null;
       if (cancelled) return;
       const ctx = canvas.current?.getContext("2d");
-      if (ctx) drawExplainerFrame(ctx, loaded, Math.min(1.6, loaded.beats[0]?.dur ?? 1), { spec, brand, logo });
+      if (ctx) drawExplainerFrame(ctx, loaded, loaded.beats[0] ? Math.max(0.9, Math.min(loaded.beats[0].dur - 0.25, loaded.beats[0].speech.end + 0.1)) : 1, { spec, brand, logo });
       setState("ready");
     }).catch(() => !cancelled && setState("error"));
     return () => { cancelled = true; stop(); sound.current?.release(); sound.current = null; };

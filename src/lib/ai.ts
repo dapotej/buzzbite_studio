@@ -367,10 +367,12 @@ export async function writeExplainer(brand: BrandProfile, post: { title: string;
       "A voice-over explains while bold cards, big numbers, checklists and simple drawn phone screens animate in, with subtitles. " +
       "Nothing is a real screenshot: screens are simple illustrations drawn from shapes and icons, so describe them with short labels.\n\n" +
       "Rules:\n" +
-      "- 5-7 beats. Each voiceover is 6-14 punchy spoken words with one idea: energetic, upbeat and conversational, no filler or long lead-ins. Together they read as one script: a hook in the first beat that grabs attention, a call to action last.\n" +
+      "- 7-10 beats. Each voiceover is 5-12 punchy spoken words with one idea: energetic, upbeat and conversational, no filler or long lead-ins. Together they read as one script with a call to action last. Short beats keep the picture changing every second or two.\n" +
+      "- The first beat is the hook: under 10 words, it must stop the scroll in the first second. Use one of these patterns, whichever suits the topic best: a surprising fact or number (only from the brand facts), a bold claim the video then proves, 'Nobody tells you…', 'Stop doing X', a question the audience keeps asking, a mistake they're making, or a before/after in one line. Never open with a greeting, the brand name or 'In this video'.\n" +
+      "- Write for the ear: each beat says one concrete thing the picture can show. Pay off the hook quickly; no padding between the hook and the point.\n" +
       "- chapters: 3-5 one-word labels ONLY when the video moves through distinct stages (step-by-step how it works, numbered tips, problem then solution then proof, before and after). Otherwise an empty list and no chapter bar. Beat chapter is the 0-based chapter index (0 when there are no chapters).\n" +
       "- title: 2-5 words in capitals on the first beat of each chapter or section; empty on the beats that continue it.\n" +
-      "- subtitle: 3-7 words from the voiceover with the key word in *asterisks*.\n" +
+      "- subtitle: 3-7 words from the voiceover with the 1-2 key words in *asterisks*. The voiceover is shown word by word on screen and these key words are highlighted, so pick the words that carry the meaning (a number, the outcome, the twist).\n" +
       "- Mix the visuals; use mockup screens whenever the product, an app, social media or a process is being shown (chat, form, list, dashboard, notification, inbox, calendar, checkout, search, profile, video, feed, gallery, reel, composer). The last beat is visual cta with the button text and the website.\n" +
       "- stats only with numbers from the brand facts; never invent figures.\n\n" +
       VOICE_RULES + "\n\n" + brandStyle(brand),

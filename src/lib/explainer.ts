@@ -4,9 +4,9 @@ import { ensureFonts } from "./export";
 import { drawIcon } from "./icons";
 import type { BrandProfile, PostSpec } from "./types";
 
-// Explainers are drawn on a 1080×1920 canvas: a chapter bar along the top, a tilted section title,
-// animated cards, numbers, checklists and simple drawn product screens, and subtitles, over the
-// voice-over. Nothing is a real screenshot: every screen is drawn from shapes and icons.
+// Explainers are drawn on a 1080×1920 canvas: the voice-over written out word by word along the top
+// (key words highlighted), an optional chapter bar, and animated cards, numbers, checklists and
+// simple drawn product screens that change with each phrase, over the voice-over and sound effects. Nothing is a real screenshot: every screen is drawn from shapes and icons.
 // The same drawing powers the in-app preview and the MP4 export.
 
 export const EX_W = 1080;
@@ -15,7 +15,18 @@ const END_CARD = 2.0;
 const VOICE_DELAY = 0.1;
 
 type Beat = PostSpec["explainer"]["beats"][number];
-export type LoadedBeat = { beat: Beat; voice: AudioBuffer | null; start: number; dur: number };
+/** A spoken word and when it is said (seconds into its beat); chunk is the caption line group it shows in. */
+export type Word = { text: string; at: number; key: boolean; chunk: number };
+export type LoadedBeat = {
+  beat: Beat; voice: AudioBuffer | null; start: number; dur: number;
+  words: Word[];
+  /** When each caption chunk starts (seconds into the beat). */
+  chunks: number[];
+  /** When each of the beat's items appears: one new thing per phrase. */
+  appear: number[];
+  /** When the speech starts and ends within the beat. */
+  speech: { start: number; end: number };
+};
 export type LoadedExplainer = { beats: LoadedBeat[]; logo: HTMLImageElement | null; total: number; music?: AudioBuffer | null };
 export type ExplainerInput = { spec: PostSpec; brand: BrandProfile; logo: string | null };
 
@@ -38,14 +49,96 @@ function loadImage(src: string | null): Promise<HTMLImageElement | null> {
   });
 }
 
+/** Where the speech is in a voice line: the first and last moments above a quiet level. */
+function speechSpan(buf: AudioBuffer): { start: number; end: number } {
+  const d = buf.getChannelData(0), quiet = 0.02, step = 64;
+  let a = 0; while (a < d.length && Math.abs(d[a]) < quiet) a += step;
+  let z = d.length - 1; while (z > a && Math.abs(d[z]) < quiet) z -= step;
+  return a >= z ? { start: 0, end: buf.duration } : { start: a / buf.sampleRate, end: z / buf.sampleRate };
+}
+
+/**
+ * The stretches of speech in a voice line, split at its pauses (quiet gaps of 0.12s or more):
+ * these line up with the commas and full stops in the script.
+ */
+function speechParts(buf: AudioBuffer, span: { start: number; end: number }): { start: number; end: number }[] {
+  const d = buf.getChannelData(0), win = Math.round(buf.sampleRate * 0.01);
+  const parts: { start: number; end: number }[] = [];
+  let quietFrom = -1, partStart = span.start;
+  for (let i = Math.floor(span.start * buf.sampleRate); i + win < Math.min(d.length, span.end * buf.sampleRate); i += win) {
+    let sum = 0; for (let j = i; j < i + win; j++) sum += d[j] * d[j];
+    const t = i / buf.sampleRate, quiet = Math.sqrt(sum / win) < 0.012;
+    if (quiet && quietFrom < 0) quietFrom = t;
+    if (!quiet && quietFrom >= 0) {
+      if (t - quietFrom >= 0.12 && quietFrom > partStart) { parts.push({ start: partStart, end: quietFrom }); partStart = t; }
+      quietFrom = -1;
+    }
+  }
+  parts.push({ start: partStart, end: span.end });
+  return parts;
+}
+
+const bare = (w: string) => w.toLowerCase().replace(/[^\p{L}\p{N}%$£€']/gu, "");
+
+/**
+ * When each word is said. The voice lines come without word timings, so words share the speech
+ * time by length, with a pause after commas and full stops: close enough to follow the voice.
+ */
+export function timeWords(beat: Beat, span: { start: number; end: number }, parts: { start: number; end: number }[] = []): { words: Word[]; chunks: number[] } {
+  const raw = beat.voiceover.replace(/\*/g, "").split(/\s+/).filter(Boolean);
+  // Phrases end at punctuation. When the voice has exactly one pause per phrase break, each phrase
+  // is timed inside its own stretch of speech, which keeps the words on the voice.
+  const phraseEnds = raw.map((w, i) => i < raw.length - 1 && /[.!?,;:]$/.test(w));
+  const phrases = phraseEnds.filter(Boolean).length + 1;
+  const aligned = parts.length > 1 && parts.length === phrases;
+  const keys = new Set([...(beat.subtitle || "").matchAll(/\*([^*]+)\*/g)].flatMap((m) => m[1].split(/\s+/).map(bare)).filter(Boolean));
+  const weight = raw.map((w) => 2 + w.replace(/[^\p{L}\p{N}]/gu, "").length);
+  const pause: number[] = raw.map((w) => (/[.!?]$/.test(w) ? 5 : /[,;:—–-]$/.test(w) ? 3 : 0));
+  const total = weight.reduce((a, b) => a + b, 0) + pause.slice(0, -1).reduce((a, b) => a + b, 0) || 1;
+  const len = Math.max(0.3, span.end - span.start);
+  // Within-phrase timing when aligned: each phrase's words share its stretch of speech by length.
+  const phraseOf: number[] = []; { let ph = 0; raw.forEach((_, i) => { phraseOf.push(ph); if (phraseEnds[i]) ph++; }); }
+  const phraseWeight = Array.from({ length: phrases }, (_, ph) => raw.reduce((a, _, i) => a + (phraseOf[i] === ph ? weight[i] : 0), 0) || 1);
+  const phraseAcc = new Array(phrases).fill(0);
+  let acc = 0, chunk = 0, inChunk = 0, chars = 0, keysUsed = 0;
+  const chunks: number[] = [];
+  const words = raw.map((text, i) => {
+    // A new caption chunk after a full stop or comma, or once it has 5 words (fewer if they're long).
+    if (i > 0 && (/[.!?,;:]$/.test(raw[i - 1]) || inChunk >= 5 || chars > 26)) { chunk++; inChunk = 0; chars = 0; }
+    const ph = phraseOf[i];
+    const at = aligned
+      ? parts[ph].start + (phraseAcc[ph] / phraseWeight[ph]) * (parts[ph].end - parts[ph].start)
+      : span.start + (acc / total) * len;
+    phraseAcc[ph] += weight[i];
+    if (inChunk === 0) chunks.push(at);
+    inChunk++; chars += text.length + 1;
+    acc += weight[i] + pause[i];
+    const isKey = keysUsed < 3 && (keys.has(bare(text)) || /\d/.test(text));
+    if (isKey) keysUsed++;
+    return { text, at, key: isKey, chunk };
+  });
+  return { words, chunks };
+}
+
 /** Lays out the timeline: each beat lasts as long as its voice line (or a reading pace without one). */
 export function layoutExplainer(spec: PostSpec, voices: (AudioBuffer | null)[], logo: HTMLImageElement | null = null): LoadedExplainer {
   let t = 0;
   const beats = spec.explainer.beats.map((beat, i) => {
-    const words = beat.voiceover.split(/\s+/).filter(Boolean).length;
+    const count = beat.voiceover.split(/\s+/).filter(Boolean).length;
+    const voice = voices[i] ?? null;
     // Tight cuts: the next beat starts right after the voice line ends.
-    const dur = Math.max(1.8, (voices[i]?.duration ?? words * 0.32) + VOICE_DELAY + 0.12);
-    const b: LoadedBeat = { beat, voice: voices[i] ?? null, start: t, dur };
+    const dur = Math.max(1.6, (voice?.duration ?? count * 0.32) + VOICE_DELAY + 0.1);
+    const span = voice ? speechSpan(voice) : { start: 0, end: count * 0.32 };
+    const speech = { start: VOICE_DELAY + span.start, end: VOICE_DELAY + span.end };
+    const parts = voice ? speechParts(voice, span).map((p) => ({ start: VOICE_DELAY + p.start, end: VOICE_DELAY + p.end })) : [];
+    const { words, chunks } = timeWords(beat, speech, parts);
+    // One new thing on screen per phrase: items land on the caption chunks, spread across the line.
+    const n = Math.min(3, beat.items.length);
+    const appear = Array.from({ length: n }, (_, k) => {
+      const c = chunks.length >= n ? chunks[Math.round((k * chunks.length) / n)] : speech.start + ((speech.end - speech.start) * k) / Math.max(1, n);
+      return Math.max(0.08, (c ?? speech.start) - 0.05);
+    });
+    const b: LoadedBeat = { beat, voice, start: t, dur, words, chunks, appear, speech };
     t += dur;
     return b;
   });
@@ -129,8 +222,8 @@ function scaled(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: number
 }
 
 // ---------- the frame ----------
-const TOP = 540; // the visual area runs from TOP to BOTTOM
-const BOTTOM = 1400;
+const TOP = 580; // the visual area runs from TOP to BOTTOM, under the caption
+const BOTTOM = 1500;
 
 /** The current beat at time t, and how far into it. Null during the end card. */
 export function beatAt(ex: LoadedExplainer, t: number): { b: LoadedBeat; index: number; local: number } | null {
@@ -152,17 +245,23 @@ export function drawExplainerFrame(ctx: CanvasRenderingContext2D, ex: LoadedExpl
   for (let y = -48 + drift; y < EX_H; y += 48) for (let x = 24; x < EX_W; x += 48) { ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill(); }
 
   drawBrandLine(ctx, ex, brand, th);
-  if (spec.explainer.chapters.length) drawChapters(ctx, ex, at, spec, th);
-  drawTitle(ctx, ex, at, th, spec.explainer.chapters.length > 0);
+  const hasBar = spec.explainer.chapters.length > 0;
+  if (hasBar) drawChapters(ctx, ex, at, spec, th);
 
-  // Each beat's visual pops in, and gently fades out in its last moments.
+  // Each beat's visual pops in and gently fades out in its last moments. A small punch-in on every
+  // new phrase and a slow push keep the picture moving all the time.
   const out = clamp((at.b.dur - at.local) / 0.22);
+  const chunk = at.b.chunks.reduce((c, start, i) => (at.local >= start ? i : c), 0);
+  const punch = chunk > 0 ? 0.045 * (1 - easeOut(prog(at.local, at.b.chunks[chunk], 0.3))) : 0;
+  const push = 1 + 0.025 * (at.local / Math.max(1, at.b.dur));
   ctx.save();
   ctx.globalAlpha = out;
-  drawVisual(ctx, at.b.beat, at.local, at.b.dur, th, brand);
+  const cy = (TOP + BOTTOM) / 2;
+  ctx.translate(EX_W / 2, cy); ctx.scale(push + punch, push + punch); ctx.translate(-EX_W / 2, -cy);
+  drawVisual(ctx, at.b, at.local, th, brand);
   ctx.restore();
 
-  drawSubtitle(ctx, at.b.beat.subtitle || at.b.beat.voiceover, at.local, th);
+  drawCaption(ctx, at.b, at.local, th, hasBar ? 440 : 360);
   // Progress along the bottom edge.
   bar(ctx, 0, EX_H - 14, EX_W * (t / ex.total), 14, th.primary);
   ctx.restore();
@@ -217,72 +316,85 @@ function drawChapters(ctx: CanvasRenderingContext2D, ex: LoadedExplainer, at: { 
   ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
 }
 
-function drawTitle(ctx: CanvasRenderingContext2D, ex: LoadedExplainer, at: { b: LoadedBeat; index: number; local: number }, th: Theme, bar: boolean) {
-  // The title of the chapter's first beat stays up for the whole chapter.
-  let titled = at.index;
-  while (titled > 0 && !ex.beats[titled].beat.title.trim() && ex.beats[titled - 1].beat.chapter === at.b.beat.chapter) titled--;
-  const title = ex.beats[titled].beat.title.trim();
-  if (!title) return;
-  const since = at.b.start + at.local - ex.beats[titled].start;
-  const p = easeBack(prog(since, 0.05, 0.5));
-  const { size, lines } = fit(ctx, title.toUpperCase(), 900, th.display, 64, 860, 1, 30);
-  ctx.font = `900 ${size}px "${th.display}", sans-serif`;
-  const w = ctx.measureText(lines[0] ?? "").width + 70, h = size + 50;
-  const cx = EX_W / 2, cy = bar ? 410 : 330; // sits higher when there is no chapter bar
-  scaled(ctx, cx, cy, 0.6 + 0.4 * p, p * 1.5, () => {
-    ctx.translate(cx, cy); ctx.rotate(-0.035); ctx.translate(-cx, -cy);
-    card(ctx, cx - w / 2, cy - h / 2, w, h, th.dark, th, 14, 0);
-    ctx.fillStyle = "#FFFFFF"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(lines[0] ?? "", cx, cy + 3);
-  });
-  ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
-}
-
-function drawSubtitle(ctx: CanvasRenderingContext2D, text: string, local: number, th: Theme) {
-  const clean = text.replace(/\*/g, "");
-  const keys = new Set([...text.matchAll(/\*([^*]+)\*/g)].flatMap((m) => m[1].toLowerCase().split(/\s+/)));
-  const { size, lines } = fit(ctx, clean, 800, th.body, 58, 860, 2, 34);
-  ctx.font = `800 ${size}px "${th.body}", sans-serif`;
-  const lh = size * 1.25, h = lines.length * lh + 56, w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 80;
-  const cx = EX_W / 2, top = 1490;
-  const p = easeBack(prog(local, 0.1, 0.35));
-  scaled(ctx, cx, top + h / 2, 0.85 + 0.15 * p, p * 1.4, () => {
-    card(ctx, cx - w / 2, top, w, h, "#FFFFFF", th, 22, 8);
-    ctx.textBaseline = "middle";
-    lines.forEach((line, li) => {
-      const words = line.split(" ");
-      let x = cx - ctx.measureText(line).width / 2;
-      const y = top + 28 + lh * li + lh / 2;
-      for (const word of words) {
-        ctx.fillStyle = keys.has(word.toLowerCase().replace(/[^\p{L}\p{N}']/gu, "")) || keys.has(word.toLowerCase()) ? th.primary : th.dark;
-        ctx.fillText(word, x, y);
-        x += ctx.measureText(`${word} `).width;
+/**
+ * The voice-over written out along the top, word by word as it is said, a few words at a time.
+ * Key words (the subtitle's starred words and numbers) sit on a highlight in the brand colour.
+ */
+function drawCaption(ctx: CanvasRenderingContext2D, b: LoadedBeat, local: number, th: Theme, cy: number) {
+  if (!b.words.length) return;
+  const chunk = b.chunks.reduce((c, start, i) => (local >= start - 0.02 ? i : c), 0);
+  const words = b.words.filter((w) => w.chunk === chunk);
+  // Lay out the whole chunk so words don't move as the rest appear.
+  let size = 84;
+  ctx.font = `800 ${size}px "${th.display}", sans-serif`;
+  const space = () => ctx.measureText(" ").width;
+  const lineOf = (max: number) => {
+    const lines: Word[][] = [[]]; let w = 0;
+    for (const word of words) {
+      const ww = ctx.measureText(word.text).width + (word.key ? size * 0.3 : 0);
+      if (lines.at(-1)!.length && w + space() + ww > max) { lines.push([]); w = 0; }
+      w += (lines.at(-1)!.length ? space() : 0) + ww; lines.at(-1)!.push(word);
+    }
+    return lines;
+  };
+  let lines = lineOf(940);
+  while (lines.length > 2 && size > 52) { size -= 6; ctx.font = `800 ${size}px "${th.display}", sans-serif`; lines = lineOf(940); }
+  const lh = size * 1.28;
+  ctx.textBaseline = "middle";
+  lines.forEach((line, li) => {
+    const widths = line.map((w) => ctx.measureText(w.text).width + (w.key ? size * 0.3 : 0));
+    const full = widths.reduce((a, c) => a + c, 0) + space() * (line.length - 1);
+    let x = EX_W / 2 - full / 2;
+    const y = cy + (li - (lines.length - 1) / 2) * lh;
+    line.forEach((w, wi) => {
+      const p = prog(local, w.at - 0.03, 0.14);
+      if (p > 0) {
+        const pop = easeBack(p);
+        ctx.save();
+        ctx.globalAlpha *= clamp(p * 2);
+        ctx.translate(x + widths[wi] / 2, y + (1 - pop) * 24); ctx.scale(0.92 + 0.08 * pop, 0.92 + 0.08 * pop); ctx.translate(-(x + widths[wi] / 2), -y);
+        if (w.key) {
+          // The highlight sweeps in behind the word.
+          ctx.fillStyle = th.primary;
+          ctx.beginPath(); ctx.roundRect(x, y - size * 0.62, widths[wi] * easeOut(prog(local, w.at, 0.2)), size * 1.22, size * 0.18); ctx.fill();
+          ctx.fillStyle = inkOn(th.primary);
+          ctx.fillText(w.text, x + size * 0.15, y + size * 0.04);
+        } else {
+          ctx.fillStyle = th.dark;
+          ctx.fillText(w.text, x, y + size * 0.04);
+        }
+        ctx.restore();
       }
+      x += widths[wi] + space();
     });
   });
   ctx.textBaseline = "alphabetic";
 }
 
 // ---------- visuals ----------
-function drawVisual(ctx: CanvasRenderingContext2D, beat: Beat, t: number, dur: number, th: Theme, brand: BrandProfile) {
+function drawVisual(ctx: CanvasRenderingContext2D, lb: LoadedBeat, t: number, th: Theme, brand: BrandProfile) {
+  const { beat, dur } = lb;
   const items = beat.items.slice(0, 3);
+  const ap = (i: number) => lb.appear[i] ?? 0.15 + i * 0.3;
   switch ((beat.visual || "").trim().toLowerCase()) {
-    case "cards": return drawCards(ctx, items, t, th);
-    case "stats": return drawStats(ctx, items, t, th);
-    case "checklist": return drawChecklist(ctx, items, t, th);
+    case "cards": return drawCards(ctx, items, t, th, ap);
+    case "stats": return drawStats(ctx, items, t, th, ap);
+    case "checklist": return drawChecklist(ctx, items, t, th, ap);
     case "quote": return drawQuote(ctx, items[0]?.text || beat.subtitle.replace(/\*/g, ""), t, th);
     case "cta": return drawCta(ctx, items[0]?.text || "Get started", items[0]?.sub || brand.website, t, th);
     case "mockup": return drawPhone(ctx, beat, t, dur, th);
-    default: return beat.mockup?.lines?.length ? drawPhone(ctx, beat, t, dur, th) : drawCards(ctx, items, t, th);
+    default: return beat.mockup?.lines?.length ? drawPhone(ctx, beat, t, dur, th) : drawCards(ctx, items, t, th, ap);
   }
 }
 
-function drawCards(ctx: CanvasRenderingContext2D, items: Beat["items"], t: number, th: Theme) {
+type Appear = (i: number) => number;
+
+function drawCards(ctx: CanvasRenderingContext2D, items: Beat["items"], t: number, th: Theme, ap: Appear) {
   if (!items.length) return;
   const n = items.length, gap = 36, w = (EX_W - 120 - gap * (n - 1)) / n, h = n === 1 ? 560 : 600;
   const y = TOP + (BOTTOM - TOP - h) / 2;
   items.forEach((it, i) => {
-    const p = easeBack(prog(t, 0.15 + i * 0.22, 0.5));
+    const p = easeBack(prog(t, ap(i), 0.45));
     const x = 60 + i * (w + gap);
     const fill = th.colours[i % th.colours.length];
     const ink = inkOn(fill);
@@ -319,19 +431,19 @@ function countUp(text: string, p: number): string {
   return `${m[1]}${m[2].includes(",") || decimals ? s : s.replace(/,/g, "")}${m[3]}`;
 }
 
-function drawStats(ctx: CanvasRenderingContext2D, items: Beat["items"], t: number, th: Theme) {
+function drawStats(ctx: CanvasRenderingContext2D, items: Beat["items"], t: number, th: Theme, ap: Appear) {
   if (!items.length) return;
   const n = items.length, gap = 40, h = n === 1 ? 460 : (BOTTOM - TOP - gap * (n - 1)) / n;
   items.forEach((it, i) => {
     const y = TOP + (n === 1 ? (BOTTOM - TOP - h) / 2 : i * (h + gap));
-    const p = easeBack(prog(t, 0.15 + i * 0.3, 0.5));
+    const p = easeBack(prog(t, ap(i), 0.45));
     const fill = i === 0 ? th.primary : "#FFFFFF";
     const ink = inkOn(fill);
     ctx.save();
     ctx.globalAlpha *= clamp(p * 1.6);
     ctx.translate((1 - p) * (i % 2 ? 700 : -700), 0);
     card(ctx, 60, y, EX_W - 130, h, fill, th);
-    const num = countUp(it.text, prog(t, 0.25 + i * 0.3, 1.1));
+    const num = countUp(it.text, prog(t, ap(i) + 0.1, 1.0));
     const size = n === 1 ? 220 : Math.min(150, h * 0.62);
     const big = fit(ctx, it.text, 900, th.display, size, 560, 1, 60);
     ctx.font = `900 ${big.size}px "${th.display}", sans-serif`; ctx.fillStyle = ink; ctx.textBaseline = "middle";
@@ -368,13 +480,13 @@ function tickBox(ctx: CanvasRenderingContext2D, x: number, y: number, s: number,
   ctx.restore();
 }
 
-function drawChecklist(ctx: CanvasRenderingContext2D, items: Beat["items"], t: number, th: Theme) {
+function drawChecklist(ctx: CanvasRenderingContext2D, items: Beat["items"], t: number, th: Theme, ap: Appear) {
   if (!items.length) return;
   const n = items.length, gap = 36, h = Math.min(220, (BOTTOM - TOP - gap * (n - 1)) / n);
   const top = TOP + (BOTTOM - TOP - (n * h + (n - 1) * gap)) / 2;
   items.forEach((it, i) => {
     const y = top + i * (h + gap);
-    const start = 0.15 + i * 0.45;
+    const start = ap(i);
     const p = easeBack(prog(t, start, 0.45));
     ctx.save();
     ctx.globalAlpha *= clamp(p * 1.6);
@@ -445,7 +557,7 @@ function drawPointer(ctx: CanvasRenderingContext2D, x: number, y: number, th: Th
 }
 
 // ---------- drawn phone screens ----------
-const PH = { x: 240, y: 520, w: 600, h: 900 };
+const PH = { x: 240, y: 590, w: 600, h: 900 };
 
 function drawPhone(ctx: CanvasRenderingContext2D, beat: Beat, t: number, dur: number, th: Theme) {
   const m = beat.mockup;
@@ -999,14 +1111,39 @@ function drawEndCard(ctx: CanvasRenderingContext2D, ex: LoadedExplainer, local: 
 }
 
 // ---------- sound ----------
-/** The voice lines at their beats, with a soft pop as each beat's visual lands. */
+/**
+ * The voice lines at their beats, the music bed, and sound effects drawn from the timeline: a
+ * whoosh on every cut, a tick as each card or number lands, and a light pop on highlighted words.
+ * All made here from tones and noise, so there are no sound files to fetch.
+ */
 export async function mixExplainer(ex: LoadedExplainer, sampleRate = 44100): Promise<AudioBuffer> {
   const ctx = new OfflineAudioContext(2, Math.ceil(ex.total * sampleRate), sampleRate);
+  const fx = ctx.createGain(); fx.gain.value = 1; fx.connect(ctx.destination);
   const pop = (at: number, freq: number, level: number) => {
     const o = ctx.createOscillator(); const g = ctx.createGain();
     o.type = "sine"; o.frequency.setValueAtTime(freq, at); o.frequency.exponentialRampToValueAtTime(freq * 0.5, at + 0.12);
     g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(level, at + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.14);
-    o.connect(g).connect(ctx.destination); o.start(at); o.stop(at + 0.16);
+    o.connect(g).connect(fx); o.start(at); o.stop(at + 0.16);
+  };
+  const noise = ctx.createBuffer(1, Math.ceil(sampleRate * 0.6), sampleRate);
+  { const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  /** Filtered noise sweeping upwards: the swish of a cut. */
+  const whoosh = (at: number, level: number) => {
+    const src = ctx.createBufferSource(); src.buffer = noise;
+    const f = ctx.createBiquadFilter(); f.type = "bandpass"; f.Q.value = 1.4;
+    f.frequency.setValueAtTime(500, at); f.frequency.exponentialRampToValueAtTime(4200, at + 0.28);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(level, at + 0.12); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.32);
+    src.connect(f).connect(g).connect(fx); src.start(at); src.stop(at + 0.34);
+  };
+  /** A short wooden tick for something landing. */
+  const tick = (at: number, level: number) => {
+    const src = ctx.createBufferSource(); src.buffer = noise;
+    const f = ctx.createBiquadFilter(); f.type = "highpass"; f.frequency.value = 2500;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(level, at); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.04);
+    src.connect(f).connect(g).connect(fx); src.start(at); src.stop(at + 0.05);
+    pop(at, 1400, level * 0.5);
   };
   if (ex.music) {
     // Music sits low under the voice, fading in and out.
@@ -1016,12 +1153,16 @@ export async function mixExplainer(ex: LoadedExplainer, sampleRate = 44100): Pro
     gain.gain.setValueAtTime(0.16, Math.max(0.9, ex.total - 1.8)); gain.gain.linearRampToValueAtTime(0, ex.total);
     src.connect(gain).connect(ctx.destination); src.start(0);
   }
-  for (const b of ex.beats) {
-    pop(b.start + 0.15, 880, 0.08);
+  for (const [i, b] of ex.beats.entries()) {
+    if (i > 0) whoosh(Math.max(0, b.start - 0.12), 0.14);
+    for (const at of b.appear) tick(b.start + at + 0.04, 0.12);
+    if (!b.appear.length) pop(b.start + 0.15, 880, 0.07);
+    for (const w of b.words) if (w.key) pop(b.start + w.at + 0.02, 1180, 0.045);
     if (b.voice) { const src = ctx.createBufferSource(); src.buffer = b.voice; src.connect(ctx.destination); src.start(b.start + VOICE_DELAY); }
   }
   const end = ex.beats.length ? ex.beats.at(-1)!.start + ex.beats.at(-1)!.dur : 0;
-  pop(end, 660, 0.1); pop(end + 0.12, 990, 0.08);
+  whoosh(Math.max(0, end - 0.12), 0.14);
+  pop(end + 0.1, 660, 0.1); pop(end + 0.22, 990, 0.08);
   return ctx.startRendering();
 }
 
@@ -1041,6 +1182,8 @@ export async function explainerCover(input: ExplainerInput): Promise<Blob> {
   const ex = await loadExplainer(input);
   const canvas = document.createElement("canvas");
   canvas.width = EX_W; canvas.height = EX_H;
-  drawExplainerFrame(canvas.getContext("2d")!, ex, Math.min(1.7, Math.max(0.9, (ex.beats[0]?.dur ?? 2) - 0.3)), input);
+  // The first beat once the hook has been said in full and its visual has landed.
+  const first = ex.beats[0];
+  drawExplainerFrame(canvas.getContext("2d")!, ex, first ? Math.max(0.9, Math.min(first.dur - 0.25, first.speech.end + 0.1)) : 1, input);
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not make the cover."))), "image/jpeg", 0.9));
 }
