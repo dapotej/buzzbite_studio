@@ -51,11 +51,11 @@ export default async function PackPage({ params }: { params: Promise<{ token: st
   // The price in the visitor's currency, as on buzzbite.io: pounds in the UK, naira in Nigeria, dollars elsewhere.
   const country = (await headers()).get("x-vercel-ip-country");
   const from = formatPrice(PLANS.starter, currencyForCountry(country, providerForCountry(country)));
-  const props = [
-    ["Every week, planned and written", "Posts like these on the topics your clients ask about, written in your voice."],
-    ["You approve, it posts", "Nothing goes out without your OK. Approving a week takes about five minutes."],
-    ["LinkedIn, Instagram and TikTok", "Scheduled and published for you, at the times your audience is online."],
-    ["Already set up", `Your brand kit from ${site} is done. No forms, no briefing calls.`],
+  const steps: [string, string, React.ReactNode][] = [
+    ["Already set up", `Your brand kit from ${site} is done. No forms, no briefing calls.`, <path key="a" d="M5 12.5l4.5 4.5L19 7.5" />],
+    ["Planned and written every week", "Posts like these on the topics your clients ask about, in your voice.", <><rect key="a" x="4" y="5" width="16" height="15" rx="2" /><path key="b" d="M4 10h16M9 3v4M15 3v4" /></>],
+    ["You approve", "Nothing goes out without your OK. Checking a week takes about five minutes.", <path key="a" d="M7 11V7a5 5 0 0110 0v4M5 11h14v9H5z" />],
+    ["It posts for you", "Published to LinkedIn, Instagram and TikTok when your audience is online.", <path key="a" d="M4 12l16-8-6 16-3-7-7-1z" />],
   ];
   return (
     <Frame cta={claim}>
@@ -97,8 +97,20 @@ export default async function PackPage({ params }: { params: Promise<{ token: st
         ))}
       </section>
 
-      <section className="pack-props" aria-label="What you get">
-        {props.map(([t, d]) => <div key={t}><strong>{t}</strong><span>{d}</span></div>)}
+      <section className="pack-props" aria-labelledby="pack-next">
+        <div className="pack-props-head">
+          <p className="pack-kicker">How it works</p>
+          <h2 id="pack-next">Your social media, handled every week</h2>
+        </div>
+        <ol>
+          {steps.map(([t, d, icon]) => (
+            <li key={t}>
+              <span className="pack-props-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{icon}</svg></span>
+              <strong>{t}</strong>
+              <span>{d}</span>
+            </li>
+          ))}
+        </ol>
       </section>
 
       <section className="pack-cta">

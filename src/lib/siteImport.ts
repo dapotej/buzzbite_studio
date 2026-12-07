@@ -199,7 +199,43 @@ async function whiteVersion(png: Buffer): Promise<Buffer | null> {
   return sharp({ create: { width, height, channels: 3, background: "#ffffff" } }).joinChannel(alpha, { raw: { width, height, channels: 1 } }).png().toBuffer();
 }
 
-async function fetchLogo(candidates: LogoSource[]): Promise<SiteImport["logo"]> {
+/**
+ * A logo made for a dark header (mostly white, transparent around it) is unreadable on white.
+ * Returns a copy with its white and near-white parts turned to `ink`, colours kept; null when the
+ * logo is not mostly white.
+ */
+async function onLightVersion(png: Buffer, ink: string): Promise<Buffer | null> {
+  const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  let opaque = 0, white = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 128) continue;
+    opaque++;
+    const lo = Math.min(data[i], data[i + 1], data[i + 2]), hi = Math.max(data[i], data[i + 1], data[i + 2]);
+    if (lo > 215 && hi - lo < 30) white++;
+  }
+  // Needs a transparent background (a solid white box is a logo for light pages) and mostly white marks.
+  if (!opaque || opaque > data.length / 4 * 0.9 || white < opaque * 0.3) return null;
+  const [ir, ig, ib] = [1, 3, 5].map((k) => parseInt(ink.slice(k, k + 2), 16));
+  const out = Buffer.from(data);
+  for (let i = 0; i < out.length; i += 4) {
+    const lo = Math.min(out[i], out[i + 1], out[i + 2]), hi = Math.max(out[i], out[i + 1], out[i + 2]);
+    // How white this pixel is: bright and colourless counts fully, fading out on the way to grey or colour.
+    const w = Math.max(0, Math.min(1, (lo - 150) / 80)) * (1 - Math.max(0, Math.min(1, (hi - lo) / 40)));
+    if (!w) continue;
+    out[i] = Math.round(out[i] * (1 - w) + ir * w);
+    out[i + 1] = Math.round(out[i + 1] * (1 - w) + ig * w);
+    out[i + 2] = Math.round(out[i + 2] * (1 - w) + ib * w);
+  }
+  return sharp(out, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer();
+}
+
+/** The darkest colour the site uses often, for recolouring a white logo; near-black if none. */
+function inkOf(colors: { hex: string; count: number }[]): string {
+  const lum = (h: string) => { const [r, g, b] = [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16) / 255); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  return colors.find((c) => /^#[0-9a-f]{6}$/i.test(c.hex) && lum(c.hex) < 0.12)?.hex ?? "#17181a";
+}
+
+async function fetchLogo(candidates: LogoSource[], ink = "#17181a"): Promise<SiteImport["logo"]> {
   for (const c of candidates) {
     try {
       let body: Buffer;
@@ -213,6 +249,10 @@ async function fetchLogo(candidates: LogoSource[]): Promise<SiteImport["logo"]> 
       const png = await sharp(body, { density: 300 }).resize({ width: 600, height: 300, fit: "inside", withoutEnlargement: false }).png().toBuffer();
       const meta = await sharp(png).metadata();
       if (!meta.width || meta.width < 40) continue;
+      const dataUrl = (b: Buffer) => `data:image/png;base64,${b.toString("base64")}`;
+      // A white logo is the site's version for dark backgrounds: use it there as it is.
+      const recoloured = await onLightVersion(png, ink);
+      if (recoloured) return { light: dataUrl(recoloured), dark: dataUrl(png) };
       const white = await whiteVersion(png);
       return { light: `data:image/png;base64,${png.toString("base64")}`, dark: white ? `data:image/png;base64,${white.toString("base64")}` : null };
     } catch { /* try the next candidate */ }
@@ -258,14 +298,15 @@ export async function readWebsite(input: string): Promise<SiteImport> {
   const themeTag = [...html.matchAll(/<meta\b[^>]*>/gi)].map((m) => m[0]).find((t) => /name\s*=\s*["']?theme-color/i.test(t));
   const themeColor = themeTag ? hexOf(attr(themeTag, "content")) : null;
 
+  const colors = [...counts].map(([hex, count]) => ({ hex, count })).sort((a, b) => b.count - a.count).slice(0, 16);
   return {
     url: base.toString(),
     pages,
-    colors: [...counts].map(([hex, count]) => ({ hex, count })).sort((a, b) => b.count - a.count).slice(0, 16),
+    colors,
     themeColor,
     fonts: fontsFrom(htmls.join("\n"), css),
     style: styleHints(css),
-    logo: await fetchLogo(logoCandidates(html, base)),
+    logo: await fetchLogo(logoCandidates(html, base), inkOf(colors)),
   };
 }
 

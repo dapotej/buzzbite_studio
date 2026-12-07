@@ -30,6 +30,8 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },
       // Reset links carry a token in the address: never send it on to other sites.
+      // Free-post pages change when posts are remade: never keep an old copy.
+      { source: "/p/:token", headers: [{ key: "Cache-Control", value: "private, no-store, max-age=0" }] },
       { source: "/reset", headers: [{ key: "Referrer-Policy", value: "no-referrer" }, { key: "Cache-Control", value: "no-store" }] },
     ];
   },

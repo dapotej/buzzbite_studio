@@ -798,7 +798,6 @@ table.leads th { font-size: 12px; text-transform: uppercase; letter-spacing: .04
 .pack-swatches span { width: 30px; height: 30px; border-radius: 8px; border: 1px solid rgba(0,0,0,.08); }
 .pack-posts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; align-items: start; }
 .pack-post { margin: 0; display: flex; flex-direction: column; gap: 10px; }
-.pack-post .thumb { border-radius: 14px; box-shadow: 0 14px 34px rgba(23,18,42,.14); }
 .pack-post figcaption { font-size: 14px; line-height: 1.55; color: #4A4366; white-space: pre-line; }
 .pack-slides { display: flex; align-items: center; justify-content: center; gap: 14px; font-size: 13px; font-weight: 600; color: #4A4366; }
 .pack-slides button { width: 34px; height: 34px; border-radius: 999px; border: 1px solid #E4DEF5; background: #fff; cursor: pointer; font-size: 15px; color: #17122A; }
@@ -811,13 +810,52 @@ table.leads th { font-size: 12px; text-transform: uppercase; letter-spacing: .04
 .pack-foot { font-size: 13px; color: #8E84AE; margin: 0; }
 @media (max-width: 860px) { .pack-posts { grid-template-columns: 1fr; max-width: 460px; } }
 .pack-posts { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-.pack-explainer { display: flex; justify-content: center; }
-.pack-explainer > * { width: 100%; }
 .pack-credit { font-size: 12px; color: #8E84AE; }
 .pack-credit a { color: inherit; }
 .pack-top-cta { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: -8px; }
 .pack-top-cta span { font-size: 13px; color: #8E84AE; }
-.pack-props { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
-.pack-props div { background: #fff; border: 1px solid #E4DEF5; border-radius: 16px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; }
+/* Every post tile is 4:5; an explainer stands in it at full height on the brand's dark colour. */
+.pack-tile { position: relative; aspect-ratio: 4 / 5; border-radius: 14px; overflow: hidden; background: #fff; box-shadow: 0 14px 34px rgba(23,18,42,.14); }
+.pack-tile .thumb { border-radius: 0; }
+.pack-tile-open { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.pack-tile-open:focus-visible, .pack-zoom:focus-visible { outline: 3px solid #5B26CF; outline-offset: -3px; }
+.pack-tile .reel-player { position: absolute; top: 0; bottom: 0; left: 50%; transform: translateX(-50%); height: 100%; width: auto; aspect-ratio: 9 / 16; max-width: none; gap: 0; }
+.pack-tile .reel-frame { width: 100%; height: 100%; max-width: none; border-radius: 0; box-shadow: none; }
+.pack-tile .reel-bar, .pack-tile .make-progress { display: none; }
+.pack-tile .reel-play { width: 64px; height: 64px; }
+.pack-zoom { position: absolute; z-index: 7; right: 10px; bottom: 10px; width: 36px; height: 36px; border-radius: 999px; border: 0; background: rgba(12,10,20,.62); color: #fff; display: grid; place-items: center; cursor: zoom-in; transition: background .15s; }
+.pack-zoom:hover { background: rgba(12,10,20,.85); }
+
+/* Lightbox: the post large, its caption beside it (below it on phones). */
+.pack-lb { border: 0; padding: 0; margin: 0; width: 100%; height: 100%; max-width: none; max-height: none; background: transparent; }
+.pack-lb[open] { display: grid; place-items: center; padding: 24px; }
+.pack-lb::backdrop { background: rgba(12,10,20,.84); }
+.pack-lb-box { position: relative; display: flex; gap: 28px; align-items: flex-start; background: #fff; color: #17122A; border-radius: 20px; padding: 24px; max-width: min(1060px, 100%); max-height: calc(100vh - 48px); overflow: auto; }
+.pack-lb-media { flex: none; width: min(560px, calc((100vh - 150px) * .8)); display: flex; flex-direction: column; gap: 12px; }
+.pack-lb-media .thumb { border-radius: 12px; }
+.pack-lb-video { width: min(400px, calc((100vh - 110px) * 9 / 16)); }
+.pack-lb-video .reel-player, .pack-lb-video .reel-frame { max-width: none; }
+.pack-lb-text { flex: 1; min-width: 240px; max-width: 380px; padding-top: 30px; display: flex; flex-direction: column; gap: 8px; }
+.pack-lb-text p { margin: 0; font-size: 15px; line-height: 1.6; color: #4A4366; white-space: pre-line; }
+.pack-lb-close { position: absolute; top: 12px; right: 12px; width: 38px; height: 38px; border-radius: 999px; border: 1px solid #E4DEF5; background: #fff; color: #17122A; display: grid; place-items: center; cursor: pointer; }
+.pack-lb-close:hover { background: #F7F5FF; }
+@media (max-width: 760px) {
+  .pack-lb[open] { padding: 10px; }
+  .pack-lb-box { flex-direction: column; align-items: stretch; padding: 56px 14px 18px; gap: 16px; max-height: calc(100vh - 20px); }
+  .pack-lb-media { width: 100%; }
+  .pack-lb-video { width: min(100%, calc((100vh - 220px) * 9 / 16)); margin: 0 auto; }
+  .pack-lb-text { max-width: none; min-width: 0; padding-top: 0; }
+}
+
+/* What happens next: four steps, each with an icon. */
+.pack-props { background: #fff; border: 1px solid #E4DEF5; border-radius: 22px; padding: clamp(22px, 4vw, 36px); }
+.pack-props-head { margin-bottom: 22px; }
+.pack-props-head h2 { font: 800 clamp(22px, 2.6vw, 30px)/1.1 "Bricolage Grotesque", Inter, sans-serif; letter-spacing: -.01em; margin: 6px 0 0; }
+.pack-props ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 26px; counter-reset: step; }
+.pack-props li { display: flex; flex-direction: column; gap: 8px; }
+.pack-props-icon { position: relative; width: 48px; height: 48px; border-radius: 14px; background: #EFE9FF; color: #5B26CF; display: grid; place-items: center; margin-bottom: 6px; }
+.pack-props-icon::after { counter-increment: step; content: counter(step); position: absolute; right: -7px; top: -7px; width: 21px; height: 21px; border-radius: 999px; background: #D6FF4F; color: #0C0A14; font-size: 11.5px; font-weight: 800; display: grid; place-items: center; border: 2px solid #fff; }
 .pack-props strong { font: 700 17px/1.25 "Bricolage Grotesque", Inter, sans-serif; color: #17122A; }
-.pack-props span { font-size: 14px; line-height: 1.5; color: #4A4366; }
+.pack-props li span { font-size: 14px; line-height: 1.55; color: #4A4366; }
+@media (max-width: 960px) { .pack-props ol { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 520px) { .pack-props ol { grid-template-columns: 1fr; gap: 20px; } .pack-props li { display: grid; grid-template-columns: 48px 1fr; column-gap: 14px; row-gap: 2px; } .pack-props-icon { grid-row: span 2; margin: 0; } }
