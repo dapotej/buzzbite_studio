@@ -152,6 +152,11 @@ input[type="color"] { width: 44px; height: 42px; border: 1px solid var(--line); 
 .ch-in { background: #0A66C2; } .ch-tt { background: #000; } .ch-ig { background: linear-gradient(45deg, #F58529, #DD2A7B 55%, #8134AF); }
 .decide { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.avatar-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.avatar-pick button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 3px 11px 3px 3px; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--ink); }
+.avatar-pick button img { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; }
+.avatar-pick button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); opacity: 1; cursor: default; }
+.avatar-pick button:disabled:not([aria-pressed="true"]) { opacity: .5; cursor: default; }
 .quick button { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 11px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .quick button:hover { border-color: var(--ink); }
 .quick .quick-link { border: 1px solid var(--accent); color: var(--accent); background: var(--surface); border-radius: 999px; padding: 6px 11px; font-size: 13px; font-weight: 700; text-decoration: none; }

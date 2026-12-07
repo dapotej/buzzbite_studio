@@ -128,8 +128,9 @@ export async function advanceReelMedia(brand: Brand, post: Post, role: string, o
 // voice line. The reel player cuts it like a creator would: jump cuts, cut-aways to the brand's
 // photos and plain captions. The AI disclosure goes in the caption (and TikTok's AI label).
 
-/** The presenter for a brand's talking videos: the first one in the Brand kit. */
-export const presenterFor = (brand: Brand): Presenter | null => brand.presenters[0] ?? null;
+/** The avatar for a UGC-style video: the one chosen for it, else the first one in the Brand kit. */
+export const presenterFor = (brand: Brand, spec?: PostSpec): Presenter | null =>
+  brand.presenters.find((x) => x.id === spec?.presenterId) ?? brand.presenters[0] ?? null;
 
 // Outfits to rotate through when the script's setting doesn't say what the presenter wears.
 const OUTFITS = [
@@ -183,7 +184,7 @@ function framePrompt(p: Presenter, setting: string, product: boolean, notes: str
 }
 
 async function startTalkMedia(brand: Brand, post: Post, previous?: PostSpec): Promise<Post> {
-  const p = presenterFor(brand);
+  const p = presenterFor(brand, post.spec);
   if (!p) return (await updatePost(post.id, { status: "review", issue: "UGC-style videos need an avatar. Add one in the Brand kit (Avatars), then press Try again." }))!;
   const scene = post.spec.scenes[0];
   if (!scene?.voiceover.trim()) return (await updatePost(post.id, { status: "review", issue: "This UGC-style video has no script yet. Ask for a change, e.g. \"write the script\"." }))!;

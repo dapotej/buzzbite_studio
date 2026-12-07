@@ -159,6 +159,15 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
       : body.action === "different_design" && data.spec?.template ? `Now a ${TEMPLATES[data.spec.template as keyof typeof TEMPLATES]?.name ?? "new"} design. Tap Different design again for another.` : "Updated.");
     router.refresh();
   }
+  async function pickAvatar(presenterId: string) {
+    setBusy("avatar"); setMessage("");
+    const res = await fetch(`/api/posts/${p.id}/avatar`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ presenterId }) });
+    const data = await res.json().catch(() => ({}));
+    setBusy(null);
+    if (!res.ok) return setMessage(data.error ?? "Could not change the avatar.");
+    if (!data.issue) setMessage(data.status === "making" ? "Remaking the video with the new avatar. It appears here in a few minutes." : "Avatar changed.");
+    router.refresh();
+  }
   async function retryMedia() {
     setBusy("retry"); setMessage("");
     const res = await fetch(`/api/posts/${p.id}/retry-media`, { method: "POST" });
@@ -332,6 +341,20 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
           </div>
           <PublishPanel brand={brand} post={p} connected={connected} busy={busy} prep={prep} onToggle={toggleTarget} onPublish={publish} onUnapprove={unapprove}
             onTikTok={async (choice) => { const saved = await patch({ tiktokSettings: choice }); setMessage(saved.publishing.error ?? (choice ? "TikTok settings saved." : "")); router.refresh(); }} />
+          {p.spec.talk && brand.presenters.length > 1 && (
+            <div className="avatar-pick" role="group" aria-label="Avatar for this video">
+              <span className="small muted">Avatar</span>
+              {brand.presenters.map((a) => {
+                const on = (brand.presenters.find((x) => x.id === p.spec.presenterId) ?? brand.presenters[0]).id === a.id;
+                return (
+                  <button key={a.id} type="button" aria-pressed={on} disabled={busy !== null || making || on} onClick={() => pickAvatar(a.id)}>
+                    <img src={a.image} alt="" />{a.name}
+                  </button>
+                );
+              })}
+              {busy === "avatar" && <span className="small muted">Switching…</span>}
+            </div>
+          )}
           <div className="quick">
             <button type="button" aria-pressed={editing} disabled={busy !== null || making} onClick={() => { setEditing(!editing); setPreview(null); }}>{editing ? "Close text editor" : "Edit text"}</button>
             {ANIMATABLE.has(p.spec.template) && (

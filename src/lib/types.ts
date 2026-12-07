@@ -320,6 +320,8 @@ export const StoredPostSpecSchema = PostSpecSchema.extend({
   explainerAudio: z.array(z.string().nullable()).nullable().optional(),
   /** Explainers: the background music bed (optional; the video works without it). */
   explainerMusic: z.string().nullable().optional(),
+  /** UGC-style videos: the avatar (presenter id) chosen for this video; the brand's first one when unset. */
+  presenterId: z.string().nullable().optional(),
   /** Designs this post has been shown in by "Different design", so it moves on to new ones. */
   triedDesigns: z.array(z.string()).optional(),
 });

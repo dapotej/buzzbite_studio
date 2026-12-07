@@ -115,7 +115,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   }
   const updated = await updatePost(id, {
     title: r.title, pillar: r.pillar, linkedin: r.linkedin, instagram: r.instagram, tiktok: r.tiktok,
-    spec: { ...r.spec, explainer, media: keepMedia ? post.spec.media : null, clip: keepMedia && r.spec.template === "video" ? post.spec.clip : null, reel: r.spec.template === "reel" ? post.spec.reel ?? null : null, triedDesigns: design ? [...tried, post.spec.template, design].filter((t, i, a) => a.indexOf(t) === i).slice(-12) : post.spec.triedDesigns ?? [], explainerAudio: r.spec.template === "explainer" ? post.spec.explainerAudio ?? null : null },
+    spec: { ...r.spec, explainer, media: keepMedia ? post.spec.media : null, clip: keepMedia && r.spec.template === "video" ? post.spec.clip : null, reel: r.spec.template === "reel" ? post.spec.reel ?? null : null, triedDesigns: design ? [...tried, post.spec.template, design].filter((t, i, a) => a.indexOf(t) === i).slice(-12) : post.spec.triedDesigns ?? [], explainerAudio: r.spec.template === "explainer" ? post.spec.explainerAudio ?? null : null, presenterId: post.spec.presenterId ?? null },
   });
   // A new photo (or a photo design that has none yet) starts generating now.
   // A revised reel keeps the scenes, voices and music that didn't change.
