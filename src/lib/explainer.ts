@@ -186,7 +186,9 @@ export async function attachScenes(ex: LoadedExplainer, spec: PostSpec, brand: B
         img,
         at: k === 0 ? 0.08 : Math.max(0.3, (c.length >= m ? c[Math.round((k * c.length) / m)] : start + ((end - start) * 0.85 * k) / (m - 1)) - 0.05),
       }));
-      lb.sceneFit = sceneFit(layers);
+      // If the browser won't let the drawing be read back, it would also block saving the video,
+      // so that beat keeps the built-in cards.
+      try { lb.sceneFit = sceneFit(layers); } catch { lb.layers = undefined; }
     }));
   }
 }

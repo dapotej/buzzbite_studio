@@ -48,6 +48,14 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
     return () => clearTimeout(t);
   }, [post, brand.id, router]);
 
+  // An explainer's drawn scenes land a minute or two after it's made: check for them meanwhile.
+  const drawing = !!post && scenesMissing(post.spec) && Date.now() - Date.parse(post.updated_at) < 6 * 60e3;
+  useEffect(() => {
+    if (!drawing) return;
+    const t = setInterval(() => router.refresh(), 8000);
+    return () => clearInterval(t);
+  }, [drawing, router]);
+
   // While a post is going out (or due), check its result until it lands.
   const pubState = post?.publishing.state;
   useEffect(() => {
@@ -174,7 +182,7 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
     const data = await res.json().catch(() => ({}));
     setBusy(null);
     if (!res.ok) return setMessage(data.error ?? "Could not try again.");
-    if (!data.issue) setMessage("Trying again. The photo or video appears here in a minute or two.");
+    if (!data.issue) setMessage(isExplainer(p.spec) ? "Drawing the scenes. They appear here in a minute or two." : "Trying again. The photo or video appears here in a minute or two.");
     router.refresh();
   }
   async function saveCaption() {
@@ -355,6 +363,13 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
               {busy === "avatar" && <span className="small muted">Switching…</span>}
             </div>
           )}
+          {isExplainer(p.spec) && scenesMissing(p.spec) && !making && (
+            <div className="avatar-pick" role="status">
+              {drawing ? <span className="small muted">Drawing the scenes… they appear here in a minute or two.</span> : (
+                <button type="button" disabled={busy !== null} onClick={retryMedia}>{busy === "retry" ? "Starting…" : "Add drawn scenes"}</button>
+              )}
+            </div>
+          )}
           <div className="quick">
             <button type="button" aria-pressed={editing} disabled={busy !== null || making} onClick={() => { setEditing(!editing); setPreview(null); }}>{editing ? "Close text editor" : "Edit text"}</button>
             {ANIMATABLE.has(p.spec.template) && (
@@ -486,4 +501,10 @@ function PublishPanel({ brand, post: p, connected, busy, prep, onToggle, onPubli
       )}
     </div>
   );
+}
+
+/** An explainer whose lines (other than the closing call to action) don't all have their drawn scene yet. */
+function scenesMissing(spec: PostSpec): boolean {
+  if (!isExplainer(spec)) return false;
+  return spec.explainer.beats.some((b, i) => (b.visual || "").trim().toLowerCase() !== "cta" && spec.explainerScenes?.[i]?.say !== b.voiceover);
 }
