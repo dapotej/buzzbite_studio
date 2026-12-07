@@ -33,7 +33,7 @@ export default async function CalendarPage({ params, searchParams }: { params: P
     { id: "approve", done: progress.approved > 0, title: "Approve your first post", why: "Nothing goes out until you approve it. Ask for changes in plain words.", href: `/b/${id}/review`, action: "Review posts" },
     { id: "product", done: brand.settings.references.length > 0, title: "Add photos of your product", why: "AI photos then show your real product, not a lookalike.", href: `/b/${id}/kit?tab=photos`, action: "Add photos" },
     { id: "uploads", done: progress.uploads > 0, title: "Upload your own photos and clips", why: "Real photos of your business make the strongest posts. Buzzbite builds posts around them.", href: `/b/${id}/media`, action: "Upload" },
-    { id: "presenter", done: brand.presenters.length > 0, title: "Create a presenter for talking videos", why: "A fictional presenter, or you, speaking to camera in short videos.", href: `/b/${id}/kit?tab=presenters`, action: "Create" },
+    { id: "presenter", done: brand.presenters.length > 0, title: "Create a presenter for UGC-style videos", why: "A fictional presenter, or you, talking to their phone in short, creator-style videos.", href: `/b/${id}/kit?tab=presenters`, action: "Create" },
     ...(s.workspace.plan === "internal" || s.workspace.plan === "free" ? [] : [{ id: "plan", done: paid, title: "Choose a plan", why: "Keep everything running after your free trial.", href: "/settings#billing", action: "See plans" }]),
   ];
   const ideas = report ? report.items.map((item, index) => ({ ...item, index, reportId: report.id })).filter((i) => !i.addedPostId) : [];

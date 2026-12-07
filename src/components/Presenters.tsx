@@ -136,7 +136,7 @@ export function Presenters({ brand }: { brand: Brand }) {
     setBusy(null);
   }
   async function change(presenterId: string, action: "main" | "delete") {
-    if (action === "delete" && !confirm("Delete this presenter? Talking videos already made keep it.")) return;
+    if (action === "delete" && !confirm("Delete this presenter? UGC-style videos already made keep it.")) return;
     setBusy(presenterId); setError("");
     try { setList((await api("PATCH", { presenterId, action })).presenters); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     setBusy(null);
@@ -149,8 +149,8 @@ export function Presenters({ brand }: { brand: Brand }) {
       <section className="card stack">
         <h2>Presenters</h2>
         <p className="small muted" style={{ margin: 0 }}>
-          A presenter speaks for {brand.name} in selfie-style talking videos: tips, answers to common questions, your product or offer. It can be a fictional AI character, or you, from your own photos and voice.
-          Presenters always speak for your brand, never as a customer, and every talking video is labelled as made with AI on the video and in the caption.
+          A presenter speaks for {brand.name} in UGC-style videos, filmed like a creator on their phone: tips, answers to common questions, your product or offer. It can be a fictional AI character, or you, from your own photos and voice.
+          Presenters always speak for your brand, never as a customer, and every UGC-style video says it was made with AI in its caption (and carries TikTok's AI label there).
         </p>
         {list.length > 0 && (
           <div className="presenters">

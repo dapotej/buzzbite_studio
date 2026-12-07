@@ -1,5 +1,5 @@
 import "server-only";
-import { countPendingMedia, getPost, hasLiveMedia, insertMedia, setReelPart, updatePost } from "./db";
+import { countPendingMedia, getPost, hasLiveMedia, insertMedia, listMedia, setReelPart, updatePost } from "./db";
 import { LimitError, assertReelAllowed, assertTalkAllowed } from "./limits";
 import { describeFalError, queueClonedVoice, queueMusic, queueReferenceImage, queueTalk, queueVideo, queueVoice } from "./media";
 import { queuePhoto } from "./pipeline";
@@ -122,8 +122,10 @@ export async function advanceReelMedia(brand: Brand, post: Post, role: string, o
 }
 
 // ---------- Talking videos ----------
-// A talking video is a one-scene reel: the brand's AI presenter, in a selfie-style frame, speaks the
-// script; HeyGen lip-syncs the photo to the voice line. The reel player adds subtitles, title and end card.
+// A talking video (shown to people as a "UGC-style video") is a one-scene reel: the brand's AI
+// presenter, filming themselves on a phone, speaks the script; HeyGen lip-syncs the photo to the
+// voice line. The reel player cuts it like a creator would: jump cuts, cut-aways to the brand's
+// photos and plain captions. The AI disclosure goes in the caption (and TikTok's AI label).
 
 /** The presenter for a brand's talking videos: the first one in the Brand kit. */
 export const presenterFor = (brand: Brand): Presenter | null => brand.presenters[0] ?? null;
@@ -135,18 +137,35 @@ const OUTFITS = [
 ];
 const outfitFor = (seed: string) => OUTFITS[[...seed].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % OUTFITS.length];
 
-/** The selfie-style opening frame: the presenter (from their reference photo) in this post's setting. */
+/**
+ * Photos to cut away to while the presenter talks, as a person editing their own video would:
+ * the brand's product photos when the post shows the product, then the brand's own uploads.
+ */
+async function brollFor(brand: Brand, post: Post): Promise<string[]> {
+  const refs = post.spec.showsProduct ? brand.settings.references.map((r) => r.url) : [];
+  const uploads = (await listMedia(brand.id)).filter((m) => m.kind === "image" && m.source === "upload" && m.status === "ready" && m.url && m.role !== "presenter:look").map((m) => m.url!);
+  const n = [...post.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 3);
+  const rotated = uploads.length ? [...uploads.slice(n % uploads.length), ...uploads.slice(0, n % uploads.length)] : [];
+  return [...new Set([...refs, ...rotated])].slice(0, 2);
+}
+
+/**
+ * The opening frame of a UGC-style video: the presenter (from their reference photos) filming
+ * themselves on a phone in an ordinary, real place. Real-looking means imperfect: off-centre,
+ * window light, everyday clutter, unretouched skin.
+ */
 function framePrompt(p: Presenter, setting: string, product: boolean, notes: string[], seed: string): string {
   const saysClothes = /\b(wear|wears|wearing|dressed|outfit|shirt|jumper|sweater|jacket|blazer|dress|top|hoodie|suit)\b/i.test(setting);
   return [
-    "A vertical 9:16 selfie-style frame from a creator video, shot on a phone front camera with a slight wide-angle lens look.",
+    "A vertical 9:16 still from a casual video a person is filming of themselves on their phone's front camera, held at arm's length slightly above eye level: a little off-centre and not perfectly level, with the slight wide-angle look of a phone selfie camera.",
     p.kind === "self"
       ? `The person is exactly the person in the ${p.photos && p.photos.length > 1 ? "first two reference photos" : "first reference photo"}: the same face, hair, skin tone, age and build. Keep their likeness faithful.`
       : `The person is exactly the person in the first reference photo: the same face, hair, skin tone, age and build (${p.description}).`,
     `Setting and action: ${setting || "a bright, tidy place that suits the brand"}.`,
     "Only their face, hair and build come from the reference photos: their clothes are different, as described here" + (saysClothes ? "." : `: they wear ${outfitFor(seed)}.`),
-    "They look straight into the lens with a warm, natural expression as if mid-sentence; head and shoulders in frame, face in the upper half.",
-    "Natural skin texture, casual everyday look, realistic smartphone video quality with soft natural light. Their mouth and face are fully visible and unobstructed.",
+    "An ordinary, real, lived-in place, not a studio and not staged: everyday things in the background, a little untidy.",
+    "They look into the lens, relaxed and mid-sentence as if talking to a friend, not posing and not a big smile; head and shoulders in frame, face in the upper half.",
+    "Unretouched: real skin texture with pores and small imperfections, a few flyaway hairs, no makeup glow. Uneven natural light from a window or daylight with soft shadows, slight phone-camera softness and grain, ordinary colours (not cinematic, not colour graded). Their mouth and face are fully visible and unobstructed.",
     product ? `If they hold or show the product, it must match the other reference photo${notes.length > 1 ? "s" : ""} exactly: identical shape, materials, proportions, colour and every detail.${notes.length ? ` ${notes.join(" ")}` : ""}` : "",
     "No text, labels, logos or graphics anywhere in the image.",
   ].filter(Boolean).join(" ");
@@ -154,9 +173,9 @@ function framePrompt(p: Presenter, setting: string, product: boolean, notes: str
 
 async function startTalkMedia(brand: Brand, post: Post, previous?: PostSpec): Promise<Post> {
   const p = presenterFor(brand);
-  if (!p) return (await updatePost(post.id, { status: "review", issue: "Talking videos need a presenter. Add one in the Brand kit (Presenters), then press Try again." }))!;
+  if (!p) return (await updatePost(post.id, { status: "review", issue: "UGC-style videos need a presenter. Add one in the Brand kit (Presenters), then press Try again." }))!;
   const scene = post.spec.scenes[0];
-  if (!scene?.voiceover.trim()) return (await updatePost(post.id, { status: "review", issue: "This talking video has no script yet. Ask for a change, e.g. \"write the script\"." }))!;
+  if (!scene?.voiceover.trim()) return (await updatePost(post.id, { status: "review", issue: "This UGC-style video has no script yet. Ask for a change, e.g. \"write the script\"." }))!;
   const was = (previous?.reel ?? post.spec.reel)?.scenes[0];
   const prev = (previous ?? post.spec).scenes[0];
   const sameFrame = !!prev && prev.imagePrompt === scene.imagePrompt;
@@ -164,6 +183,7 @@ async function startTalkMedia(brand: Brand, post: Post, previous?: PostSpec): Pr
   const assets: ReelAssets = {
     scenes: [{ image: sameFrame ? was?.image ?? null : null, voice: sameVoice ? was?.voice ?? null : null, clip: sameFrame && sameVoice ? was?.clip ?? null : null }],
     music: null,
+    broll: await brollFor(brand, post),
   };
   const spec = { ...post.spec, scenes: [scene], music: "", reel: assets };
   if (assets.scenes[0].clip) return (await updatePost(post.id, { spec, status: "review", issue: null }))!;
@@ -204,7 +224,7 @@ async function startTalk(postId: string, image: string, voice: string): Promise<
 async function advanceTalkMedia(post: Post, role: string, out: Outcome): Promise<void> {
   const part = role.split(":")[2] as "image" | "voice" | "video";
   if (out.state === "failed") {
-    await updatePost(post.id, { status: "review", issue: `The talking video's ${part === "image" ? "opening frame" : part === "voice" ? "voice line" : "video"} could not be made: ${out.error}` });
+    await updatePost(post.id, { status: "review", issue: `The video's ${part === "image" ? "opening frame" : part === "voice" ? "voice line" : "video"} could not be made: ${out.error}` });
     return;
   }
   if (out.state !== "done") return;
@@ -215,7 +235,7 @@ async function advanceTalkMedia(post: Post, role: string, out: Outcome): Promise
     try {
       await startTalk(post.id, a.image, a.voice);
     } catch (e) {
-      await updatePost(post.id, { status: "review", issue: `The talking video could not be started: ${describeFalError(e)}` });
+      await updatePost(post.id, { status: "review", issue: `The UGC-style video could not be started: ${describeFalError(e)}` });
     }
     return;
   }

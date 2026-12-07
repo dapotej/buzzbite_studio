@@ -33,17 +33,17 @@ export const PLANS: Record<PlanId, Plan> = {
   starter: {
     name: "Starter", usd: 49, gbp: 39, ngn: 45_000, brands: 1, posts: 12, videos: 4, reels: 1, photos: 20, ads: 2, talks: 1, budgetUsd: null,
     blurb: "For a business that posts a few times a week.",
-    features: ["1 brand", "12 posts a month", "4 videos a month, 1 a reel", "Instagram and LinkedIn", "Photos, graphics and carousels", "2 ad sets a month (6 ads)", "1 talking video a month"],
+    features: ["1 brand", "12 posts a month", "4 videos a month, 1 a reel", "Instagram and LinkedIn", "Photos, graphics and carousels", "2 ad sets a month (6 ads)", "1 UGC-style video a month"],
   },
   growth: {
     name: "Growth", usd: 99, gbp: 79, ngn: 75_000, brands: 1, posts: 30, videos: 12, reels: 3, photos: 50, ads: 8, talks: 4, budgetUsd: null,
     blurb: "Daily posting, with more video.",
-    features: ["1 brand", "30 posts a month", "12 videos a month, up to 3 reels", "Every platform as it's added", "Weekly trend ideas", "8 ad sets a month (24 ads)", "4 talking videos a month"],
+    features: ["1 brand", "30 posts a month", "12 videos a month, up to 3 reels", "Every platform as it's added", "Weekly trend ideas", "8 ad sets a month (24 ads)", "4 UGC-style videos a month"],
   },
   agency: {
     name: "Agency", usd: 249, gbp: 199, ngn: 250_000, brands: 3, posts: 150, videos: 40, reels: 8, photos: 200, ads: 30, talks: 12, budgetUsd: null,
     blurb: "For freelancers and agencies running several brands.",
-    features: ["3 brands, add more any time", "150 posts a month", "40 videos a month, up to 8 reels", "30 ad sets a month (90 ads)", "12 talking videos a month", "Team members", "Everything in Growth"],
+    features: ["3 brands, add more any time", "150 posts a month", "40 videos a month, up to 8 reels", "30 ad sets a month (90 ads)", "12 UGC-style videos a month", "Team members", "Everything in Growth"],
   },
 };
 

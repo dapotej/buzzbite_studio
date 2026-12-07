@@ -29,7 +29,7 @@ export const WORK: Record<string, [string, number]> = {
   make_video: ["Starting the video", 10],
   make_carousel: ["Turning it into a carousel", 40],
   make_reel: ["Writing the reel", 40],
-  make_talk: ["Writing the talking video", 30],
+  make_talk: ["Writing the UGC-style video", 30],
   make_explainer: ["Writing the explainer script", 60],
   ask: ["Making your change", 25],
 };

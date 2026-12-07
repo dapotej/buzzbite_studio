@@ -1,6 +1,7 @@
 "use client";
 import { ArrayBufferTarget, Muxer } from "mp4-muxer";
 import { ensureFonts } from "./export";
+import { speechParts, speechSpan, timeWords, type Word } from "./explainer";
 import type { BrandProfile, PostSpec } from "./types";
 
 // Reels are drawn straight onto a 1080×1920 canvas: each scene's clip, the title, captions,
@@ -13,7 +14,9 @@ const FPS = 30;
 const END_CARD = 2.2; // seconds
 const TITLE_SECONDS = 2.6;
 
-export type LoadedScene = { video: HTMLVideoElement; voice: AudioBuffer | null; start: number; dur: number; caption: string; words: string[] };
+/** UGC-style videos: when each word is said, where the jump cuts fall and when to cut away to a photo. */
+export type TalkCut = { words: Word[]; chunks: number[]; shots: number[]; cutaways: { from: number; to: number; img: HTMLImageElement }[] };
+export type LoadedScene = { video: HTMLVideoElement; voice: AudioBuffer | null; start: number; dur: number; caption: string; words: string[]; talk?: TalkCut };
 export type LoadedReel = { scenes: LoadedScene[]; music: AudioBuffer | null; logo: HTMLImageElement | null; total: number; voiceOffset: number };
 export type ReelInput = { spec: PostSpec; brand: BrandProfile; logo: string | null };
 
@@ -51,11 +54,12 @@ export async function loadReel({ spec, brand, logo }: ReelInput): Promise<Loaded
   const assets = spec.reel;
   if (!assets) throw new Error("This reel isn't ready yet.");
   ensureFonts([brand.fonts.display, brand.fonts.body]);
-  const [videos, voices, music, logoImg] = await Promise.all([
+  const [videos, voices, music, logoImg, broll] = await Promise.all([
     Promise.all(assets.scenes.map((s) => loadVideo(s.clip!))),
     Promise.all(assets.scenes.map((s) => loadAudio(s.voice))),
     loadAudio(assets.music),
     loadImage(logo),
+    spec.talk ? Promise.all((assets.broll ?? []).map((u) => loadImage(u))) : Promise.resolve([]),
   ]);
   await document.fonts.ready;
   let t = 0;
@@ -63,11 +67,34 @@ export async function loadReel({ spec, brand, logo }: ReelInput): Promise<Loaded
     // A talking video's one scene lasts as long as its voice line; reel scenes are 3-7 seconds.
     const dur = spec.talk ? Math.max(3, (voices[i]?.duration ?? video.duration ?? 15) + 0.4) : Math.min(7, Math.max(3.2, (voices[i]?.duration ?? 4) + 0.6));
     const s: LoadedScene = { video, voice: voices[i], start: t, dur, caption: spec.scenes[i]?.caption ?? "", words: (spec.scenes[i]?.voiceover ?? "").split(/\s+/).filter(Boolean) };
+    if (spec.talk) s.talk = talkCut(spec.scenes[i]?.voiceover ?? "", voices[i], dur, broll.filter((b): b is HTMLImageElement => !!b));
     t += dur;
     return s;
   });
   // The voice starts with the lips in a talking video; reel voice-overs start just after the cut.
-  return { scenes, music, logo: logoImg, total: t + END_CARD, voiceOffset: spec.talk ? 0 : 0.15 };
+  // UGC-style videos end on the last words, like a creator's video: no end card.
+  return { scenes, music, logo: logoImg, total: t + (spec.talk ? 0 : END_CARD), voiceOffset: spec.talk ? 0 : 0.15 };
+}
+
+/**
+ * Edits a talking video the way people edit their own: a jump cut (a different crop) at a pause
+ * every couple of seconds, and up to two short cut-aways to the brand's photos mid-video.
+ */
+function talkCut(script: string, voice: AudioBuffer | null, dur: number, broll: HTMLImageElement[]): TalkCut {
+  const span = voice ? speechSpan(voice) : { start: 0, end: Math.max(0.5, dur - 0.4) };
+  const parts = voice ? speechParts(voice, span) : [];
+  const { words, chunks } = timeWords({ voiceover: script, subtitle: "" } as Parameters<typeof timeWords>[0], span, parts);
+  const shots = [0];
+  for (const p of parts) if (p.start - shots[shots.length - 1] >= 2.2 && span.end - p.start >= 1.5) shots.push(p.start);
+  const cutaways: TalkCut["cutaways"] = [];
+  // Cut away on the second shot and the one two later: never the first (the hook) or the last (the ask).
+  for (const [k, img] of broll.entries()) {
+    const at = 1 + k * 2;
+    if (at >= shots.length - 1) break;
+    const from = shots[at], next = shots[at + 1];
+    cutaways.push({ from, to: Math.min(next, from + 2.2), img });
+  }
+  return { words, chunks, shots, cutaways };
 }
 
 /** Which scene is on screen at time t, and how far into it. Null during the end card. */
@@ -136,6 +163,7 @@ export function drawReelFrame(ctx: CanvasRenderingContext2D, r: LoadedReel, t: n
   }
 
   const { scene, index, local } = at;
+  if (scene.talk) { drawTalk(ctx, scene.video, scene.talk, local, brand); ctx.restore(); return; }
   drawCover(ctx, scene.video);
   // Shade top and bottom so text reads on any footage.
   const top = ctx.createLinearGradient(0, 0, 0, 520); top.addColorStop(0, "rgba(0,0,0,0.55)"); top.addColorStop(1, "rgba(0,0,0,0)");
@@ -151,17 +179,7 @@ export function drawReelFrame(ctx: CanvasRenderingContext2D, r: LoadedReel, t: n
   }
 
   // Title over the first scene; a caption chip over the others.
-  if (spec.talk) {
-    // Disclosure on the video itself: the presenter is AI.
-    ctx.font = `700 34px "${display}", sans-serif`;
-    const label = "Made with AI";
-    const w = ctx.measureText(label).width + 40;
-    ctx.fillStyle = "rgba(0,0,0,0.55)";
-    ctx.beginPath(); ctx.roundRect(REEL_W - w - 48, 96, w, 56, 28); ctx.fill();
-    ctx.fillStyle = "#FFFFFF"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
-    ctx.fillText(label, REEL_W - w - 28, 125);
-    if (spec.kicker && local < TITLE_SECONDS) chip(ctx, spec.kicker, 64, 300, primary, display);
-  } else if (index === 0 && local < TITLE_SECONDS) {
+  if (index === 0 && local < TITLE_SECONDS) {
     const fade = Math.min(1, local / 0.3, (TITLE_SECONDS - local) / 0.4);
     ctx.globalAlpha = Math.max(0, fade);
     if (spec.kicker) chip(ctx, spec.kicker, 64, 300, primary, display);
@@ -209,6 +227,66 @@ export function drawReelFrame(ctx: CanvasRenderingContext2D, r: LoadedReel, t: n
       }
       y += 100;
     }
+  }
+  ctx.restore();
+}
+
+/**
+ * A frame of a UGC-style video: the presenter full screen with a slight hand-held sway, a new crop
+ * at each jump cut, the brand's photos cut in, and plain white captions a few words at a time.
+ * No logo, title or labels: it should look like something a person posted from their phone.
+ * (The caption says it was made with AI.)
+ */
+function drawTalk(ctx: CanvasRenderingContext2D, video: HTMLVideoElement, cut: TalkCut, local: number, brand: BrandProfile) {
+  const away = cut.cutaways.find((c) => local >= c.from && local < c.to);
+  ctx.save();
+  if (away) {
+    // A slow push-in on the photo, as if filmed on the phone.
+    const k = (local - away.from) / Math.max(0.1, away.to - away.from);
+    const z = 1.04 + 0.06 * k;
+    ctx.translate(REEL_W / 2, REEL_H / 2); ctx.scale(z, z); ctx.translate(-REEL_W / 2, -REEL_H / 2);
+    drawCover(ctx, away.img);
+  } else {
+    let shot = 0; for (const [i, s] of cut.shots.entries()) if (local >= s) shot = i;
+    const z = [1.05, 1.17, 1.09, 1.21][shot % 4];
+    const dx = [0, -26, 18, -10][shot % 4];
+    // Hand-held: a small, slow sway and a hint of roll.
+    const sx = 7 * Math.sin(local * 1.3) + 3 * Math.sin(local * 3.1 + 1);
+    const sy = 6 * Math.sin(local * 1.1 + 2) + 2 * Math.sin(local * 2.7);
+    const cx = REEL_W / 2, cy = REEL_H * 0.36; // zoom towards the face (upper part of the frame)
+    ctx.translate(cx + dx + sx, cy + sy); ctx.rotate(0.004 * Math.sin(local * 0.8)); ctx.scale(z, z); ctx.translate(-cx, -cy);
+    drawCover(ctx, video);
+  }
+  ctx.restore();
+
+  // Captions: the current phrase, words appearing as they're said, white with a dark outline.
+  const font = brand.fonts.body || brand.fonts.display || "Inter";
+  let chunk = -1; for (const [i, c] of cut.chunks.entries()) if (local >= c - 0.05) chunk = i;
+  const lastWord = cut.words[cut.words.length - 1];
+  if (chunk < 0 || !lastWord || local > lastWord.at + 1.2) return;
+  const words = cut.words.filter((w) => w.chunk === chunk);
+  ctx.save();
+  ctx.font = `800 70px "${font}", sans-serif`; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  ctx.lineJoin = "round"; ctx.lineWidth = 11; ctx.strokeStyle = "rgba(0,0,0,0.9)";
+  const lines = wrap(ctx, words.map((w) => w.text), 880);
+  let y = 1290 - (lines.length - 1) * 44, k = 0;
+  for (const line of lines) {
+    let x = (REEL_W - ctx.measureText(line.join(" ")).width) / 2;
+    for (const text of line) {
+      const w = words[k++];
+      const since = local - w.at;
+      if (since >= -0.02) {
+        const pop = Math.min(1, Math.max(0, (since + 0.02) / 0.09));
+        const wW = ctx.measureText(text).width;
+        ctx.save();
+        ctx.translate(x + wW / 2, y - 26); ctx.scale(0.86 + 0.14 * pop, 0.86 + 0.14 * pop); ctx.translate(-(x + wW / 2), -(y - 26));
+        ctx.strokeText(text, x, y);
+        ctx.fillStyle = "#FFFFFF"; ctx.fillText(text, x, y);
+        ctx.restore();
+      }
+      x += ctx.measureText(text + " ").width;
+    }
+    y += 88;
   }
   ctx.restore();
 }

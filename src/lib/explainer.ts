@@ -50,7 +50,7 @@ function loadImage(src: string | null): Promise<HTMLImageElement | null> {
 }
 
 /** Where the speech is in a voice line: the first and last moments above a quiet level. */
-function speechSpan(buf: AudioBuffer): { start: number; end: number } {
+export function speechSpan(buf: AudioBuffer): { start: number; end: number } {
   const d = buf.getChannelData(0), quiet = 0.02, step = 64;
   let a = 0; while (a < d.length && Math.abs(d[a]) < quiet) a += step;
   let z = d.length - 1; while (z > a && Math.abs(d[z]) < quiet) z -= step;
@@ -61,7 +61,7 @@ function speechSpan(buf: AudioBuffer): { start: number; end: number } {
  * The stretches of speech in a voice line, split at its pauses (quiet gaps of 0.12s or more):
  * these line up with the commas and full stops in the script.
  */
-function speechParts(buf: AudioBuffer, span: { start: number; end: number }): { start: number; end: number }[] {
+export function speechParts(buf: AudioBuffer, span: { start: number; end: number }): { start: number; end: number }[] {
   const d = buf.getChannelData(0), win = Math.round(buf.sampleRate * 0.01);
   const parts: { start: number; end: number }[] = [];
   let quietFrom = -1, partStart = span.start;

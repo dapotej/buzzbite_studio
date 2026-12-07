@@ -287,7 +287,7 @@ export const PostSpecSchema = z.object({
     .describe("reel only: 3-4 scenes in order; the voice-over lines read as one script with a hook first and a call to action last. Empty for other templates."),
   music: z.string().describe("reel only: background music in a few words: genre, mood, tempo, instrumental. Empty for other templates."),
   explainerBrief: z.string().describe("explainer only: 1-3 sentences on what the explainer covers and in what order (its stages, the product screens worth showing, the numbers or tips). Its script is written next from this. Empty for other templates."),
-  talk: z.boolean().describe("reel only: true for a TALKING VIDEO: the brand's AI presenter speaks to camera, selfie style. Then use exactly 1 scene: its voiceover is the whole script (35-75 words, 15-30 seconds), its imagePrompt says where the presenter is, what they are wearing (an everyday outfit that suits the setting, season and topic; vary it from video to video) and what they hold or show (the brand's product if it fits), motionPrompt empty, caption empty; music empty. The presenter speaks as the brand's presenter, never as a customer: no invented personal experiences, reviews or results. Hook in the first sentence, one idea, call to action last. False for every other post."),
+  talk: z.boolean().describe("reel only: true for a TALKING VIDEO (a UGC-style video): the brand's AI presenter films themselves on their phone and talks to camera. Then use exactly 1 scene: its voiceover is the whole script (35-75 words, 15-30 seconds), its imagePrompt says where the presenter is (an ordinary real place where someone would film themselves on their phone (a parked car, a kitchen counter, behind the shop counter, at a desk, in the workshop or studio, walking down a street), with everyday clutter, not a studio), what they are wearing (an everyday outfit that suits the setting, season and topic; vary it from video to video) and what they hold or show (the brand's product if it fits), motionPrompt empty, caption empty; music empty. Write it the way people really talk to their phone camera: contractions, short sentences, plain words, straight into it (e.g. \"Okay, so...\", \"Quick one.\", \"If you run a salon, listen.\"), one casual aside at most; no ad slogans, no hashtags, no spelling out web addresses (say the plain name or \"link in bio\"), no discount codes unless the brief gives one. The presenter speaks for the brand (\"we\", or as the brand's presenter), never as a customer: no invented personal experiences, reviews or results. Hook in the first sentence, one idea, call to action last. False for every other post."),
   animated: z.boolean().describe("Graphic designs only (statement, stat, list, chat, poster, quote, versus, note, social): true to post it as a short animation where the words and shapes move in. False for photo, video, carousel, reel and motion."),
 });
 export type Slide = PostSpec["slides"][number];
@@ -304,6 +304,8 @@ export type MediaRef = z.infer<typeof MediaRefSchema>;
 export const ReelAssetsSchema = z.object({
   scenes: z.array(z.object({ image: z.string().nullable(), clip: z.string().nullable(), voice: z.string().nullable() })),
   music: z.string().nullable(),
+  /** UGC-style videos: the brand's own photos to cut away to while the presenter talks. */
+  broll: z.array(z.string()).optional(),
 });
 export type ReelAssets = z.infer<typeof ReelAssetsSchema>;
 export const StoredPostSpecSchema = PostSpecSchema.extend({

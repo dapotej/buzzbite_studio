@@ -56,7 +56,7 @@ export default async function Customer({ params }: { params: Promise<{ id: strin
 
       <div className="adm-grid-2">
         <Panel title="Usage this month" flush>
-          <p className="adm-note">Allowance: {plan.posts} posts, {plan.videos} videos, {plan.photos} photos, {plan.talks} talking videos, {plan.ads} ad sets.</p>
+          <p className="adm-note">Allowance: {plan.posts} posts, {plan.videos} videos, {plan.photos} photos, {plan.talks} UGC-style videos, {plan.ads} ad sets.</p>
           <table className="adm-table"><thead><tr><th>What</th><th>Jobs</th><th>Cost</th></tr></thead><tbody>
             {d.usage.map((u) => <tr key={u.kind}><td>{u.kind}</td><td>{u.n}</td><td>${Number(u.cost).toFixed(2)}</td></tr>)}
             {!d.usage.length && <tr><td colSpan={3} className="adm-empty">Nothing yet this month.</td></tr>}

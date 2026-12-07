@@ -160,7 +160,7 @@ export async function queueTalk(imageUrl: string, audioUrl: string, postId: stri
   await assertTalkAllowed(postId); // plan limit: talking videos per month
   await configure();
   const res = await submit(TALK_MODEL, {
-    input: { image_url: imageUrl, audio_url: audioUrl, motion_prompt: "Talking naturally and warmly to the camera, selfie style, with small natural head movements and hand gestures." },
+    input: { image_url: imageUrl, audio_url: audioUrl, motion_prompt: "Talking casually to their own phone camera like they would to a friend: relaxed, natural blinking, small head tilts and nods, an eyebrow raise, a brief glance away and back, the slight sway of a hand-held phone. Not presenting, not performing, not smiling the whole time." },
     ...(await hook()),
   });
   return { endpoint: TALK_MODEL, requestId: res.request_id };

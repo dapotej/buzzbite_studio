@@ -228,7 +228,7 @@ export async function assertTalkAllowed(postId: string): Promise<void> {
   const has = await client()`select 1 from media where post_id = ${postId} and fal_endpoint like 'heygen%' and created_at >= ${monthStart()} limit 1`;
   if (has.length) return;
   if ((await usageFor(s.workspace.id)).talks >= plan.talks) {
-    throw new LimitError(`You've used ${plan.talks === 1 ? "the 1 talking video" : `all ${plan.talks} talking videos`} on your ${plan.name} plan this month. Choose another design, or upgrade in Settings for more.`);
+    throw new LimitError(`You've used ${plan.talks === 1 ? "the 1 UGC-style video" : `all ${plan.talks} UGC-style videos`} on your ${plan.name} plan this month. Choose another design, or upgrade in Settings for more.`);
   }
 }
 
