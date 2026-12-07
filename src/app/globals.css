@@ -810,3 +810,8 @@ table.leads th { font-size: 12px; text-transform: uppercase; letter-spacing: .04
 .pack-cta-go span { font-size: 13px; color: #A88BF0; }
 .pack-foot { font-size: 13px; color: #8E84AE; margin: 0; }
 @media (max-width: 860px) { .pack-posts { grid-template-columns: 1fr; max-width: 460px; } }
+.pack-posts { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.pack-explainer { display: flex; justify-content: center; }
+.pack-explainer > * { width: 100%; }
+.pack-credit { font-size: 12px; color: #8E84AE; }
+.pack-credit a { color: inherit; }

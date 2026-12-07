@@ -8,7 +8,7 @@ export const metadata = { title: "Free posts" };
 export default async function FreePosts() {
   return (
     <>
-      <PageHead title="Free posts" sub="Three sample posts made from a business's website. Check them, send the private link, and see who opens it and signs up. Signing up from the link brings the posts with them." />
+      <PageHead title="Free posts" sub="Four sample posts (a carousel, a number graphic, a photo post and an explainer) made from a business's website. Check them, send the private link, and see who opens it and signs up. Signing up from the link brings the posts with them." />
       <Prospects initial={await listProspects()} initialAutoSend={await autoSend()} />
     </>
   );

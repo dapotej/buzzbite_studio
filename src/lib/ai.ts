@@ -318,6 +318,48 @@ ${context.trends ? `\nWhat is happening now (from today's trend research):\n${co
   return out.posts.filter((p) => allowed.has(p.date));
 }
 
+/** What each post in a free-post pack is for. */
+export type PackRole = "carousel" | "number" | "photo" | "explainer";
+const PACK_ROLE_BRIEF: Record<PackRole, string> = {
+  carousel: "template carousel with 5 to 7 slides: a cover that hooks, one practical point per slide, and a final cta slide. It teaches the brand's customers something useful they'd save and share.",
+  number: "a still graphic built around one striking number or fact taken from the brand profile (template stat, or another still graphic from the brand's designs). animated false. Never a number the profile doesn't support.",
+  photo: "a photo design (photo, photo_band, photo_frame, photo_stat or split, whichever the brand uses) showing a believable scene from the brand's world: its customers, its work, its place. Fill imagePrompt and stockQuery.",
+  explainer: "template explainer: a short animated explainer of how the brand helps, or a rule or process its customers find confusing. Fill explainerBrief with what it covers, step by step; headline is its title; cta is the end card line.",
+};
+
+/**
+ * Plans a free sample pack: one finished post per role, each on its own date. Separate from planPosts
+ * so its rules (a fixed mix, no talking videos or reels) never compete with the monthly planning rules.
+ */
+export async function planPack(
+  brand: BrandProfile,
+  slots: { date: string; role: PackRole }[],
+  context: { today: string; avoid: string[] },
+): Promise<(PostDraft & { date: string })[]> {
+  const Schema = z.object({ posts: z.array(PostDraftSchema.extend({ date: z.string().describe("The date of the slot this post fills, YYYY-MM-DD.") })) });
+  const out = await structured({
+    action: "plan sample pack",
+    system:
+      "You are the social media lead for a brand on LinkedIn and Instagram. You are making a free sample of finished posts to show the business what you would post for it every week. " +
+      "This is its first impression of you: every post must be complete, specific to this business and good enough to publish today.\n\n" +
+      VOICE_RULES + "\n\n" + DESIGN_GUIDE + "\n\n" + CAPTION_RULES + "\n\n" + brandStyle(brand),
+    prompt: `Brand profile:\n${brandBrief(brand)}
+
+Today is ${context.today}. Write exactly ${slots.length} finished post${slots.length === 1 ? "" : "s"}, one for each slot, in this order:
+${slots.map((s, i) => `${i + 1}. ${s.date}: ${PACK_ROLE_BRIEF[s.role]}`).join("\n")}
+
+Rules:
+- Every post has all three captions written in full (linkedin, instagram, tiktok). None may be empty.
+- Each post has its own topic. Build them from the brand's signature series and from what only this business offers.
+- Don't invent facts about the business: no made-up client numbers, awards, prices, savings or testimonials. Prices and numbers only as the profile states them.
+- No reels, video, motion or talking presenters: set talk false and animated false.${context.avoid.length ? `\n- These posts are already made; don't repeat their topics:\n${context.avoid.map((t) => `  - ${t}`).join("\n")}` : ""}`,
+    schema: Schema,
+    effort: "high",
+    maxTokens: 64000,
+  });
+  return out.posts;
+}
+
 const FocusBoxSchema = z.object({
   left: z.number().describe("Left edge of the box, % of the image width (0-100)."),
   top: z.number().describe("Top edge, % of the image height (0-100)."),

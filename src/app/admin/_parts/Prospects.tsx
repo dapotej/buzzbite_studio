@@ -62,14 +62,14 @@ export function Prospects({ initial, initialAutoSend }: { initial: Prospect[]; i
 
       <section className="card stack">
         <h2 style={{ margin: 0, fontSize: 18 }}>Make posts for someone</h2>
-        <p className="small muted" style={{ margin: 0 }}>For a practice you met or want to approach. We read their website, set up their brand kit and make 3 posts. Takes a minute or two.</p>
+        <p className="small muted" style={{ margin: 0 }}>For a practice you met or want to approach. We read their website, set up their brand kit and make 4 posts: a carousel, a number graphic, a photo post and an explainer. Takes 2 to 4 minutes.</p>
         <form className="promo-form" onSubmit={add}>
           <label>Website<input type="text" value={form.website} onChange={set("website")} placeholder="theirpractice.co.uk" required /></label>
           <label>Email<input type="email" value={form.email} onChange={set("email")} placeholder="partner@theirpractice.co.uk" required /></label>
           <label>Their name<input type="text" value={form.name} onChange={set("name")} placeholder="Optional" /></label>
           <label>Business name<input type="text" value={form.company} onChange={set("company")} placeholder="From the website if empty" /></label>
           <label>Note<input type="text" value={form.note} onChange={set("note")} placeholder="e.g. Met at the ICAEW event" maxLength={300} /></label>
-          <button className="btn btn-ink" type="submit" disabled={busy !== null}>{busy === "add" ? "Starting…" : "Make 3 posts"}</button>
+          <button className="btn btn-ink" type="submit" disabled={busy !== null}>{busy === "add" ? "Starting…" : "Make posts"}</button>
         </form>
       </section>
 
@@ -77,6 +77,7 @@ export function Prospects({ initial, initialAutoSend }: { initial: Prospect[]; i
 
       <section className="card stack" style={{ overflowX: "auto" }}>
         <h2 style={{ margin: 0, fontSize: 18 }}>Requests</h2>
+        <p className="small muted" style={{ margin: 0 }}>Packs never include UGC-style videos on their own. For a prospect worth it, click Add a UGC video: make an avatar there, then add the video from the calendar&rsquo;s new-post menu. It shows on their page with the rest.</p>
         {list.length === 0 ? (
           <p className="small muted" style={{ margin: 0 }}>None yet. Requests from buzzbite.io/accountants appear here.</p>
         ) : (
@@ -96,7 +97,7 @@ export function Prospects({ initial, initialAutoSend }: { initial: Prospect[]; i
                     {p.claimed_at && <><br /><span className="small muted">Signed up {when(p.claimed_at)}</span></>}
                   </td>
                   <td>
-                    {p.brand_id && p.status !== "claimed" && <><Link className="linkbtn" href={`/b/${p.brand_id}/review`}>Edit posts</Link><br /></>}
+                    {p.brand_id && p.status !== "claimed" && <><Link className="linkbtn" href={`/b/${p.brand_id}/review`}>Edit posts</Link><br /><Link className="linkbtn" href={`/b/${p.brand_id}/kit?tab=presenters`} title="Make an avatar here, then add a UGC-style video from the calendar’s new-post menu">Add a UGC video</Link><br /></>}
                     {(p.status === "ready" || p.status === "sent") && <><a className="linkbtn" href={`/p/${p.token}`} target="_blank" rel="noopener">Their page</a><br /><button type="button" className="linkbtn" onClick={() => navigator.clipboard.writeText(link(p))}>Copy link</button></>}
                   </td>
                   <td style={{ whiteSpace: "nowrap" }}>

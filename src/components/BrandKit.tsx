@@ -173,7 +173,7 @@ const IMPROVABLE = new Set(["imageStyle", "offerings", "audience", "pillars", "s
 
 const TABS: [Tab, string][] = [["look", "Look"], ["words", "Business and voice"], ["photos", "Photos"], ["presenters", "Avatars"], ["posting", "Accounts and posting"], ["more", "More"]];
 
-export function BrandKit({ brand }: { brand: Brand }) {
+export function BrandKit({ brand, initialTab }: { brand: Brand; initialTab?: string }) {
   const router = useRouter();
   const p = brand.profile;
   const [colors, setColors] = useState(p.colors);
@@ -189,7 +189,7 @@ export function BrandKit({ brand }: { brand: Brand }) {
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState("");
-  const [tab, setTab] = useState<Tab>("look");
+  const [tab, setTab] = useState<Tab>(TABS.some(([t]) => t === initialTab) ? (initialTab as Tab) : "look");
   // Links can open a tab directly: /b/…/kit?tab=presenters (and the connect flow returns to Accounts).
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);

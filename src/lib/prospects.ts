@@ -2,7 +2,7 @@ import "server-only";
 import { randomBytes } from "crypto";
 import { neon } from "@neondatabase/serverless";
 import { runAsWorkspace } from "./accounts";
-import { draftBrandProfile, planPosts } from "./ai";
+import { draftBrandProfile, planPack, type PackRole, type PostDraft } from "./ai";
 import { appUrl } from "./alerts";
 import { createBrand, getBrand, listPostsByStatus } from "./db";
 import { sendTo } from "./lifecycle";
@@ -10,7 +10,7 @@ import { notifyWorkspace } from "./notify";
 import { advance, postingDates, savePost, withSeries } from "./pipeline";
 import { getSetting, setSetting } from "./settings";
 import { SiteError, describeSite, readWebsite, type SiteImport } from "./siteImport";
-import { isVideoPost, type Brand, type BrandProfile, type Post, type PostSpec } from "./types";
+import { TEMPLATES, isVideoPost, type Brand, type BrandProfile, type Post, type PostSpec } from "./types";
 
 // Free-post packs: three sample posts for a business that hasn't signed up yet. They're made in
 // Buzzbite's own (internal) workspace from the business's website, shown on a private page
@@ -103,11 +103,10 @@ export async function autoPacksToday(): Promise<number> {
 }
 
 // ---------- making a pack ----------
-const PACK_BRIEF =
-  "These 3 posts are a free sample for a business that hasn't signed up yet, to show what Buzzbite would post for them. " +
-  "Make them varied and plainly useful to the business's own customers: one carousel (4 to 6 slides) that teaches something practical, " +
-  "one graphic built around a single striking number or fact, and one practical tip or reminder. " +
-  "No videos, reels, explainers, animation or talking presenters. Don't invent facts about the business itself: no made-up client numbers, awards, prices or testimonials.";
+/** A pack shows the range: a carousel, a number graphic, a photo post and an animated explainer. */
+const PACK_ROLES: PackRole[] = ["number", "carousel", "photo", "explainer"];
+/** The background job runs inside a 300-second function: stop starting new work well before that. */
+const BUDGET_MS = 250_000;
 
 const todayLong = () => new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
@@ -122,22 +121,33 @@ function siteName(site: SiteImport, domain: string): string {
   return base.charAt(0).toUpperCase() + base.slice(1);
 }
 
-/** Sample posts are still images: a video the planner chose becomes the nearest still design. */
-function stillOnly<S extends Pick<PostSpec, "template" | "items" | "animated">>(spec: S): S {
-  if (!isVideoPost(spec as unknown as PostSpec)) return spec;
-  return { ...spec, template: spec.items.length >= 3 ? "list" : "statement", animated: false, reel: null, talk: false, scenes: [] };
+const NOT_PHOTO = new Set(["video", "reel", "motion", "carousel", "explainer"]);
+/** Why a drafted post doesn't do its job in the pack, or null when it's fine. */
+function draftProblem(role: PackRole, d: PostDraft): string | null {
+  if (!d.instagram.trim() || !d.linkedin.trim()) return "captions missing";
+  const t = d.spec.template;
+  if (role === "carousel" && (t !== "carousel" || d.spec.slides.length < 4)) return "carousel needs at least 4 slides";
+  if (role === "explainer" && (t !== "explainer" || !d.spec.explainerBrief.trim())) return "not an explainer";
+  if (role === "photo" && (!TEMPLATES[t]?.usesPhoto || NOT_PHOTO.has(t) || !d.spec.imagePrompt.trim())) return "not a photo post";
+  if (role === "number" && (isVideoPost(d.spec as unknown as PostSpec) || t === "carousel")) return "not a still graphic";
+  return null;
 }
+
+/** Still graphics stay still; nothing in a pack talks. */
+const calm = (d: PostDraft): PostDraft => ({ ...d, spec: { ...d.spec, talk: false, animated: d.spec.template === "explainer" ? d.spec.animated : false } });
 
 async function fail(id: string, error: string) {
   await sql()`update prospects set status = 'failed', error = ${error.slice(0, 500)} where id = ${id}`;
 }
 
 /**
- * Reads the prospect's website, sets up their brand kit and makes 3 posts, in the internal workspace.
- * Takes a minute or two. Making again keeps the brand kit (and any edits to it) and replaces the posts.
+ * Reads the prospect's website, sets up their brand kit and makes 4 posts (see PACK_ROLES), in the
+ * internal workspace. Each draft is checked; a post that's incomplete is written again (twice at most).
+ * Takes 2 to 4 minutes. Making again keeps the brand kit (and any edits to it) and replaces the posts.
  * With auto-send on, the pack is emailed as soon as it's ready.
  */
 export async function makePack(id: string): Promise<void> {
+  const t0 = Date.now();
   // Claim the job, so two clicks (or a click and a sign-up) don't make two packs at once.
   const started = await sql()`update prospects set status = 'making', error = null, making_at = now()
     where id = ${id} and status <> 'claimed' and (status <> 'making' or making_at < now() - interval '10 minutes') returning *`;
@@ -146,6 +156,7 @@ export async function makePack(id: string): Promise<void> {
   let ws: string;
   try { ws = await internalWorkspaceId(); } catch (e) { return fail(id, e instanceof Error ? e.message : String(e)); }
   let brand: Brand;
+  let made = 0;
   try {
     brand = await runAsWorkspace(ws, async () => {
       let b = p.brand_id ? await getBrand(p.brand_id) : null;
@@ -160,15 +171,35 @@ export async function makePack(id: string): Promise<void> {
         await sql()`delete from posts where brand_id = ${b.id}`;
       }
       b = await withSeries(b);
-      const dates = postingDates(b, daysFromNow(7), daysFromNow(35)).slice(0, 3);
-      const drafts = await planPosts(b.profile, dates, {
-        recentTitles: [], trends: "", today: todayLong(), results: PACK_BRIEF,
-        allowance: { reelsLeft: 0, media: true, talksLeft: 0, presenter: null },
-      });
-      for (const d of drafts.slice(0, 3)) await savePost(b, { ...d, spec: stillOnly(d.spec) }, d.date);
-      // Photos are made in the background; wait a little so the pack is complete when it's sent.
-      const until = Date.now() + 90_000;
-      while (Date.now() < until) {
+      const dates = postingDates(b, daysFromNow(7), daysFromNow(35));
+      let todo = PACK_ROLES.map((role, i) => ({ role, date: dates[i] ?? daysFromNow(7 + i * 2) }));
+      const titles: string[] = [];
+      for (let attempt = 0; attempt < 3 && todo.length && (attempt === 0 || Date.now() - t0 < 150_000); attempt++) {
+        const drafts = await planPack(b.profile, todo, { today: todayLong(), avoid: titles }).catch((e) => {
+          console.error("free posts: planning failed", e);
+          return [];
+        });
+        const left: typeof todo = [];
+        for (const [i, slot] of todo.entries()) {
+          // Match by date; if the dates came back wrong, fall back to the order the slots were asked in.
+          const d = drafts.find((x) => x.date === slot.date) ?? drafts[i];
+          const problem = d ? draftProblem(slot.role, d) : "missing";
+          if (problem) { console.log(`free posts: ${slot.role} redo (${problem})`); left.push(slot); continue; }
+          const post = await savePost(b, calm({ ...d!, date: slot.date } as PostDraft), slot.date);
+          // An explainer whose script couldn't be written isn't worth showing: write it again.
+          if (slot.role === "explainer" && !post.spec.explainer.beats.length) {
+            await sql()`delete from posts where id = ${post.id}`;
+            left.push(slot);
+            continue;
+          }
+          titles.push(d!.title);
+          made++;
+        }
+        todo = left;
+      }
+      if (made < 3) throw new Error(`Only ${made} of ${PACK_ROLES.length} posts came out right. Try again.`);
+      // Photos and the explainer's voice are made in the background; wait while there's time.
+      while (Date.now() - t0 < BUDGET_MS) {
         if (!(await advance(b)).pending) break;
         await sleep(6000);
       }
@@ -179,7 +210,8 @@ export async function makePack(id: string): Promise<void> {
     return fail(id, e instanceof SiteError ? `Couldn't read the website: ${e.message}` : e instanceof Error ? e.message : String(e));
   }
   await sql()`update prospects set status = 'ready', made_at = now() where id = ${id}`;
-  await notifyWorkspace(ws, { kind: "review", title: `Free posts ready for ${brand.name}`, body: (await autoSend()) ? "Emailed to them automatically." : "Check them, then send them from Admin → Free posts.", link: "/admin/prospects" });
+  const note = made < PACK_ROLES.length ? ` (${made} of ${PACK_ROLES.length} posts: one couldn't be made)` : "";
+  await notifyWorkspace(ws, { kind: "review", title: `Free posts ready for ${brand.name}${note}`, body: (await autoSend()) ? "Emailed to them automatically." : "Check them, then send them from Admin → Free posts.", link: "/admin/prospects" });
   if (await autoSend()) await sendPack(id);
 }
 
@@ -191,13 +223,13 @@ export async function sendPack(id: string): Promise<{ ok: boolean; error?: strin
   const first = p.name.trim().split(/\s+/)[0] ?? "";
   const who = p.company || p.domain || "your business";
   const ok = await sendTo(p.email, {
-    subject: `Your 3 free posts for ${who}`,
+    subject: `Your free posts for ${who} are ready`,
     preheader: "Made from your website, in your colours and voice. Have a look.",
     kicker: "Your free posts",
     heading: first ? `${first}, your posts` : "Your posts", accent: "are ready.",
     paras: [
-      `We read ${p.domain || "your website"} and made three posts in your colours and voice: the kind Buzzbite would post for you every week.`,
-      "If you like them, start a free trial from the same page. They come with you, ready to approve and post.",
+      `We read ${p.domain || "your website"} and made posts in your colours and voice, including a short explainer video: the kind of thing Buzzbite would post for you every week.`,
+      "If you like them, schedule them free from the same page. They come with you, ready to approve and post.",
     ],
     button: { label: "See your posts", url: packUrl(p.token) },
     after: ["Something not quite right? Reply and tell us, and we'll fix it."],

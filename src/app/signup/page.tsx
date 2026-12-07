@@ -110,7 +110,7 @@ export default async function SignUp({ searchParams }: { searchParams: Promise<{
       lede={team ? "Create your account to work on this team's social media." : "Set up your brand in minutes. Your first posts are ready to approve today."}
       footer={<>Already have an account? <Link href="/login">Sign in</Link></>}>
       {!team && <ul className="auth-perks"><li>{promoOk && promo.kind === "trial" ? `${promo.trial_days} days free` : "14 days free"}</li><li>No card needed</li><li>Cancel any time</li></ul>}
-      {claim && <p className="notice" role="status">Your 3 posts for {claim.company || claim.domain} and your brand kit come with you.</p>}
+      {claim && <p className="notice" role="status">Your posts for {claim.company || claim.domain} and your brand kit come with you.</p>}
       {!team && promoOk && <p className="notice" role="status">Code {promo.code} applied: {promo.kind === "trial" ? `a ${promo.trial_days}-day free trial` : `${promo.percent_off}% off ${promo.months ? `your first ${promo.months} month${promo.months === 1 ? "" : "s"}` : "your plan"} when you subscribe`}.</p>}
       <form action={signUp}>
         <input type="hidden" name="invite" value={token} />

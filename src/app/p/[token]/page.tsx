@@ -13,7 +13,7 @@ function Frame({ children, cta }: { children: React.ReactNode; cta?: string }) {
     <div className="pack">
       <header className="pack-bar">
         <a href="https://buzzbite.io" aria-label="Buzzbite"><img src="/brand/wordmark-white.png?v=2" alt="Buzzbite" width={124} height={25} /></a>
-        {cta && <Link className="btn pack-btn" href={cta}>Start my free trial</Link>}
+        {cta && <Link className="btn pack-btn" href={cta}>Schedule these posts free</Link>}
       </header>
       <main className="pack-main" id="main">{children}</main>
     </div>
@@ -50,8 +50,8 @@ export default async function PackPage({ params }: { params: Promise<{ token: st
     <Frame cta={claim}>
       <section className="pack-hero">
         <p className="pack-kicker">Made for {brand.name}</p>
-        <h1>Three posts for {brand.name}, made from your website.</h1>
-        <p className="pack-lede">This is what Buzzbite would post for you every week: in your colours and your voice, written for your clients. Nobody at {brand.name} had to write a word.</p>
+        <h1>Posts for {brand.name}, made from your website.</h1>
+        <p className="pack-lede">This is what Buzzbite would post for you every week, explainer videos included: in your colours and your voice, written for your clients. Nobody at {brand.name} had to write a word.</p>
       </section>
 
       <section className="pack-kit" aria-label="What we learned from your website">
@@ -76,7 +76,7 @@ export default async function PackPage({ params }: { params: Promise<{ token: st
       </section>
 
       <section className="pack-posts" aria-label="Your posts">
-        {posts.slice(0, 3).map((x) => (
+        {posts.slice(0, 4).map((x) => (
           <PackPost key={x.id} brand={p} spec={x.spec} logoOnLight={brand.logo_on_light} logoOnDark={brand.logo_on_dark} caption={x.instagram || x.linkedin} />
         ))}
       </section>
@@ -84,11 +84,11 @@ export default async function PackPage({ params }: { params: Promise<{ token: st
       <section className="pack-cta">
         <div>
           <h2>Want posts like these every week?</h2>
-          <p>Start your free trial and these three posts, your brand kit and everything we learned from {site} come with you. Approve them, connect LinkedIn or Instagram, and Buzzbite plans the rest of your month.</p>
+          <p>These posts, your brand kit and everything we learned from {site} come with you. Approve them, connect LinkedIn, Instagram or TikTok, and they go out on their own. Then Buzzbite plans the rest of your month.</p>
         </div>
         <div className="pack-cta-go">
-          <Link className="btn pack-btn" href={claim}>Start my free trial</Link>
-          <span>No card needed. Cancel any time.</span>
+          <Link className="btn pack-btn" href={claim}>Schedule these posts free</Link>
+          <span>14-day free trial · no card needed</span>
         </div>
       </section>
       <p className="pack-foot">Made by Buzzbite from the public pages of {site}. Something not quite right? Reply to the email we sent you.</p>
