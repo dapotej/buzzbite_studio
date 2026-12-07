@@ -375,6 +375,9 @@ table.leads th { font-size: 12px; text-transform: uppercase; letter-spacing: .04
 .reel-frame canvas { width: 100%; height: 100%; display: block; }
 .reel-play { position: absolute; inset: 0; margin: auto; width: 84px; height: 84px; border-radius: 999px; border: 0; background: rgba(0,0,0,.55); color: #fff; display: grid; place-items: center; cursor: pointer; font-weight: 700; }
 .reel-stop { position: absolute; right: 10px; top: 10px; border: 0; border-radius: 999px; background: rgba(0,0,0,.55); color: #fff; padding: 6px 12px; font-weight: 700; cursor: pointer; }
+.reel-stop { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; }
+.reel-hit { position: absolute; inset: 0; border: 0; background: transparent; cursor: pointer; }
+.reel-again { position: absolute; left: 10px; top: 10px; border: 0; border-radius: 999px; background: rgba(0,0,0,.55); color: #fff; padding: 7px 12px; font-size: 13px; font-weight: 700; cursor: pointer; }
 .reel-bar { height: 4px; border-radius: 999px; background: var(--line); overflow: hidden; }
 .reel-bar div { height: 100%; background: var(--accent); }
 .reel-wait { display: flex; align-items: flex-end; }

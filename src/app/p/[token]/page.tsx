@@ -55,7 +55,7 @@ export default async function PackPage({ params }: { params: Promise<{ token: st
     ["Already set up", `Your brand kit from ${site} is done. No forms, no briefing calls.`, <path key="a" d="M5 12.5l4.5 4.5L19 7.5" />],
     ["Planned and written every week", "Posts like these on the topics your clients ask about, in your voice.", <><rect key="a" x="4" y="5" width="16" height="15" rx="2" /><path key="b" d="M4 10h16M9 3v4M15 3v4" /></>],
     ["You approve", "Nothing goes out without your OK. Checking a week takes about five minutes.", <path key="a" d="M7 11V7a5 5 0 0110 0v4M5 11h14v9H5z" />],
-    ["It posts for you", "Published to LinkedIn, Instagram and TikTok when your audience is online.", <path key="a" d="M4 12l16-8-6 16-3-7-7-1z" />],
+    ["It posts for you", "Published to LinkedIn and Instagram when your audience is online. TikTok too on the Growth plan.", <path key="a" d="M4 12l16-8-6 16-3-7-7-1z" />],
   ];
   return (
     <Frame cta={claim}>
@@ -116,7 +116,7 @@ export default async function PackPage({ params }: { params: Promise<{ token: st
       <section className="pack-cta">
         <div>
           <h2>Want posts like these every week?</h2>
-          <p>These posts, your brand kit and everything we learned from {site} come with you. Approve them, connect LinkedIn, Instagram or TikTok, and they go out on their own. Then Buzzbite plans the rest of your month.</p>
+          <p>These posts, your brand kit and everything we learned from {site} come with you. Approve them, connect LinkedIn or Instagram, and they go out on their own. Then Buzzbite plans the rest of your month.</p>
         </div>
         <div className="pack-cta-go">
           <Link className="btn pack-btn" href={claim}>Schedule these posts free</Link>
