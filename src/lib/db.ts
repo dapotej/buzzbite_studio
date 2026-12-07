@@ -118,7 +118,9 @@ const toIdea = (r: Row): Idea => ({ ...(r as unknown as Idea), created_at: iso(r
 // ---------- brands ----------
 export async function listBrands(): Promise<Brand[]> {
   const ws = await currentWorkspace();
-  return (await client()`select * from brands where workspace_id = ${ws} order by created_at`).map(toBrand);
+  // Free-post packs waiting to be claimed live in Buzzbite's own workspace; they're managed from Admin → Free posts.
+  return (await client()`select * from brands where workspace_id = ${ws}
+    and not exists (select 1 from prospects p where p.brand_id = brands.id and p.status <> 'claimed') order by created_at`).map(toBrand);
 }
 export async function getBrand(id: string): Promise<Brand | null> {
   const ws = await currentWorkspace();
@@ -363,9 +365,10 @@ export async function updateTrendItems(id: string, items: TrendItem[]): Promise<
 
 // ---------- leads (website sign-ups) ----------
 export type Lead = { id: string; kind: string; email: string; name: string; company: string; handle: string; message: string; source: string; created_at: string };
-export async function insertLead(l: Omit<Lead, "id" | "created_at">): Promise<void> {
-  await client()`insert into leads (kind, email, name, company, handle, message, source)
-    values (${l.kind}, ${l.email}, ${l.name}, ${l.company}, ${l.handle}, ${l.message}, ${l.source})`;
+export async function insertLead(l: Omit<Lead, "id" | "created_at">): Promise<string> {
+  const rows = await client()`insert into leads (kind, email, name, company, handle, message, source)
+    values (${l.kind}, ${l.email}, ${l.name}, ${l.company}, ${l.handle}, ${l.message}, ${l.source}) returning id`;
+  return rows[0].id as string;
 }
 export async function listLeads(): Promise<Lead[]> {
   return (await client()`select * from leads order by created_at desc limit 500`).map((r) => ({ ...(r as Lead), created_at: iso(r.created_at) }));

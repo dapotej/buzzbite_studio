@@ -10,6 +10,7 @@ import { isDisposableEmail } from "@/lib/disposable";
 import { findPromo, promoProblem, redeemPromo } from "@/lib/promo";
 import { EMAILS, quietly, sendOnce } from "@/lib/lifecycle";
 import { PASSWORD_RULE, hashPassword, passwordOk, verifyPassword } from "@/lib/passwords";
+import { claimPack, claimable } from "@/lib/prospects";
 
 export const dynamic = "force-dynamic";
 
@@ -26,9 +27,12 @@ async function signUp(formData: FormData) {
   const g = (k: string) => String(formData.get(k) ?? "").trim();
   const token = g("invite");
   const promoCode = g("code");
-  const back = (code: string) => redirect(`/signup?invite=${encodeURIComponent(token)}&code=${encodeURIComponent(promoCode)}&error=${code}`);
+  const claimToken = g("claim");
+  const back = (code: string) => redirect(`/signup?invite=${encodeURIComponent(token)}&code=${encodeURIComponent(promoCode)}${claimToken ? `&claim=${encodeURIComponent(claimToken)}` : ""}&error=${code}`);
   const invite = await validInvite(token);
-  if (!invite && !signupsOpen()) back("invite");
+  // A free-post pack link lets its business sign up even while sign-ups are invite-only.
+  const claim = !invite && claimToken ? await claimable(claimToken) : null;
+  if (!invite && !claim && !signupsOpen()) back("invite");
   const email = (invite?.email || g("email")).toLowerCase();
   const password = String(formData.get("password") ?? "");
   if (!/^\S+@\S+\.\S+$/.test(email)) back("email");
@@ -40,6 +44,7 @@ async function signUp(formData: FormData) {
   const existing = await findUserByEmail(email);
   let userId: string;
   let conversion = "";
+  let next = "/";
   if (existing) {
     // Joining a team with an account you already have: confirm it's you.
     if (invite?.kind !== "team" || !(await verifyPassword(password, existing.password_hash))) back("exists");
@@ -58,12 +63,17 @@ async function signUp(formData: FormData) {
     if (promoCode) await redeemPromo(ws.id, promoCode);
     await quietly(sendOnce(ws.id, "welcome", EMAILS.welcome(g("name")), userId));
     conversion = `registration_completed,trial_started|${ws.id}`;
+    // Signed up from their free posts: the brand kit and posts move into the new workspace.
+    if (claim) {
+      const brandId = await claimPack(claimToken, ws.id).catch((e) => { console.error("claim failed", e); return null; });
+      if (brandId) next = `/setup?brand=${brandId}&step=2`;
+    }
   }
   if (invite) await useInvite(invite.token);
   await startSession(userId);
   // Ads measurement: sent from the next page, and only if the visitor accepted marketing cookies.
   if (conversion) (await cookies()).set("bb_conv", conversion, { path: "/", maxAge: 600, sameSite: "lax", secure: true });
-  redirect("/");
+  redirect(next);
 }
 
 const ERRORS: Record<string, string> = {
@@ -76,14 +86,15 @@ const ERRORS: Record<string, string> = {
   many: "Too many new accounts from this connection today. Try again tomorrow, or contact us.",
 };
 
-export default async function SignUp({ searchParams }: { searchParams: Promise<{ invite?: string; error?: string; code?: string }> }) {
-  const { invite: token = "", error, code = "" } = await searchParams;
+export default async function SignUp({ searchParams }: { searchParams: Promise<{ invite?: string; error?: string; code?: string; claim?: string }> }) {
+  const { invite: token = "", error, code = "", claim: claimToken = "" } = await searchParams;
   const promo = code ? await findPromo(code) : null;
   const promoOk = promo && !promoProblem(promo);
   const invite = await validInvite(token);
   const team = invite?.kind === "team" && invite.workspace_id ? await getWorkspace(invite.workspace_id) : null;
+  const claim = !invite && claimToken ? await claimable(claimToken) : null;
 
-  if (!invite && !signupsOpen()) {
+  if (!invite && !claim && !signupsOpen()) {
     return (
       <AuthShell title={token ? "This invite link doesn't work" : "Buzzbite is invite-only for now"}
         lede={token ? "It has expired or was already used. Ask the person who sent it for a new one." : "We're opening to a small group first."}>
@@ -99,15 +110,17 @@ export default async function SignUp({ searchParams }: { searchParams: Promise<{
       lede={team ? "Create your account to work on this team's social media." : "Set up your brand in minutes. Your first posts are ready to approve today."}
       footer={<>Already have an account? <Link href="/login">Sign in</Link></>}>
       {!team && <ul className="auth-perks"><li>{promoOk && promo.kind === "trial" ? `${promo.trial_days} days free` : "14 days free"}</li><li>No card needed</li><li>Cancel any time</li></ul>}
+      {claim && <p className="notice" role="status">Your 3 posts for {claim.company || claim.domain} and your brand kit come with you.</p>}
       {!team && promoOk && <p className="notice" role="status">Code {promo.code} applied: {promo.kind === "trial" ? `a ${promo.trial_days}-day free trial` : `${promo.percent_off}% off ${promo.months ? `your first ${promo.months} month${promo.months === 1 ? "" : "s"}` : "your plan"} when you subscribe`}.</p>}
       <form action={signUp}>
         <input type="hidden" name="invite" value={token} />
+        {claim && <input type="hidden" name="claim" value={claimToken} />}
         <div className="auth-row">
-          <label className="field" htmlFor="name">Your name<input id="name" name="name" type="text" autoComplete="name" required autoFocus /></label>
-          {!team && <label className="field" htmlFor="business">Business name<input id="business" name="business" type="text" autoComplete="organization" /></label>}
+          <label className="field" htmlFor="name">Your name<input id="name" name="name" type="text" autoComplete="name" required autoFocus defaultValue={claim?.name || undefined} /></label>
+          {!team && <label className="field" htmlFor="business">Business name<input id="business" name="business" type="text" autoComplete="organization" defaultValue={claim?.company || undefined} /></label>}
         </div>
         <label className="field" htmlFor="email">Work email
-          <input id="email" name="email" type="email" autoComplete="email" required defaultValue={invite?.email || ""} readOnly={!!invite?.email} />
+          <input id="email" name="email" type="email" autoComplete="email" required defaultValue={invite?.email || claim?.email || ""} readOnly={!!invite?.email} />
         </label>
         <label className="field" htmlFor="password">Password<span className="hint">{PASSWORD_RULE}</span>
           <PasswordInput id="password" name="password" autoComplete="new-password" minLength={10} required />

@@ -303,3 +303,30 @@ alter table media add column if not exists credit jsonb;
 
 -- TikTok caption (older posts leave it empty and use the Instagram caption).
 alter table posts add column if not exists tiktok text not null default '';
+
+-- v23: free-post packs for prospects. Made in Buzzbite's own workspace from the prospect's website,
+-- shown on a private page (/p/<token>), and moved to their workspace when they sign up from it.
+create table if not exists prospects (
+  id uuid primary key default gen_random_uuid(),
+  token text not null unique,
+  lead_id uuid references leads(id) on delete set null,
+  email text not null,
+  name text not null default '',
+  company text not null default '',
+  website text not null default '',
+  domain text not null default '',
+  source text not null default '',      -- e.g. /accountants#free-posts, or admin
+  note text not null default '',
+  brand_id uuid references brands(id) on delete set null,
+  status text not null default 'new',   -- new | making | ready | sent | claimed | failed
+  error text,
+  created_at timestamptz not null default now(),
+  making_at timestamptz,
+  made_at timestamptz,
+  sent_at timestamptz,
+  viewed_at timestamptz,
+  claimed_at timestamptz,
+  claimed_workspace_id uuid references workspaces(id) on delete set null
+);
+create unique index if not exists prospects_domain on prospects (domain) where domain <> '';
+create index if not exists prospects_created on prospects (created_at desc);

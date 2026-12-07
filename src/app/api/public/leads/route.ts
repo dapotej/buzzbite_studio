@@ -1,7 +1,11 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { z } from "zod";
 import { insertLead } from "@/lib/db";
+import { DAILY_AUTO_PACKS, autoPacksToday, createProspect, makePack } from "@/lib/prospects";
 import { LIMITS, clientIp, limited, noteAttempt } from "@/lib/security";
+
+// A free-post pack takes a minute or two to make, after the reply has gone.
+export const maxDuration = 300;
 
 // Sign-ups from the Buzzbite website. Public: no session needed (see middleware).
 const ORIGINS = new Set(["https://buzzbite.io", "https://www.buzzbite.io"]);
@@ -34,11 +38,23 @@ export async function POST(req: Request) {
   const ipKey = `lead:ip:${await clientIp()}`;
   if (await limited([[ipKey, LIMITS.leadIp]])) return NextResponse.json({ error: "Too many sign-ups from here. Try again later." }, { status: 429, headers });
   await noteAttempt(ipKey);
+  let leadId: string;
   try {
-    await insertLead(lead);
+    leadId = await insertLead(lead);
   } catch (e) {
     console.error("lead insert failed", e);
     return NextResponse.json({ error: "Something went wrong. Try again in a moment." }, { status: 500, headers });
+  }
+  // Asked for free posts (e.g. on /accountants): start making their pack now.
+  if (lead.source.endsWith("#free-posts") && lead.handle) {
+    after(async () => {
+      try {
+        const { prospect, existed } = await createProspect({ email: lead.email, name: lead.name, company: lead.company, website: lead.handle, source: lead.source, leadId });
+        if (!existed && (await autoPacksToday()) < DAILY_AUTO_PACKS) await makePack(prospect.id);
+      } catch (e) {
+        console.error("free posts: could not start", e);
+      }
+    });
   }
   return NextResponse.json({ ok: true }, { headers });
 }

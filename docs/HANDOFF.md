@@ -32,6 +32,13 @@ Start here in a new session. No secrets are in this file; all keys live in Verce
    - TikTok requires per-post choices and consent. The Review box (`src/components/TikTokSettings.tsx`) reads the account's options from `/api/brands/[id]/social/tiktok` and saves `publishing.tiktok`. Without it, TikTok is skipped (`postTargets` in `src/lib/publish.ts`). A changed post clears it.
    - Step 2, not done: 9:16 versions of single-image posts, draft (Creator Inbox) mode, TikTok follower charts.
 
+## Free posts (branch claude/free-posts)
+
+- A website form whose source ends in `#free-posts` (the hero form on buzzbite.io/accountants) creates a prospect and makes a pack in the background: reads their site, builds a brand kit and 3 still posts, in Buzzbite's internal workspace (`src/lib/prospects.ts`). At most 25 automatic packs a day; one per website domain.
+- Admin → Free posts (`/admin/prospects`): add a prospect by hand, edit posts (normal review page), send the email, copy the link, see opened and signed-up. "I check first" (default) or "Send straight away".
+- The prospect's private page is `/p/<token>` (public, noindex). "Start my free trial" goes to `/signup?claim=<token>`, which works even while sign-ups are invite-only, and moves the brand and posts into the new workspace, then opens setup at step 2.
+- Needs the `prospects` table (db/schema.sql, v23) applied before deploying: `listBrands` reads it.
+
 ## Open items / next steps
 - **Remove the old Vercel Blob copies**: Admin → Settings → Media storage → Check storage → Remove. Blob files of posts approved but not yet posted are kept until they go out.
 - **Unsplash production access**: the demo limit is 50 searches an hour. Apply in the Unsplash dashboard with screenshots of the credit line in Review.

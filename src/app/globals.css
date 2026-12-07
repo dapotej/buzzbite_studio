@@ -780,3 +780,33 @@ table.leads th { font-size: 12px; text-transform: uppercase; letter-spacing: .04
   .adm-gallery-list { border-right: 0; border-bottom: 1px solid #E4E1EE; max-height: 260px; }
 }
 .work-progress { margin: 4px 0 2px; }
+
+/* Free-post pack page (/p/<token>): Buzzbite-branded, light, readable on phones. */
+.pack { min-height: 100vh; background: #F7F5FF; color: #17122A; }
+.pack-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px clamp(16px, 4vw, 40px); background: #0C0A14; }
+.pack-btn { background: #D6FF4F; border-color: #D6FF4F; color: #0C0A14; font-weight: 700; }
+.pack-btn:hover { filter: brightness(.96); }
+.pack-main { max-width: 1120px; margin: 0 auto; padding: clamp(28px, 5vw, 56px) clamp(16px, 4vw, 40px) 64px; display: flex; flex-direction: column; gap: 28px; }
+.pack-hero h1 { font: 800 clamp(30px, 4.4vw, 50px)/1.04 "Bricolage Grotesque", Inter, sans-serif; letter-spacing: -.02em; margin: 6px 0 12px; max-width: 820px; }
+.pack-kicker, .pack-label { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #5B26CF; margin: 0; }
+.pack-label { display: block; margin-bottom: 8px; color: #8E84AE; }
+.pack-lede { font-size: 18px; line-height: 1.55; color: #4A4366; max-width: 680px; margin: 0 0 8px; }
+.pack-kit { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 18px; background: #fff; border: 1px solid #E4DEF5; border-radius: 18px; padding: 20px 22px; align-items: start; }
+.pack-logo { max-height: 44px; max-width: 180px; object-fit: contain; display: block; }
+.pack-name { font-size: 20px; }
+.pack-swatches { display: flex; gap: 6px; }
+.pack-swatches span { width: 30px; height: 30px; border-radius: 8px; border: 1px solid rgba(0,0,0,.08); }
+.pack-posts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; align-items: start; }
+.pack-post { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.pack-post .thumb { border-radius: 14px; box-shadow: 0 14px 34px rgba(23,18,42,.14); }
+.pack-post figcaption { font-size: 14px; line-height: 1.55; color: #4A4366; white-space: pre-line; }
+.pack-slides { display: flex; align-items: center; justify-content: center; gap: 14px; font-size: 13px; font-weight: 600; color: #4A4366; }
+.pack-slides button { width: 34px; height: 34px; border-radius: 999px; border: 1px solid #E4DEF5; background: #fff; cursor: pointer; font-size: 15px; color: #17122A; }
+.pack-slides button:disabled { opacity: .35; cursor: default; }
+.pack-cta { display: flex; gap: 24px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: #0C0A14; color: #fff; border-radius: 22px; padding: clamp(22px, 4vw, 36px); }
+.pack-cta h2 { font: 800 clamp(24px, 3vw, 34px)/1.08 "Bricolage Grotesque", Inter, sans-serif; margin: 0 0 8px; }
+.pack-cta p { margin: 0; color: #CFC6EC; max-width: 620px; line-height: 1.55; }
+.pack-cta-go { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.pack-cta-go span { font-size: 13px; color: #A88BF0; }
+.pack-foot { font-size: 13px; color: #8E84AE; margin: 0; }
+@media (max-width: 860px) { .pack-posts { grid-template-columns: 1fr; max-width: 460px; } }
