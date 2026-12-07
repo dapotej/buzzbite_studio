@@ -578,3 +578,53 @@ export async function researchTrends(brand: BrandProfile, today: string) {
   report.items = report.items.map((i) => ({ ...i, sources: i.sources.filter((s) => sources.has(s.url)).slice(0, 4) }));
   return report;
 }
+
+// ---------- explainer scenes ----------
+/** How each explainer style draws, for the illustrator. */
+const SCENE_STYLES: Record<string, string> = {
+  bold: "Flat illustration with confident 5px dark outlines on every shape and hard offset shadows (a copy of the shape 10px down-right in the dark colour). Chunky, friendly shapes, the brand colours as solid fills, slightly rounded corners.",
+  clean: "Minimal, premium flat UI illustration: no outlines, soft greys (#F3F4F6, #E5E7EB, #9CA3AF) with the brand's main colour used sparingly on the one thing that matters. Generous space, rounded corners, thin 2px lines, a soft drop shadow via a blurred filter at most.",
+  tech: "Dark blueprint / terminal look on a near-black background: thin 1.5-2px lines in white at 20-40% opacity, monospace labels (font-family 'JetBrains Mono'), tables, code, wireframes, dimension lines and corner brackets, small caps labels like 'FIG. 01'. One glowing accent colour (the bright brand colour) for what matters. No solid light fills.",
+  paper: "Hand-drawn on paper: shapes with slightly wobbly strokes (draw lines as paths with small irregularities), marker-style fills that don't quite reach the edges, sticky notes, doodled arrows and circles, tape strips. Labels in a handwriting font (font-family 'Caveat'). Dark ink #1E1C1A plus the brand colours as marker colours.",
+  punch: "Big bold flat shapes that sit on a full brand-colour background: white and very light shapes with thick dark outlines, one contrasting pop colour, oversized numbers and objects, playful and loud.",
+};
+
+/**
+ * Draws one beat of an explainer as an SVG illustration of exactly what that line says (a seat map,
+ * a database table, an oven, a receipt...), in the brand's explainer style, split into steps that
+ * appear as the words are spoken.
+ */
+export async function drawExplainerScene(brand: BrandProfile, style: string, explainer: Explainer, index: number): Promise<string> {
+  const beat = explainer.beats[index];
+  const script = explainer.beats.map((b, i) => `${i === index ? "→ " : "  "}${i + 1}. ${b.voiceover}`).join("\n");
+  const c = brand.colors;
+  const out = await structured({
+    action: "draw explainer scene",
+    system: "You are a motion designer drawing one scene of a short vertical explainer video as SVG code. Each scene is a custom illustration of exactly what the voice is saying at that moment, the way a good explainer draws a plane's seat map when it talks about overbooking or a database table of scrambled passwords when it talks about hashing: specific objects, never generic icons in boxes.",
+    prompt: `Brand: ${brand.name}: ${brand.oneLiner}
+Colours: main ${c.primary}, dark ${c.dark}, light ${c.light}, supporting ${(c.supporting ?? []).join(", ") || "none"}.
+Fonts: headings '${brand.fonts.display || "Inter"}', text '${brand.fonts.body || "Inter"}'.
+
+The whole script (this scene is the one with the arrow):
+${script}
+
+This scene's line: "${beat.voiceover}"
+${beat.items.length ? `Things that could be shown: ${beat.items.map((i) => [i.text, i.sub].filter(Boolean).join(" - ")).join("; ")}` : ""}
+${beat.mockup?.lines?.length ? `If it's a screen: ${beat.mockup.title}: ${beat.mockup.lines.join("; ")}` : ""}
+
+Style: ${SCENE_STYLES[style] ?? SCENE_STYLES.bold}
+
+Draw ONE illustration as SVG:
+- <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 940">. The caption sits above it in the video, so put no headline or sentence in the scene.
+- Show the concrete thing the line is about, big and readable on a phone: one clear subject filling most of the frame, plus at most a couple of supporting details. Real objects, places, documents, screens, charts or diagrams that fit this business, not icons in cards.
+- Leave the background transparent (no full-frame rectangle); the video's own background shows through.
+- Put every element inside top-level groups <g data-step="0">, <g data-step="1">, up to <g data-step="3">. Step 0 is the main subject; later steps add details, labels, arrows, highlights or changes as the line goes on (for example seats filling up, a number appearing, a row lighting up, a stamp landing).
+- Any text: short labels only (1-5 words), at least 26px, in the fonts above. Numbers only if the line or the brand says them.
+- Plain SVG only: shapes, paths, text, gradients, clipPath and simple filters. No <image>, no <script>, no <foreignObject>, no external links, no CSS animation, no <style> imports.
+- Keep it under 14,000 characters.`,
+    schema: z.object({ svg: z.string() }),
+    effort: "medium",
+    maxTokens: 12000,
+  });
+  return out.svg;
+}

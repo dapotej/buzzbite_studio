@@ -26,6 +26,8 @@ export type LoadedBeat = {
   appear: number[];
   /** When the speech starts and ends within the beat. */
   speech: { start: number; end: number };
+  /** The beat's own drawn scene, split into layers that come in one step at a time. */
+  layers?: { img: HTMLImageElement; at: number }[];
 };
 export type LoadedExplainer = { beats: LoadedBeat[]; logo: HTMLImageElement | null; total: number; music?: AudioBuffer | null };
 export type ExplainerInput = { spec: PostSpec; brand: BrandProfile; logo: string | null };
@@ -160,7 +162,118 @@ export async function loadExplainerFonts(brand: BrandProfile): Promise<void> {
 export async function loadExplainer({ spec, brand, logo }: ExplainerInput): Promise<LoadedExplainer> {
   await loadExplainerFonts(brand);
   const [voices, logoImg, music] = await Promise.all([Promise.all(spec.explainer.beats.map((_, i) => loadAudio(spec.explainerAudio?.[i] ?? null))), loadImage(logo), loadAudio(spec.explainerMusic ?? null)]);
-  return { ...layoutExplainer(spec, voices, logoImg), music };
+  const ex = { ...layoutExplainer(spec, voices, logoImg), music };
+  await attachScenes(ex, spec, brand);
+  return ex;
+}
+
+/** Loads each beat's drawn scene (if it has one for its current line) as layers timed to the speech. */
+export async function attachScenes(ex: LoadedExplainer, spec: PostSpec, brand: BrandProfile): Promise<void> {
+  const scenes = spec.explainerScenes ?? [];
+  if (scenes.some(Boolean)) {
+    const fontCss = await embeddedFontCss(sceneFonts(brand)).catch(() => "");
+    await Promise.all(ex.beats.map(async (lb, i) => {
+      const scene = scenes[i];
+      if (!scene || scene.say !== lb.beat.voiceover || lb.beat.visual?.trim().toLowerCase() === "cta") return;
+      const layers = await sceneLayers(scene.svg, fontCss).catch(() => null);
+      if (!layers?.length) return;
+      // Step 0 is there from the start; each later step lands on a new phrase of the line.
+      const m = layers.length, c = lb.chunks;
+      lb.layers = layers.map((img, k) => ({
+        img,
+        at: k === 0 ? 0.08 : Math.max(0.3, (c.length > 1 ? c[Math.min(c.length - 1, Math.round((k * c.length) / m))] : lb.speech.start + ((lb.speech.end - lb.speech.start) * k) / m) - 0.05),
+      }));
+    }));
+  }
+}
+
+// ---------- drawn scenes ----------
+function sceneFonts(brand: BrandProfile): string[] {
+  const style = explainerStyleOf(brand);
+  return [...new Set([brand.fonts.display, brand.fonts.body, style === "tech" ? "JetBrains Mono" : style === "paper" ? "Caveat" : ""].filter(Boolean))];
+}
+
+const fontCssCache = new Map<string, Promise<string>>();
+/**
+ * An SVG drawn as an image can't see the page's fonts, so each scene carries its fonts inside it:
+ * the Google Fonts CSS with the font files turned into data URLs (Latin only, to keep it small).
+ */
+function embeddedFontCss(families: string[]): Promise<string> {
+  const key = families.join("|");
+  if (!fontCssCache.has(key)) fontCssCache.set(key, (async () => {
+    const parts = await Promise.all(families.map(async (f) => {
+      const css = await (await fetch(`https://fonts.googleapis.com/css2?family=${encodeURIComponent(f)}:wght@400;600;700;800&display=swap`)).text();
+      const blocks = css.split(/(?=\/\* )/).filter((b) => b.includes("@font-face"));
+      const latin = blocks.filter((b) => b.startsWith("/* latin */"));
+      const keep = (latin.length ? latin : blocks).join("\n");
+      const urls = [...new Set([...keep.matchAll(/url\((https:[^)]+)\)/g)].map((m) => m[1]))];
+      const data = await Promise.all(urls.map(async (u) => {
+        const blob = await (await fetch(u)).blob();
+        return new Promise<string>((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = bad; r.readAsDataURL(blob); });
+      }));
+      return urls.reduce((out, u, i) => out.split(u).join(data[i]), keep);
+    }).map((p) => p.catch(() => "")));
+    return parts.join("\n");
+  })());
+  return fontCssCache.get(key)!;
+}
+
+/** Splits a scene into one image per data-step group (in step order), each with the shared defs and fonts. */
+async function sceneLayers(svg: string, fontCss: string): Promise<HTMLImageElement[]> {
+  const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
+  const root = doc.documentElement;
+  if (root.nodeName !== "svg" || doc.getElementsByTagName("parsererror").length) return [];
+  const shared: Element[] = [];
+  const steps = new Map<number, Element[]>();
+  for (const el of Array.from(root.children)) {
+    const name = el.nodeName.toLowerCase();
+    if (name === "defs" || name === "style") { shared.push(el); continue; }
+    const n = Math.max(0, Math.min(6, parseInt(el.getAttribute("data-step") ?? "0", 10) || 0));
+    steps.set(n, [...(steps.get(n) ?? []), el]);
+  }
+  const order = [...steps.keys()].sort((a, b) => a - b);
+  const ser = new XMLSerializer();
+  const imgs = await Promise.all(order.map((n) => {
+    const layer = root.cloneNode(false) as Element;
+    layer.setAttribute("width", "1080"); layer.setAttribute("height", "940");
+    if (!layer.getAttribute("viewBox")) layer.setAttribute("viewBox", "0 0 1080 940");
+    if (fontCss) { const st = doc.createElementNS("http://www.w3.org/2000/svg", "style"); st.textContent = fontCss; layer.appendChild(st); }
+    for (const el of shared) layer.appendChild(el.cloneNode(true));
+    for (const el of steps.get(n)!) layer.appendChild(el.cloneNode(true));
+    return loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(ser.serializeToString(layer))}`);
+  }));
+  return imgs.filter((i): i is HTMLImageElement => !!i);
+}
+
+/** Draws a beat's scene: each layer comes in with the style's own motion when its phrase is said. */
+function drawScene(ctx: CanvasRenderingContext2D, layers: NonNullable<LoadedBeat["layers"]>, t: number, th: Theme) {
+  const h = BOTTOM - TOP + 20, w = (h * 1080) / 940, x = (EX_W - w) / 2, y = TOP - 10;
+  for (const [k, { img, at }] of layers.entries()) {
+    const raw = prog(t, at, k === 0 ? 0.55 : 0.45);
+    if (raw <= 0) continue;
+    ctx.save();
+    if (th.style === "tech") {
+      // Wipes in from the left, like a screen drawing itself.
+      const p = easeOut(raw);
+      ctx.beginPath(); ctx.rect(x, y, w * p, h); ctx.clip();
+      ctx.globalAlpha *= clamp(raw * 2);
+    } else if (th.style === "clean") {
+      const p = easeOut(raw);
+      ctx.globalAlpha *= p;
+      ctx.translate(0, (1 - p) * 40);
+    } else {
+      // Pops in from its middle (overshooting for bold and punch), paper with a little wobble.
+      const p = th.pop(raw);
+      const s = 0.82 + 0.18 * p;
+      ctx.globalAlpha *= clamp(raw * 2.2);
+      ctx.translate(EX_W / 2, y + h / 2);
+      if (th.style === "paper") ctx.rotate((1 - p) * (k % 2 ? 0.05 : -0.05));
+      ctx.scale(s, s);
+      ctx.translate(-EX_W / 2, -(y + h / 2));
+    }
+    ctx.drawImage(img, x, y, w, h);
+    ctx.restore();
+  }
 }
 
 // ---------- helpers ----------
@@ -382,7 +495,8 @@ export function drawExplainerFrame(ctx: CanvasRenderingContext2D, ex: LoadedExpl
   ctx.globalAlpha = out;
   const cy = (TOP + BOTTOM) / 2;
   ctx.translate(EX_W / 2, cy); ctx.scale(push + punch, push + punch); ctx.translate(-EX_W / 2, -cy);
-  drawVisual(ctx, at.b, at.local, th, brand);
+  if (at.b.layers?.length) drawScene(ctx, at.b.layers, at.local, th);
+  else drawVisual(ctx, at.b, at.local, th, brand);
   ctx.restore();
 
   drawCaption(ctx, at.b, at.local, th, hasBar ? 440 : 360);

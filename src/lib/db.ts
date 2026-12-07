@@ -324,6 +324,10 @@ export async function setReelPart(postId: string, part: { scene: number; key: "i
   await client()`update posts set spec = jsonb_set(spec, ${path}::text[], to_jsonb(${url}::text), true), updated_at = now()
     where id = ${postId} and spec->'reel' is not null and spec->'reel' <> 'null'::jsonb`;
 }
+/** Stores an explainer's scene illustrations (without touching the voice lines being saved alongside). */
+export async function setExplainerScenes(postId: string, scenes: ({ say: string; svg: string } | null)[]): Promise<void> {
+  await client()`update posts set spec = jsonb_set(spec, '{explainerScenes}', ${JSON.stringify(scenes)}::jsonb, true), updated_at = now() where id = ${postId}`;
+}
 /** Stores one beat's voice line on an explainer (the array is set up when its voices are queued). */
 export async function setExplainerAudio(postId: string, beat: number, url: string): Promise<void> {
   await client()`update posts set spec = jsonb_set(spec, ${["explainerAudio", String(beat)]}::text[], to_jsonb(${url}::text), false), updated_at = now()

@@ -3,7 +3,7 @@ import { getBrand, getPost } from "@/lib/db";
 import { handle, notFound } from "@/lib/http";
 import { retryMedia } from "@/lib/pipeline";
 
-export const maxDuration = 60;
+export const maxDuration = 300; // explainer scenes are drawn after the response
 
 /** Tries again to make the photo (or the video clip) a post is missing. */
 export const POST = handle(async (_req: Request, ctx: { params: Promise<{ id: string }> }) => {

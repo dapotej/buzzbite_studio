@@ -1,7 +1,9 @@
 import "server-only";
-import { countPendingMedia, getPost, insertMedia, setExplainerAudio, setExplainerMusic, updatePost } from "./db";
+import { after } from "next/server";
+import { drawExplainerScene } from "./ai";
+import { countPendingMedia, getPost, insertMedia, setExplainerAudio, setExplainerMusic, setExplainerScenes, updatePost } from "./db";
 import { VOICE_MODEL, describeFalError, queueMusic, queueVoice } from "./media";
-import { explainerReady, type Brand, type Post, type PostSpec } from "./types";
+import { explainerReady, videoStyleFor, type Brand, type Post, type PostSpec } from "./types";
 
 // Explainers: animated cards, numbers and drawn product screens over a voice-over. The only paid part
 // is one voice line per beat; the animation is drawn and recorded to MP4 in the browser.
@@ -16,7 +18,16 @@ export async function startExplainerMedia(brand: Brand, post: Post, previous?: P
   const oldAudio = previous?.explainerAudio ?? post.spec.explainerAudio ?? [];
   const audio = beats.map((b, i) => (oldBeats[i]?.voiceover === b.voiceover ? oldAudio[i] ?? null : null));
   const music = previous?.explainerMusic ?? post.spec.explainerMusic ?? null;
-  const spec: PostSpec = { ...post.spec, explainer: { ...post.spec.explainer, beats }, explainerAudio: audio, explainerMusic: music };
+  // A beat keeps its illustration while its line is unchanged.
+  const oldScenes = previous?.explainerScenes ?? post.spec.explainerScenes ?? [];
+  const scenes = beats.map((b) => oldScenes.find((x) => x?.say === b.voiceover) ?? null);
+  const spec: PostSpec = { ...post.spec, explainer: { ...post.spec.explainer, beats }, explainerAudio: audio, explainerMusic: music, explainerScenes: scenes };
+  // The illustrations are drawn after the response, while the voices are made; until they land the
+  // video shows the style's built-in cards.
+  if (scenes.some((x) => !x)) {
+    try { after(() => drawScenes(brand, post.id)); }
+    catch { void drawScenes(brand, post.id).catch((e) => console.error("explainer scenes failed:", e)); } // outside a request (e.g. in a background job)
+  }
 
   const problems: string[] = [];
   let queued = 0;
@@ -44,6 +55,50 @@ export async function startExplainerMedia(brand: Brand, post: Post, previous?: P
   }
   if (queued) return (await updatePost(post.id, { spec, status: "making", issue: problems[0] ?? null }))!;
   return (await updatePost(post.id, { spec, status: "review", issue: problems[0] ?? (explainerReady(spec) ? null : "Some voice lines are missing. Try again.") }))!;
+}
+
+/** Draws the missing scene illustrations of an explainer (a few at a time) and saves them. */
+export async function drawScenes(brand: Brand, postId: string): Promise<void> {
+  const post = await getPost(postId);
+  if (!post || post.spec.template !== "explainer") return;
+  const beats = post.spec.explainer.beats;
+  const style = videoStyleFor(brand.profile.look);
+  const scenes = beats.map((b) => (post.spec.explainerScenes ?? []).find((x) => x?.say === b.voiceover) ?? null);
+  const todo = beats.map((_, i) => i).filter((i) => !scenes[i] && (beats[i].visual || "").trim().toLowerCase() !== "cta");
+  for (let k = 0; k < todo.length; k += 4) {
+    await Promise.all(todo.slice(k, k + 4).map(async (i) => {
+      try {
+        const svg = cleanSvg(await drawExplainerScene(brand.profile, style, post.spec.explainer, i));
+        if (svg) scenes[i] = { say: beats[i].voiceover, svg };
+      } catch (e) {
+        console.error("explainer scene failed:", e instanceof Error ? e.message : e);
+      }
+    }));
+  }
+  // Only save if the script hasn't changed while drawing.
+  const latest = await getPost(postId);
+  if (!latest || latest.spec.explainer.beats.map((b) => b.voiceover).join("|") !== beats.map((b) => b.voiceover).join("|")) return;
+  await setExplainerScenes(postId, scenes);
+}
+
+/**
+ * Keeps an SVG to plain drawing: no scripts, event handlers, foreign content, embedded images or
+ * outside links. (It is only ever drawn as an image, where none of these would run, but it is
+ * stored and so kept clean.)
+ */
+export function cleanSvg(svg: string): string | null {
+  let s = svg.trim().replace(/^```(?:svg|xml)?\s*|```$/g, "").trim();
+  const start = s.indexOf("<svg"), end = s.lastIndexOf("</svg>");
+  if (start < 0 || end < 0 || s.length > 40000) return null;
+  s = s.slice(start, end + 6)
+    .replace(/<script[\s\S]*?<\/script\s*>/gi, "")
+    .replace(/<foreignObject[\s\S]*?<\/foreignObject\s*>/gi, "")
+    .replace(/<(image|iframe|embed|object|a|use)\b[^>]*\/?>(?:[\s\S]*?<\/\1\s*>)?/gi, "")
+    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*')/gi, "")
+    .replace(/\s(?:xlink:)?href\s*=\s*("(?!#)[^"]*"|'(?!#)[^']*')/gi, "")
+    .replace(/@import[^;]*;?/gi, "")
+    .replace(/url\(\s*['"]?(?!#)[^)]*\)/gi, "none");
+  return /data-step/.test(s) ? s : null;
 }
 
 type Outcome = { state: "done"; url: string } | { state: "failed"; error: string } | { state: "pending" };
