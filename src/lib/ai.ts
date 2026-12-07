@@ -193,6 +193,23 @@ export async function describeUpload(brand: BrandProfile, imageUrl: string, kind
   return out.description.trim().slice(0, 300);
 }
 
+/**
+ * Picks the photos a UGC-style video cuts away to: the ones that show what the script talks about,
+ * in the order they come up. Returns their indexes (0-based), at most `max`.
+ */
+export async function pickCutaways(brand: BrandProfile, script: string, photos: { url: string; note: string }[], max: number): Promise<number[]> {
+  const out = await structured({
+    action: "pick cut-aways",
+    system: "You edit short talking-to-camera videos for a business. While the person talks, the video cuts away to the business's own photos for a couple of seconds, the way people do in their own phone videos. Pick the photos that show what is being said at that moment.",
+    prompt: `Business: ${brand.name}: ${brand.oneLiner}\n\nWhat the person says:\n"${script}"\n\nThe photos, in order:\n${photos.map((p, i) => `Photo ${i + 1}${p.note ? `: ${p.note}` : ""}`).join("\n")}\n\nPick up to ${max} photos that best show what the script talks about, listed in the order they fit the script. Prefer photos of the exact thing being described (a screen, product, place or step that is mentioned). Leave out photos that don't fit what is said. Answer with photo numbers.`,
+    schema: z.object({ photos: z.array(z.number().int()) }),
+    images: photos.map((p) => p.url),
+    effort: "low",
+    maxTokens: 2000,
+  });
+  return [...new Set(out.photos.map((n) => n - 1).filter((i) => i >= 0 && i < photos.length))].slice(0, max);
+}
+
 // What performs in paid social, from Meta's and LinkedIn's creative guidance and direct-response practice.
 const AD_RULES = `You write paid social ads (Facebook, Instagram, LinkedIn) for a small business. Ads are judged on results, so follow what performs:
 

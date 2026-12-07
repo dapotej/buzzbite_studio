@@ -3,6 +3,7 @@ import { countPendingMedia, getPost, hasPendingMedia, insertMedia, listMedia, se
 import { LimitError, assertReelAllowed, assertTalkAllowed } from "./limits";
 import { describeFalError, queueClonedVoice, queueMusic, queueReferenceImage, queueTalk, queueVideo, queueVoice } from "./media";
 import { queuePhoto } from "./pipeline";
+import { pickCutaways } from "./ai";
 import { reelReady, type Brand, type Post, type PostSpec, type Presenter, type ReelAssets } from "./types";
 
 // Reels: per scene a vertical photo, animated into a clip, plus a voice-over line;
@@ -139,15 +140,24 @@ const outfitFor = (seed: string) => OUTFITS[[...seed].reduce((n, c) => (n * 31 +
 
 /**
  * Photos to cut away to while the presenter talks, as a person editing their own video would:
- * the brand's product photos (whatever the presenter is holding: a cut-away to the product always
- * fits), then the brand's own uploads. Rotated by post so videos don't all cut to the same photos.
+ * from the brand's product photos and its own uploads, Claude picks the ones that show what the
+ * script talks about. If that fails, product photos then uploads, rotated by post.
  */
 async function brollFor(brand: Brand, post: Post): Promise<string[]> {
-  const n = [...post.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 3);
-  const turn = <T,>(xs: T[]) => (xs.length ? [...xs.slice(n % xs.length), ...xs.slice(0, n % xs.length)] : []);
-  const refs = turn(brand.settings.references.map((r) => r.url));
-  const uploads = (await listMedia(brand.id)).filter((m) => m.kind === "image" && m.source === "upload" && m.status === "ready" && m.url && m.role !== "presenter:look").map((m) => m.url!);
-  return [...new Set([...refs, ...turn(uploads)])].slice(0, 2);
+  const uploads = (await listMedia(brand.id)).filter((m) => m.kind === "image" && m.source === "upload" && m.status === "ready" && m.url && m.role !== "presenter:look");
+  const photos = [
+    ...brand.settings.references.map((r) => ({ url: r.url, note: r.note ? `product photo: ${r.note}` : "product photo" })),
+    ...uploads.map((m) => ({ url: m.url!, note: m.description ?? "" })),
+  ].filter((x, i, all) => all.findIndex((y) => y.url === x.url) === i).slice(0, 12);
+  if (photos.length <= 2) return photos.map((x) => x.url);
+  const script = post.spec.scenes[0]?.voiceover ?? "";
+  try {
+    return (await pickCutaways(brand.profile, script, photos, 2)).map((i) => photos[i].url);
+  } catch (e) {
+    console.error("pick cut-aways failed:", e instanceof Error ? e.message : e);
+    const n = [...post.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 3);
+    return [photos[n % photos.length], photos[(n + 1) % photos.length]].map((x) => x.url);
+  }
 }
 
 /**
@@ -177,14 +187,19 @@ async function startTalkMedia(brand: Brand, post: Post, previous?: PostSpec): Pr
   if (!p) return (await updatePost(post.id, { status: "review", issue: "UGC-style videos need an avatar. Add one in the Brand kit (Avatars), then press Try again." }))!;
   const scene = post.spec.scenes[0];
   if (!scene?.voiceover.trim()) return (await updatePost(post.id, { status: "review", issue: "This UGC-style video has no script yet. Ask for a change, e.g. \"write the script\"." }))!;
-  const was = (previous?.reel ?? post.spec.reel)?.scenes[0];
+  const oldReel = previous?.reel ?? post.spec.reel;
+  const was = oldReel?.scenes[0];
   const prev = (previous ?? post.spec).scenes[0];
-  const sameFrame = !!prev && prev.imagePrompt === scene.imagePrompt;
-  const sameVoice = !!prev && prev.voiceover === scene.voiceover;
+  // The frame and voice belong to one avatar: made with another one (or unknown when the brand
+  // has several), they are made again.
+  const samePerson = oldReel?.presenter ? oldReel.presenter === p.id : brand.presenters.length <= 1;
+  const sameFrame = samePerson && !!prev && prev.imagePrompt === scene.imagePrompt;
+  const sameVoice = samePerson && !!prev && prev.voiceover === scene.voiceover;
   const assets: ReelAssets = {
     scenes: [{ image: sameFrame ? was?.image ?? null : null, voice: sameVoice ? was?.voice ?? null : null, clip: sameFrame && sameVoice ? was?.clip ?? null : null }],
     music: null,
     broll: await brollFor(brand, post),
+    presenter: p.id,
   };
   const spec = { ...post.spec, scenes: [scene], music: "", reel: assets };
   if (assets.scenes[0].clip) return (await updatePost(post.id, { spec, status: "review", issue: null }))!;

@@ -306,6 +306,8 @@ export const ReelAssetsSchema = z.object({
   music: z.string().nullable(),
   /** UGC-style videos: the brand's own photos to cut away to while the presenter talks. */
   broll: z.array(z.string()).optional(),
+  /** UGC-style videos: the avatar (presenter id) the frame and voice were made with. */
+  presenter: z.string().optional(),
 });
 export type ReelAssets = z.infer<typeof ReelAssetsSchema>;
 export const StoredPostSpecSchema = PostSpecSchema.extend({
