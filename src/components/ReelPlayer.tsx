@@ -109,7 +109,7 @@ export function ReelPlayer({ spec, brand, logo }: { spec: PostSpec; brand: Brand
             <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor" /></svg>
           </button>
         )}
-        {state === "paused" && <button type="button" className="reel-again" onClick={restart}>Start again</button>}
+        {state === "paused" && <button type="button" className="reel-again" onClick={restart} aria-label="Start again" title="Start again"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>}
       </div>
       <div className="reel-bar" aria-hidden="true"><div style={{ width: `${progress * 100}%` }} /></div>
     </div>
