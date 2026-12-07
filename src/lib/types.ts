@@ -24,6 +24,7 @@ export const LOOK_OPTIONS = {
   labels: { solid: "Solid tags", outline: "Outlined tags", plain: "Plain text" },
   logo: { bottom: "Bottom", top: "Top" },
   spacing: { bold: "Big and bold", airy: "Smaller, airier" },
+  video: { bold: "Bold cards", clean: "Clean and minimal", tech: "Dark tech", paper: "Paper and marker", punch: "Brand-colour punch" },
 } as const;
 type Opt<K extends keyof typeof LOOK_OPTIONS> = keyof (typeof LOOK_OPTIONS)[K];
 const opt = <K extends keyof typeof LOOK_OPTIONS>(k: K, d: string) =>
@@ -41,10 +42,23 @@ export const LookSchema = z.object({
   labels: opt("labels", "Style of small labels and kickers."),
   logo: opt("logo", "Where the logo sits."),
   spacing: opt("spacing", "Overall scale: big and bold, or smaller type with more space."),
+  video: opt("video", "The motion style of explainer videos. bold: outlined cards with hard shadows (friendly, punchy). clean: white, soft shadows, lots of space (premium, calm). tech: near-black with a fine grid, thin lines and monospace labels (software, finance, technical). paper: grid paper, marker highlights, cards taped on askew (playful, craft, food, education). punch: the brand colour fills the screen with white cards (loud, youthful, retail). Pick what suits the brand, not the most common.").optional(),
   templates: z.array(z.enum(TEMPLATE_IDS)).describe("4-8 post designs this brand leans on most, best first. Others are still used now and then."),
   headlines: z.string().describe("How this brand writes headlines, in one or two sentences: structure, tone, length, whether to use questions, numbers, wordplay or a highlighted phrase."),
 });
 export type Look = z.infer<typeof LookSchema>;
+
+export type VideoStyle = keyof (typeof LOOK_OPTIONS)["video"];
+/** The explainer style for a look: the one picked, else the one that suits the rest of the look. */
+export function videoStyleFor(look: Partial<Look> | null | undefined): VideoStyle {
+  if (look?.video) return look.video;
+  if (!look) return "bold";
+  if (look.surface === "dark") return "tech";
+  if (look.surface === "colour") return "punch";
+  if (look.type === "editorial" || look.type === "light" || look.spacing === "airy") return "clean";
+  if (look.texture === "grain" || look.texture === "lines" || look.labels === "outline") return "paper";
+  return "bold";
+}
 
 /** The look brands had before looks existed. New brands get one chosen for them. */
 export const DEFAULT_LOOK: Look = {

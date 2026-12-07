@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { logoToDataUrl, whiteVersion } from "./logo";
 import { ScaledPost } from "./PostThumb";
-import { LOOK_OPTIONS, PLATFORM_NAMES, PLATFORMS, TEMPLATES, TEMPLATE_IDS, type Brand, type BrandProfile, type Look, type TemplateId, type Platform, type PostSpec, type ProductReference, type SocialAccount, VOICES } from "@/lib/types";
+import { LOOK_OPTIONS, videoStyleFor, PLATFORM_NAMES, PLATFORMS, TEMPLATES, TEMPLATE_IDS, type Brand, type BrandProfile, type Look, type TemplateId, type Platform, type PostSpec, type ProductReference, type SocialAccount, VOICES } from "@/lib/types";
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const lines = (s: string) => s.split("\n").map((l) => l.trim()).filter(Boolean);
@@ -20,17 +20,17 @@ const SAMPLE: PostSpec = {
 
 const LOOK_LABELS: Record<keyof typeof LOOK_OPTIONS, string> = {
   type: "Headline type", emphasis: "Key words", corners: "Corners", align: "Alignment", photo: "Photos", surface: "Background",
-  texture: "Background texture", labels: "Labels", logo: "Logo", spacing: "Scale",
+  texture: "Background texture", labels: "Labels", logo: "Logo", spacing: "Scale", video: "Explainer video style",
 };
 
 /** Ready-made styles. Each keeps the brand's colours, fonts, favourite designs and headline habits. */
 const STYLES: { name: string; look: Partial<Look> }[] = [
-  { name: "Classic bold", look: { type: "heavy", emphasis: "classic", corners: "soft", align: "left", photo: "natural", surface: "mixed", texture: "grid", labels: "solid", logo: "bottom", spacing: "bold" } },
-  { name: "Creator pop", look: { type: "heavy", emphasis: "highlight", corners: "round", align: "center", photo: "warm", surface: "mixed", texture: "dots", labels: "solid", logo: "bottom", spacing: "bold" } },
-  { name: "Editorial calm", look: { type: "editorial", emphasis: "italic", corners: "sharp", align: "left", photo: "natural", surface: "light", texture: "none", labels: "plain", logo: "top", spacing: "airy" } },
-  { name: "Night signal", look: { type: "caps", emphasis: "color", corners: "sharp", align: "left", photo: "vivid", surface: "dark", texture: "lines", labels: "outline", logo: "top", spacing: "bold" } },
-  { name: "Soft and warm", look: { type: "light", emphasis: "underline", corners: "round", align: "center", photo: "warm", surface: "mixed", texture: "grain", labels: "outline", logo: "bottom", spacing: "airy" } },
-  { name: "Bold blocks", look: { type: "caps", emphasis: "highlight", corners: "sharp", align: "left", photo: "duotone", surface: "colour", texture: "none", labels: "solid", logo: "bottom", spacing: "bold" } },
+  { name: "Classic bold", look: { type: "heavy", emphasis: "classic", corners: "soft", align: "left", photo: "natural", surface: "mixed", texture: "grid", labels: "solid", logo: "bottom", spacing: "bold", video: "bold" } },
+  { name: "Creator pop", look: { type: "heavy", emphasis: "highlight", corners: "round", align: "center", photo: "warm", surface: "mixed", texture: "dots", labels: "solid", logo: "bottom", spacing: "bold", video: "paper" } },
+  { name: "Editorial calm", look: { type: "editorial", emphasis: "italic", corners: "sharp", align: "left", photo: "natural", surface: "light", texture: "none", labels: "plain", logo: "top", spacing: "airy", video: "clean" } },
+  { name: "Night signal", look: { type: "caps", emphasis: "color", corners: "sharp", align: "left", photo: "vivid", surface: "dark", texture: "lines", labels: "outline", logo: "top", spacing: "bold", video: "tech" } },
+  { name: "Soft and warm", look: { type: "light", emphasis: "underline", corners: "round", align: "center", photo: "warm", surface: "mixed", texture: "grain", labels: "outline", logo: "bottom", spacing: "airy", video: "paper" } },
+  { name: "Bold blocks", look: { type: "caps", emphasis: "highlight", corners: "sharp", align: "left", photo: "duotone", surface: "colour", texture: "none", labels: "solid", logo: "bottom", spacing: "bold", video: "punch" } },
 ];
 const SAMPLE_STYLE: PostSpec = { ...SAMPLE, template: "statement", theme: "light", kicker: "Tip", headline: "Post less. Say *more*.", sub: "One good idea a day beats five rushed ones." };
 const SAMPLE_NOTE: PostSpec = { ...SAMPLE, template: "note", theme: "accent", headline: "This week", items: [{ title: "Approve posts", detail: "" }, { title: "Reply to comments", detail: "" }, { title: "That's it", detail: "" }] };
@@ -87,7 +87,7 @@ function FineTune({ look, onChange }: { look: Look; onChange: (l: Look) => void 
       <div className="look-grid">
         {(Object.keys(LOOK_OPTIONS) as (keyof typeof LOOK_OPTIONS)[]).map((k) => (
           <label className="field" key={k}>{LOOK_LABELS[k]}
-            <select value={look[k]} onChange={(e) => onChange({ ...look, [k]: e.target.value })}>
+            <select value={k === "video" ? videoStyleFor(look) : look[k]} onChange={(e) => onChange({ ...look, [k]: e.target.value })}>
               {Object.entries(LOOK_OPTIONS[k]).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
             </select>
           </label>

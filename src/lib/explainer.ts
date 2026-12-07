@@ -2,7 +2,7 @@
 import { recordCanvas } from "./canvasVideo";
 import { ensureFonts } from "./export";
 import { drawIcon } from "./icons";
-import type { BrandProfile, PostSpec } from "./types";
+import { videoStyleFor, type BrandProfile, type PostSpec, type VideoStyle } from "./types";
 
 // Explainers are drawn on a 1080×1920 canvas: the voice-over written out word by word along the top
 // (key words highlighted), an optional chapter bar, and animated cards, numbers, checklists and
@@ -145,10 +145,21 @@ export function layoutExplainer(spec: PostSpec, voices: (AudioBuffer | null)[], 
   return { beats, logo, total: t + END_CARD };
 }
 
+/**
+ * Loads the brand's fonts and the style's extra font. A canvas doesn't ask for fonts as it draws,
+ * so each is loaded by name (with a time limit, so a slow font never holds the video up).
+ */
+export async function loadExplainerFonts(brand: BrandProfile): Promise<void> {
+  const style = explainerStyleOf(brand);
+  const families = [brand.fonts.display, brand.fonts.body, style === "tech" ? "JetBrains Mono" : style === "paper" ? "Caveat" : ""].filter(Boolean);
+  ensureFonts(families);
+  const load = Promise.all(families.flatMap((f) => [600, 700].map((w) => document.fonts.load(`${w} 40px "${f}"`).catch(() => [])))).then(() => document.fonts.ready);
+  await Promise.race([load, new Promise((r) => setTimeout(r, 4000))]);
+}
+
 export async function loadExplainer({ spec, brand, logo }: ExplainerInput): Promise<LoadedExplainer> {
-  ensureFonts([brand.fonts.display, brand.fonts.body]);
+  await loadExplainerFonts(brand);
   const [voices, logoImg, music] = await Promise.all([Promise.all(spec.explainer.beats.map((_, i) => loadAudio(spec.explainerAudio?.[i] ?? null))), loadImage(logo), loadAudio(spec.explainerMusic ?? null)]);
-  await document.fonts.ready;
   return { ...layoutExplainer(spec, voices, logoImg), music };
 }
 
@@ -167,14 +178,108 @@ function lum(hex: string) {
 const inkOn = (bg: string) => (lum(bg) > 0.42 ? "#111111" : "#FFFFFF");
 const hex = (c: string | undefined, fallback: string) => (c && /^#[0-9a-f]{6}$/i.test(c) ? c : fallback);
 
-type Theme = { primary: string; dark: string; paper: string; colours: string[]; display: string; body: string };
+/**
+ * Explainer styles: each is a whole motion-design language (background, cards, captions, motion),
+ * and the brand's own look (emphasis, corners, type, colours, fonts) is layered on top, so two
+ * brands' explainers never look alike.
+ */
+export type ExplainerStyleId = VideoStyle;
+type CardKind = "hard" | "soft" | "line" | "paper";
+type Caption = "box" | "colour" | "underline" | "italic" | "marker" | "plain";
+type Theme = {
+  style: ExplainerStyleId;
+  primary: string;
+  /** Highlights, ticks and the progress bar: stands out on the background. */
+  accent: string;
+  /** Text on the background. */
+  dark: string;
+  /** Card outlines and hard shadows. */
+  line: string;
+  /** The background. */
+  paper: string;
+  /** Plain card fill. */
+  surface: string;
+  /** The featured card (first stat, quote, call to action). */
+  hero: string;
+  /** The tile behind a card's icon, and the icon's colour. */
+  iconBox: string; iconInk: string;
+  /** Card fills for a row of cards. */
+  colours: string[];
+  /** The phone's body, and the end card's background. */
+  frame: string; end: string;
+  display: string; body: string;
+  /** Small labels (chapters, stat labels): monospace in the tech style. */
+  label: string;
+  /** Card subtitles: handwritten in the paper style. */
+  note: string;
+  card: CardKind; caption: Caption;
+  /** Corner radius multiplier (the brand's corners). */
+  round: number;
+  /** Caption weight and case (the brand's type). */
+  weight: number; caps: boolean;
+  /** Captions centred, or left-aligned (the brand's alignment). */
+  align: "left" | "center";
+  /** How things land: a springy overshoot or a smooth glide. */
+  pop: (x: number) => number;
+  /** Cards sit slightly askew (paper). */
+  tilt: number;
+};
+
+const mix = (a: string, b: string, f: number) => {
+  const p = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [x, y] = [p(a), p(b)];
+  return "#" + x.map((c, i) => Math.round(c + (y[i] - c) * f).toString(16).padStart(2, "0")).join("");
+};
+
+/** The style a brand's explainers use: the one it picked, else one that suits its look. */
+export const explainerStyleOf = (brand: BrandProfile): ExplainerStyleId => videoStyleFor(brand.look);
+
 function themeOf(brand: BrandProfile): Theme {
+  const style = explainerStyleOf(brand);
+  const look = brand.look;
   const primary = hex(brand.colors.primary, "#FF5A36");
   const dark = lum(hex(brand.colors.dark, "#111111")) < 0.2 ? hex(brand.colors.dark, "#111111") : "#111111";
   const light = hex(brand.colors.light, "#F6F2EA");
   const paper = lum(light) > 0.7 ? light : "#F6F2EA";
   const support = (brand.colors.supporting ?? []).map((c) => hex(c, "")).filter((c) => c && Math.abs(lum(c) - lum(paper)) > 0.08);
-  return { primary, dark, paper, colours: [primary, ...support, "#FFD23F", "#3EC1F3", "#7BD389"].slice(0, 4), display: brand.fonts.display || "Inter", body: brand.fonts.body || brand.fonts.display || "Inter" };
+  const display = brand.fonts.display || "Inter", body = brand.fonts.body || brand.fonts.display || "Inter";
+  const emphasis = look?.emphasis ?? "classic";
+  const caption: Caption = emphasis === "color" ? "colour" : emphasis === "underline" ? "underline" : emphasis === "italic" ? "italic" : emphasis === "none" ? "plain" : style === "paper" ? "marker" : "box";
+  const base = {
+    style, primary, display, body, label: body, note: body, caption,
+    round: look?.corners === "sharp" ? 0.25 : look?.corners === "round" ? 1.6 : 1,
+    weight: look?.type === "editorial" ? 700 : look?.type === "light" ? 600 : 800,
+    caps: look?.type === "caps",
+    align: (look?.align === "left" ? "left" : "center") as "left" | "center",
+    pop: easeBack, tilt: 0,
+  };
+  // A bright version of the brand colour, for dark backgrounds.
+  const glow = lum(primary) < 0.18 ? mix(primary, "#FFFFFF", 0.45) : primary;
+  switch (style) {
+    case "clean":
+      return { ...base, accent: primary, dark, line: "rgba(17,17,17,0.08)", paper: "#FFFFFF", surface: "#FFFFFF", hero: primary,
+        iconBox: mix(primary, "#FFFFFF", 0.86), iconInk: primary, colours: ["#FFFFFF"], frame: "#16181D", end: primary,
+        card: "soft", pop: easeOut };
+    case "tech":
+      return { ...base, accent: glow, dark: "#F2F4F7", line: "rgba(255,255,255,0.16)", paper: "#0A0C10", surface: "#12161D", hero: mix(glow, "#12161D", 0.82),
+        iconBox: mix(glow, "#12161D", 0.8), iconInk: glow, colours: ["#12161D"], frame: "#000000", end: "#000000",
+        label: "JetBrains Mono", card: "line", caption: caption === "box" ? "underline" : caption, pop: easeOut };
+    case "paper":
+      return { ...base, accent: primary, dark: "#1E1C1A", line: "#1E1C1A", paper: "#F7F3EA", surface: "#FFFDF8", hero: mix(primary, "#FFFFFF", 0.2),
+        iconBox: "#FFFFFF", iconInk: "#1E1C1A", colours: [primary, ...support].slice(0, 3).map((c) => mix(c, "#FFFFFF", 0.62)), frame: "#1E1C1A", end: "#1E1C1A",
+        note: "Caveat", card: "paper", tilt: 0.035 };
+    case "punch": {
+      const ink = inkOn(primary);
+      const pop = support.find((c) => Math.abs(lum(c) - lum(primary)) > 0.25) ?? (ink === "#FFFFFF" ? "#FFD23F" : dark);
+      return { ...base, accent: pop, dark: ink, line: dark, paper: primary, surface: "#FFFFFF", hero: dark,
+        iconBox: mix(primary, "#FFFFFF", 0.85), iconInk: dark, colours: ["#FFFFFF", mix(pop, "#FFFFFF", 0.3)], frame: dark, end: dark,
+        card: "hard" };
+    }
+    default:
+      return { ...base, accent: primary, dark, line: dark, paper, surface: "#FFFFFF", hero: primary,
+        iconBox: "#FFFFFF", iconInk: dark, colours: [primary, ...support, "#FFD23F", "#3EC1F3", "#7BD389"].slice(0, 4), frame: dark, end: dark,
+        card: "hard" };
+  }
 }
 
 function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
@@ -198,13 +303,36 @@ function fit(ctx: CanvasRenderingContext2D, text: string, weight: number, family
   return { size: min, lines: wrapText(ctx, text, maxWidth).slice(0, maxLines) };
 }
 
-/** A bold card: dark outline and a hard offset shadow. */
+/** A card in the style's language: hard outline and offset shadow, soft shadow, thin line or paper. */
 function card(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, fill: string, th: Theme, r = 28, shadow = 10) {
-  ctx.fillStyle = th.dark;
-  ctx.beginPath(); ctx.roundRect(x + shadow, y + shadow, w, h, r); ctx.fill();
-  ctx.fillStyle = fill;
-  ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill();
-  ctx.lineWidth = 5; ctx.strokeStyle = th.dark; ctx.stroke();
+  r = Math.min(h / 2, w / 2, r * th.round);
+  ctx.save();
+  if (th.card === "hard") {
+    ctx.fillStyle = th.line;
+    ctx.beginPath(); ctx.roundRect(x + shadow, y + shadow, w, h, r); ctx.fill();
+    ctx.fillStyle = fill;
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill();
+    ctx.lineWidth = 5; ctx.strokeStyle = th.line; ctx.stroke();
+  } else if (th.card === "line") {
+    ctx.fillStyle = fill;
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = fill === th.hero ? th.accent : th.line; ctx.stroke();
+  } else {
+    const paper = th.card === "paper";
+    ctx.shadowColor = paper ? "rgba(60,40,20,0.20)" : "rgba(17,24,39,0.13)";
+    ctx.shadowBlur = paper ? shadow * 2 : shadow * 4; ctx.shadowOffsetY = paper ? shadow * 0.8 : shadow * 1.6;
+    ctx.fillStyle = fill;
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, paper ? Math.min(r, 8) : r); ctx.fill();
+    ctx.shadowColor = "transparent";
+    if (!paper) { ctx.lineWidth = 1.5; ctx.strokeStyle = th.line; ctx.stroke(); }
+    // A strip of tape holds bigger paper cards on.
+    if (paper && shadow >= 10 && w > 220 && h > 160) {
+      ctx.fillStyle = "rgba(255,244,214,0.78)";
+      ctx.translate(x + w / 2, y + 4); ctx.rotate(-0.04);
+      ctx.fillRect(-70, -22, 140, 44);
+    }
+  }
+  ctx.restore();
 }
 function bar(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, colour: string) {
   if (w <= 0) return;
@@ -238,11 +366,7 @@ export function drawExplainerFrame(ctx: CanvasRenderingContext2D, ex: LoadedExpl
   const at = beatAt(ex, t);
   if (!at) { drawEndCard(ctx, ex, t - (ex.beats.at(-1) ? ex.beats.at(-1)!.start + ex.beats.at(-1)!.dur : 0), spec, brand, th); ctx.restore(); return; }
 
-  // Paper with a dot grid that drifts slowly.
-  ctx.fillStyle = th.paper; ctx.fillRect(0, 0, EX_W, EX_H);
-  ctx.fillStyle = "rgba(17,17,17,0.07)";
-  const drift = (t * 12) % 48;
-  for (let y = -48 + drift; y < EX_H; y += 48) for (let x = 24; x < EX_W; x += 48) { ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill(); }
+  drawBackground(ctx, t, th, brand);
 
   drawBrandLine(ctx, ex, brand, th);
   const hasBar = spec.explainer.chapters.length > 0;
@@ -263,14 +387,57 @@ export function drawExplainerFrame(ctx: CanvasRenderingContext2D, ex: LoadedExpl
 
   drawCaption(ctx, at.b, at.local, th, hasBar ? 440 : 360);
   // Progress along the bottom edge.
-  bar(ctx, 0, EX_H - 14, EX_W * (t / ex.total), 14, th.primary);
+  bar(ctx, 0, EX_H - 14, EX_W * (t / ex.total), 14, th.accent);
   ctx.restore();
+}
+
+/** The style's background, moving slowly so the frame never sits still. */
+function drawBackground(ctx: CanvasRenderingContext2D, t: number, th: Theme, brand: BrandProfile) {
+  ctx.fillStyle = th.paper; ctx.fillRect(0, 0, EX_W, EX_H);
+  const drift = (t * 12) % 48;
+  const lines = (step: number, colour: string, width: number) => {
+    ctx.strokeStyle = colour; ctx.lineWidth = width;
+    ctx.beginPath();
+    for (let x = 0; x <= EX_W; x += step) { ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, EX_H); }
+    for (let y = -step + ((t * 10) % step); y <= EX_H; y += step) { ctx.moveTo(0, y + 0.5); ctx.lineTo(EX_W, y + 0.5); }
+    ctx.stroke();
+  };
+  switch (th.style) {
+    case "clean": lines(120, "rgba(17,17,17,0.035)", 2); break;
+    case "tech": {
+      lines(60, "rgba(255,255,255,0.045)", 1.5);
+      const g = ctx.createRadialGradient(EX_W / 2, EX_H * 0.55, 100, EX_W / 2, EX_H * 0.55, EX_H * 0.7);
+      g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,0.55)");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, EX_W, EX_H);
+      break;
+    }
+    case "paper": lines(54, "rgba(70,110,160,0.13)", 2); break;
+    case "punch": {
+      ctx.fillStyle = inkOn(th.paper) === "#FFFFFF" ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.05)";
+      for (let i = -EX_H; i < EX_W; i += 120) { ctx.beginPath(); ctx.moveTo(i + drift, 0); ctx.lineTo(i + 50 + drift, 0); ctx.lineTo(i + 50 + EX_H + drift, EX_H); ctx.lineTo(i + EX_H + drift, EX_H); ctx.fill(); }
+      break;
+    }
+    default: {
+      // The brand's texture: grid, dots (the default), diagonal lines or plain.
+      const texture = brand.look?.texture ?? "dots";
+      if (texture === "grid") lines(64, "rgba(17,17,17,0.06)", 2);
+      else if (texture === "lines") {
+        ctx.strokeStyle = "rgba(17,17,17,0.05)"; ctx.lineWidth = 3; ctx.beginPath();
+        for (let i = -EX_H; i < EX_W; i += 56) { ctx.moveTo(i + drift, 0); ctx.lineTo(i + EX_H + drift, EX_H); }
+        ctx.stroke();
+      } else if (texture !== "none") {
+        ctx.fillStyle = "rgba(17,17,17,0.07)";
+        for (let y = -48 + drift; y < EX_H; y += 48) for (let x = 24; x < EX_W; x += 48) { ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill(); }
+      }
+    }
+  }
 }
 
 function drawBrandLine(ctx: CanvasRenderingContext2D, ex: LoadedExplainer, brand: BrandProfile, th: Theme) {
   let x = 70;
   if (ex.logo) {
     const h = 64, w = Math.min(220, (ex.logo.naturalWidth / Math.max(1, ex.logo.naturalHeight)) * h);
+    if (lum(th.paper) < 0.35) { ctx.fillStyle = "#FFFFFF"; ctx.beginPath(); ctx.roundRect(x - 18, 106, w + 36, h + 28, 22); ctx.fill(); x += 18; }
     ctx.drawImage(ex.logo, x, 120, w, h);
     x += w + 20;
   }
@@ -288,28 +455,30 @@ function drawChapters(ctx: CanvasRenderingContext2D, ex: LoadedExplainer, at: { 
   const from = inChapter[0]?.start ?? at.b.start;
   const to = inChapter.length ? inChapter.at(-1)!.start + inChapter.at(-1)!.dur : at.b.start + at.b.dur;
   const done = clamp((at.b.start + at.local - from) / Math.max(0.1, to - from));
-  ctx.fillStyle = th.dark;
-  ctx.beginPath(); ctx.roundRect(x0 + 8, y + 8, w, h, 20); ctx.fill();
+  const r = Math.min(h / 2, 20 * th.round);
+  // Finished chapters: filled dark (on a dark background, a dim version of the accent).
+  const done_ = th.style === "tech" ? mix(th.accent, th.surface, 0.65) : th.dark;
+  if (th.card === "hard") { ctx.fillStyle = th.line; ctx.beginPath(); ctx.roundRect(x0 + 8, y + 8, w, h, r); ctx.fill(); }
   ctx.save();
-  ctx.beginPath(); ctx.roundRect(x0, y, w, h, 20); ctx.clip();
-  ctx.fillStyle = "#FFFFFF"; ctx.fillRect(x0, y, w, h);
+  ctx.beginPath(); ctx.roundRect(x0, y, w, h, r); ctx.clip();
+  ctx.fillStyle = th.surface; ctx.fillRect(x0, y, w, h);
   for (let i = 0; i < n; i++) {
     const sx = x0 + i * seg;
-    if (i < current) { ctx.fillStyle = th.dark; ctx.fillRect(sx, y, seg, h); }
+    if (i < current) { ctx.fillStyle = done_; ctx.fillRect(sx, y, seg, h); }
     if (i === current) {
-      ctx.fillStyle = th.primary; ctx.fillRect(sx, y, seg, h);
-      ctx.fillStyle = inkOn(th.primary); ctx.globalAlpha = 0.35; ctx.fillRect(sx, y + h - 10, seg * done, 10); ctx.globalAlpha = 1;
+      ctx.fillStyle = th.accent; ctx.fillRect(sx, y, seg, h);
+      ctx.fillStyle = inkOn(th.accent); ctx.globalAlpha = 0.35; ctx.fillRect(sx, y + h - 10, seg * done, 10); ctx.globalAlpha = 1;
     }
   }
   ctx.restore();
-  ctx.lineWidth = 5; ctx.strokeStyle = th.dark;
-  ctx.beginPath(); ctx.roundRect(x0, y, w, h, 20); ctx.stroke();
+  ctx.lineWidth = th.card === "hard" ? 5 : 2; ctx.strokeStyle = th.card === "hard" || th.card === "line" ? th.line : "rgba(17,17,17,0.12)";
+  ctx.beginPath(); ctx.roundRect(x0, y, w, h, r); ctx.stroke();
   for (let i = 1; i < n; i++) { ctx.beginPath(); ctx.moveTo(x0 + i * seg, y); ctx.lineTo(x0 + i * seg, y + h); ctx.stroke(); }
   for (let i = 0; i < n; i++) {
     const label = chapters[i].toUpperCase();
-    const { size } = fit(ctx, label, 900, th.display, 32, seg - 24, 1, 16);
-    ctx.font = `900 ${size}px "${th.display}", sans-serif`;
-    ctx.fillStyle = i < current ? "#FFFFFF" : i === current ? inkOn(th.primary) : th.dark;
+    const { size } = fit(ctx, label, 900, th.label, 32, seg - 24, 1, 16);
+    ctx.font = `900 ${size}px "${th.label}", sans-serif`;
+    ctx.fillStyle = i < current ? inkOn(done_) : i === current ? inkOn(th.accent) : inkOn(th.surface);
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(label, x0 + i * seg + seg / 2, y + h / 2 + 2);
   }
@@ -323,46 +492,69 @@ function drawChapters(ctx: CanvasRenderingContext2D, ex: LoadedExplainer, at: { 
 function drawCaption(ctx: CanvasRenderingContext2D, b: LoadedBeat, local: number, th: Theme, cy: number) {
   if (!b.words.length) return;
   const chunk = b.chunks.reduce((c, start, i) => (local >= start - 0.02 ? i : c), 0);
-  const words = b.words.filter((w) => w.chunk === chunk);
+  const words = b.words.filter((w) => w.chunk === chunk).map((w) => ({ ...w, text: th.caps ? w.text.toUpperCase() : w.text }));
+  // Key words get room for their highlight only when it is a block behind them.
+  const pad = th.caption === "box" || th.caption === "marker" ? 0.3 : 0;
+  const font = (size: number, key: boolean) => `${key && th.caption === "italic" ? "italic " : ""}${key ? Math.min(900, th.weight + 100) : th.weight} ${size}px "${th.display}", sans-serif`;
   // Lay out the whole chunk so words don't move as the rest appear.
-  let size = 84;
-  ctx.font = `800 ${size}px "${th.display}", sans-serif`;
-  const space = () => ctx.measureText(" ").width;
+  let size = th.caps ? 74 : 84;
+  const space = () => { ctx.font = font(size, false); return ctx.measureText(" ").width; };
+  const width = (w: Word) => { ctx.font = font(size, w.key); return ctx.measureText(w.text).width + (w.key ? size * pad : 0); };
   const lineOf = (max: number) => {
     const lines: Word[][] = [[]]; let w = 0;
     for (const word of words) {
-      const ww = ctx.measureText(word.text).width + (word.key ? size * 0.3 : 0);
+      const ww = width(word);
       if (lines.at(-1)!.length && w + space() + ww > max) { lines.push([]); w = 0; }
       w += (lines.at(-1)!.length ? space() : 0) + ww; lines.at(-1)!.push(word);
     }
     return lines;
   };
   let lines = lineOf(940);
-  while (lines.length > 2 && size > 52) { size -= 6; ctx.font = `800 ${size}px "${th.display}", sans-serif`; lines = lineOf(940); }
+  while (lines.length > 2 && size > 52) { size -= 6; lines = lineOf(940); }
   const lh = size * 1.28;
   ctx.textBaseline = "middle";
   lines.forEach((line, li) => {
-    const widths = line.map((w) => ctx.measureText(w.text).width + (w.key ? size * 0.3 : 0));
+    const widths = line.map(width);
     const full = widths.reduce((a, c) => a + c, 0) + space() * (line.length - 1);
-    let x = EX_W / 2 - full / 2;
+    let x = th.align === "left" ? 70 : EX_W / 2 - full / 2;
     const y = cy + (li - (lines.length - 1) / 2) * lh;
     line.forEach((w, wi) => {
       const p = prog(local, w.at - 0.03, 0.14);
       if (p > 0) {
-        const pop = easeBack(p);
+        const pop = th.pop(p);
+        const sweep = easeOut(prog(local, w.at, 0.2));
         ctx.save();
         ctx.globalAlpha *= clamp(p * 2);
         ctx.translate(x + widths[wi] / 2, y + (1 - pop) * 24); ctx.scale(0.92 + 0.08 * pop, 0.92 + 0.08 * pop); ctx.translate(-(x + widths[wi] / 2), -y);
+        ctx.font = font(size, w.key);
+        let ink = th.dark, tx = x;
         if (w.key) {
-          // The highlight sweeps in behind the word.
-          ctx.fillStyle = th.primary;
-          ctx.beginPath(); ctx.roundRect(x, y - size * 0.62, widths[wi] * easeOut(prog(local, w.at, 0.2)), size * 1.22, size * 0.18); ctx.fill();
-          ctx.fillStyle = inkOn(th.primary);
-          ctx.fillText(w.text, x + size * 0.15, y + size * 0.04);
-        } else {
-          ctx.fillStyle = th.dark;
-          ctx.fillText(w.text, x, y + size * 0.04);
+          switch (th.caption) {
+            case "box":
+              // The highlight sweeps in behind the word.
+              ctx.fillStyle = th.accent;
+              ctx.beginPath(); ctx.roundRect(x, y - size * 0.62, widths[wi] * sweep, size * 1.22, size * 0.18 * Math.min(1.4, th.round)); ctx.fill();
+              ink = inkOn(th.accent); tx = x + size * 0.15;
+              break;
+            case "marker": {
+              // A slanted marker stroke, a little rough, drawn left to right.
+              ctx.save();
+              ctx.fillStyle = th.accent; ctx.globalAlpha *= 0.85;
+              ctx.translate(x, y); ctx.rotate(-0.025);
+              ctx.beginPath(); ctx.moveTo(-4, -size * 0.36); ctx.lineTo(widths[wi] * sweep + 2, -size * 0.44); ctx.lineTo(widths[wi] * sweep + 6, size * 0.42); ctx.lineTo(0, size * 0.48); ctx.closePath(); ctx.fill();
+              ctx.restore();
+              ink = inkOn(th.accent); tx = x + size * 0.15;
+              break;
+            }
+            case "underline":
+              ctx.fillStyle = th.accent;
+              ctx.fillRect(x, y + size * 0.5, widths[wi] * sweep, Math.max(6, size * 0.1));
+              break;
+            case "colour": case "italic": ink = th.accent; break;
+          }
         }
+        ctx.fillStyle = ink;
+        ctx.fillText(w.text, tx, y + size * 0.04);
         ctx.restore();
       }
       x += widths[wi] + space();
@@ -394,25 +586,28 @@ function drawCards(ctx: CanvasRenderingContext2D, items: Beat["items"], t: numbe
   const n = items.length, gap = 36, w = (EX_W - 120 - gap * (n - 1)) / n, h = n === 1 ? 560 : 600;
   const y = TOP + (BOTTOM - TOP - h) / 2;
   items.forEach((it, i) => {
-    const p = easeBack(prog(t, ap(i), 0.45));
+    const p = th.pop(prog(t, ap(i), 0.45));
     const x = 60 + i * (w + gap);
     const fill = th.colours[i % th.colours.length];
     const ink = inkOn(fill);
     ctx.save();
     ctx.globalAlpha *= clamp(p * 1.6);
     ctx.translate(0, (1 - p) * 260);
-    ctx.translate(x + w / 2, y + h / 2); ctx.rotate((i - (n - 1) / 2) * 0.03 * p); ctx.translate(-(x + w / 2), -(y + h / 2));
+    const lean = th.tilt ? ((i * 7 + 3) % 5 - 2) * th.tilt * 0.6 + (i - (n - 1) / 2) * th.tilt * 0.5 : (i - (n - 1) / 2) * 0.03;
+    ctx.translate(x + w / 2, y + h / 2); ctx.rotate(lean * p); ctx.translate(-(x + w / 2), -(y + h / 2));
     card(ctx, x, y, w, h, fill, th);
     const box = Math.min(180, w * 0.55);
-    card(ctx, x + w / 2 - box / 2, y + 50, box, box, "#FFFFFF", th, 26, 6);
-    drawIcon(ctx, it.icon, x + w / 2, y + 50 + box / 2, box * 0.55, th.dark);
+    if (th.card === "hard") card(ctx, x + w / 2 - box / 2, y + 50, box, box, th.iconBox, th, 26, 6);
+    else { ctx.fillStyle = th.iconBox; ctx.beginPath(); ctx.roundRect(x + w / 2 - box / 2, y + 50, box, box, Math.min(box / 2, 26 * th.round)); ctx.fill(); }
+    drawIcon(ctx, it.icon, x + w / 2, y + 50 + box / 2, box * 0.55, th.card === "hard" ? th.line : th.iconInk);
     const head = fit(ctx, it.text.toUpperCase(), 900, th.display, n === 1 ? 72 : 52, w - 50, 3, 24);
     ctx.font = `900 ${head.size}px "${th.display}", sans-serif`; ctx.fillStyle = ink; ctx.textAlign = "center"; ctx.textBaseline = "top";
     let ty = y + 90 + box;
     head.lines.forEach((l) => { ctx.fillText(l, x + w / 2, ty); ty += head.size * 1.1; });
     if (it.sub) {
-      const sub = fit(ctx, it.sub, 600, th.body, n === 1 ? 44 : 32, w - 50, 3, 20);
-      ctx.font = `600 ${sub.size}px "${th.body}", sans-serif`; ctx.globalAlpha *= 0.85;
+      const hand = th.note !== th.body, scale = hand ? 1.3 : 1;
+      const sub = fit(ctx, it.sub, hand ? 700 : 600, th.note, (n === 1 ? 44 : 32) * scale, w - 50, 3, 20);
+      ctx.font = `${hand ? 700 : 600} ${sub.size}px "${th.note}", sans-serif`; ctx.globalAlpha *= 0.85;
       ty += 14;
       sub.lines.forEach((l) => { ctx.fillText(l, x + w / 2, ty); ty += sub.size * 1.25; });
     }
@@ -436,8 +631,8 @@ function drawStats(ctx: CanvasRenderingContext2D, items: Beat["items"], t: numbe
   const n = items.length, gap = 40, h = n === 1 ? 460 : (BOTTOM - TOP - gap * (n - 1)) / n;
   items.forEach((it, i) => {
     const y = TOP + (n === 1 ? (BOTTOM - TOP - h) / 2 : i * (h + gap));
-    const p = easeBack(prog(t, ap(i), 0.45));
-    const fill = i === 0 ? th.primary : "#FFFFFF";
+    const p = th.pop(prog(t, ap(i), 0.45));
+    const fill = i === 0 ? th.hero : th.surface;
     const ink = inkOn(fill);
     ctx.save();
     ctx.globalAlpha *= clamp(p * 1.6);
@@ -446,17 +641,17 @@ function drawStats(ctx: CanvasRenderingContext2D, items: Beat["items"], t: numbe
     const num = countUp(it.text, prog(t, ap(i) + 0.1, 1.0));
     const size = n === 1 ? 220 : Math.min(150, h * 0.62);
     const big = fit(ctx, it.text, 900, th.display, size, 560, 1, 60);
-    ctx.font = `900 ${big.size}px "${th.display}", sans-serif`; ctx.fillStyle = ink; ctx.textBaseline = "middle";
+    ctx.font = `900 ${big.size}px "${th.display}", sans-serif`; ctx.fillStyle = th.style === "tech" ? th.accent : ink; ctx.textBaseline = "middle";
     if (n === 1) {
       ctx.textAlign = "center";
       ctx.fillText(num, EX_W / 2, y + h * 0.42);
-      const label = fit(ctx, it.sub.toUpperCase(), 800, th.body, 52, 820, 2, 26);
-      ctx.font = `800 ${label.size}px "${th.body}", sans-serif`;
+      const label = fit(ctx, it.sub.toUpperCase(), 800, th.label, 52, 820, 2, 26);
+      ctx.font = `800 ${label.size}px "${th.label}", sans-serif`; ctx.fillStyle = ink;
       label.lines.forEach((l, li) => ctx.fillText(l, EX_W / 2, y + h * 0.78 + li * label.size * 1.2));
     } else {
       ctx.fillText(num, 110, y + h / 2 + 4);
-      const label = fit(ctx, it.sub.toUpperCase(), 800, th.body, 44, 340, 3, 22);
-      ctx.font = `800 ${label.size}px "${th.body}", sans-serif`;
+      const label = fit(ctx, it.sub.toUpperCase(), 800, th.label, 44, 340, 3, 22);
+      ctx.font = `800 ${label.size}px "${th.label}", sans-serif`; ctx.fillStyle = ink;
       const top = y + h / 2 - ((label.lines.length - 1) * label.size * 1.15) / 2;
       label.lines.forEach((l, li) => ctx.fillText(l, 640, top + li * label.size * 1.15));
     }
@@ -466,10 +661,10 @@ function drawStats(ctx: CanvasRenderingContext2D, items: Beat["items"], t: numbe
 }
 
 function tickBox(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, p: number, th: Theme) {
-  card(ctx, x, y, s, s, p > 0 ? th.primary : "#FFFFFF", th, 14, 5);
+  card(ctx, x, y, s, s, p > 0 ? th.accent : th.style === "tech" ? th.paper : th.surface, th, 14, 5);
   if (p <= 0) return;
   ctx.save();
-  ctx.strokeStyle = inkOn(th.primary); ctx.lineWidth = s * 0.13; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.strokeStyle = inkOn(th.accent); ctx.lineWidth = s * 0.13; ctx.lineCap = "round"; ctx.lineJoin = "round";
   const pts: [number, number][] = [[x + s * 0.22, y + s * 0.52], [x + s * 0.42, y + s * 0.72], [x + s * 0.8, y + s * 0.3]];
   const len1 = 0.4;
   ctx.beginPath(); ctx.moveTo(...pts[0]);
@@ -487,14 +682,15 @@ function drawChecklist(ctx: CanvasRenderingContext2D, items: Beat["items"], t: n
   items.forEach((it, i) => {
     const y = top + i * (h + gap);
     const start = ap(i);
-    const p = easeBack(prog(t, start, 0.45));
+    const p = th.pop(prog(t, start, 0.45));
     ctx.save();
     ctx.globalAlpha *= clamp(p * 1.6);
     ctx.translate((1 - p) * 500, 0);
-    card(ctx, 60, y, EX_W - 130, h, "#FFFFFF", th);
+    if (th.tilt) { ctx.translate(EX_W / 2, y + h / 2); ctx.rotate((i % 2 ? 1 : -1) * th.tilt * 0.4); ctx.translate(-EX_W / 2, -(y + h / 2)); }
+    card(ctx, 60, y, EX_W - 130, h, th.surface, th);
     tickBox(ctx, 100, y + h / 2 - 55, 110, prog(t, start + 0.35, 0.35), th);
     const text = fit(ctx, it.text, 800, th.body, 54, EX_W - 400, 2, 28);
-    ctx.font = `800 ${text.size}px "${th.body}", sans-serif`; ctx.fillStyle = th.dark; ctx.textBaseline = "middle";
+    ctx.font = `800 ${text.size}px "${th.body}", sans-serif`; ctx.fillStyle = inkOn(th.surface); ctx.textBaseline = "middle";
     const ty = y + h / 2 - ((text.lines.length - 1) * text.size * 1.15) / 2;
     text.lines.forEach((l, li) => ctx.fillText(l, 250, ty + li * text.size * 1.15));
     ctx.restore();
@@ -503,14 +699,14 @@ function drawChecklist(ctx: CanvasRenderingContext2D, items: Beat["items"], t: n
 }
 
 function drawQuote(ctx: CanvasRenderingContext2D, text: string, t: number, th: Theme) {
-  const p = easeBack(prog(t, 0.15, 0.55));
+  const p = th.pop(prog(t, 0.15, 0.55));
   const body = fit(ctx, text.replace(/\*/g, ""), 900, th.display, 76, 820, 5, 34);
   const h = body.lines.length * body.size * 1.2 + 200, y = TOP + (BOTTOM - TOP - h) / 2;
   scaled(ctx, EX_W / 2, y + h / 2, 0.7 + 0.3 * p, p * 1.5, () => {
-    card(ctx, 70, y, EX_W - 150, h, th.primary, th);
-    ctx.font = `900 200px Georgia, serif`; ctx.fillStyle = inkOn(th.primary); ctx.globalAlpha *= 0.35;
+    card(ctx, 70, y, EX_W - 150, h, th.hero, th);
+    ctx.font = `900 200px Georgia, serif`; ctx.fillStyle = th.style === "tech" ? th.accent : inkOn(th.hero); ctx.globalAlpha *= 0.35;
     ctx.fillText("“", 100, y + 170);
-    ctx.globalAlpha /= 0.35;
+    ctx.globalAlpha /= 0.35; ctx.fillStyle = inkOn(th.hero);
     ctx.font = `900 ${body.size}px "${th.display}", sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "top";
     body.lines.forEach((l, i) => ctx.fillText(l, EX_W / 2, y + 120 + i * body.size * 1.2));
   });
@@ -518,13 +714,14 @@ function drawQuote(ctx: CanvasRenderingContext2D, text: string, t: number, th: T
 }
 
 function drawCta(ctx: CanvasRenderingContext2D, text: string, sub: string, t: number, th: Theme) {
-  const p = easeBack(prog(t, 0.15, 0.55));
+  const p = th.pop(prog(t, 0.15, 0.55));
   const pulse = 1 + Math.sin(Math.max(0, t - 0.8) * 5) * 0.025 * clamp(t - 0.8);
   const btn = fit(ctx, text.toUpperCase(), 900, th.display, 84, 760, 2, 40);
   const h = btn.lines.length * btn.size * 1.15 + 120, y = 760;
   scaled(ctx, EX_W / 2, y + h / 2, (0.6 + 0.4 * p) * pulse, p * 1.5, () => {
-    card(ctx, 110, y, EX_W - 230, h, th.primary, th, h / 2.4, 14);
-    ctx.font = `900 ${btn.size}px "${th.display}", sans-serif`; ctx.fillStyle = inkOn(th.primary); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    const fill = th.style === "tech" ? th.accent : th.hero;
+    card(ctx, 110, y, EX_W - 230, h, fill, th, h / 2.4, 14);
+    ctx.font = `900 ${btn.size}px "${th.display}", sans-serif`; ctx.fillStyle = inkOn(fill); ctx.textAlign = "center"; ctx.textBaseline = "middle";
     btn.lines.forEach((l, i) => ctx.fillText(l, EX_W / 2, y + 60 + btn.size * 0.55 + i * btn.size * 1.15));
   });
   // A hand cursor taps the button.
@@ -532,7 +729,7 @@ function drawCta(ctx: CanvasRenderingContext2D, text: string, sub: string, t: nu
   if (tap > 0) {
     const cx = EX_W / 2 + 220 - 120 * easeOut(tap), cy = y + h + 150 - 130 * easeOut(tap);
     ctx.save();
-    if (tap >= 1) { ctx.strokeStyle = th.dark; ctx.lineWidth = 5; ctx.globalAlpha *= clamp(1 - (t - 1.4) * 1.5); ctx.beginPath(); ctx.arc(cx, cy, 30 + (t - 1.4) * 120, 0, Math.PI * 2); ctx.stroke(); }
+    if (tap >= 1) { ctx.strokeStyle = th.accent; ctx.lineWidth = 5; ctx.globalAlpha *= clamp(1 - (t - 1.4) * 1.5); ctx.beginPath(); ctx.arc(cx, cy, 30 + (t - 1.4) * 120, 0, Math.PI * 2); ctx.stroke(); }
     ctx.restore();
     drawPointer(ctx, cx, cy, th);
   }
@@ -552,7 +749,7 @@ function drawPointer(ctx: CanvasRenderingContext2D, x: number, y: number, th: Th
   ctx.translate(x, y); ctx.scale(3.2, 3.2);
   const p = new Path2D("M0 0 L0 22 L6 17 L10 26 L14 24 L10 15 L18 15 Z");
   ctx.fillStyle = "#FFFFFF"; ctx.fill(p);
-  ctx.strokeStyle = th.dark; ctx.lineWidth = 1.8; ctx.lineJoin = "round"; ctx.stroke(p);
+  ctx.strokeStyle = "#111111"; ctx.lineWidth = 1.8; ctx.lineJoin = "round"; ctx.stroke(p);
   ctx.restore();
 }
 
@@ -561,20 +758,23 @@ const PH = { x: 240, y: 590, w: 600, h: 900 };
 
 function drawPhone(ctx: CanvasRenderingContext2D, beat: Beat, t: number, dur: number, th: Theme) {
   const m = beat.mockup;
-  const p = easeBack(prog(t, 0.05, 0.55));
+  const p = th.pop(prog(t, 0.05, 0.55));
   ctx.save();
   ctx.globalAlpha *= clamp(p * 1.6);
   ctx.translate(0, (1 - p) * 500);
+  if (th.tilt) { ctx.translate(EX_W / 2, EX_H / 2); ctx.rotate(-th.tilt * 0.5); ctx.translate(-EX_W / 2, -EX_H / 2); }
   const { x, y, w, h } = PH;
-  // Body, screen and notch.
-  card(ctx, x, y, w, h, th.dark, th, 70, 14);
+  // Body, screen and notch. Inside the screen it's always an ordinary light app.
+  card(ctx, x, y, w, h, th.frame, { ...th, round: 1 }, 70, 14);
+  if (th.style === "tech") { ctx.strokeStyle = "rgba(255,255,255,0.22)"; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(x, y, w, h, 70); ctx.stroke(); }
+  th = { ...th, dark: "#111111", line: "#111111", surface: "#FFFFFF" };
   const sx = x + 22, sy = y + 22, sw = w - 44, sh = h - 44;
   ctx.save();
   ctx.beginPath(); ctx.roundRect(sx, sy, sw, sh, 52); ctx.clip();
   ctx.fillStyle = "#FFFFFF"; ctx.fillRect(sx, sy, sw, sh);
   // Title bar.
   ctx.fillStyle = th.primary; ctx.fillRect(sx, sy, sw, 150);
-  ctx.fillStyle = th.dark; ctx.beginPath(); ctx.roundRect(x + w / 2 - 70, sy + 14, 140, 34, 17); ctx.fill();
+  ctx.fillStyle = "#111111"; ctx.beginPath(); ctx.roundRect(x + w / 2 - 70, sy + 14, 140, 34, 17); ctx.fill();
   const title = fit(ctx, m.title || "App", 800, th.display, 40, sw - 80, 1, 22);
   ctx.font = `800 ${title.size}px "${th.display}", sans-serif`; ctx.fillStyle = inkOn(th.primary); ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.fillText(title.lines[0] ?? "", sx + sw / 2, sy + 105);
@@ -1068,8 +1268,9 @@ const SCREENS: Record<string, Screen> = {
 
 // ---------- end card ----------
 function drawEndCard(ctx: CanvasRenderingContext2D, ex: LoadedExplainer, local: number, spec: PostSpec, brand: BrandProfile, th: Theme) {
-  ctx.fillStyle = th.dark; ctx.fillRect(0, 0, EX_W, EX_H);
-  const p = easeBack(prog(local, 0, 0.5));
+  ctx.fillStyle = th.end; ctx.fillRect(0, 0, EX_W, EX_H);
+  const endInk = inkOn(th.end);
+  const p = th.pop(prog(local, 0, 0.5));
   let y = 640;
   if (ex.logo) {
     const h = 180, w = Math.min(600, (ex.logo.naturalWidth / Math.max(1, ex.logo.naturalHeight)) * h);
@@ -1081,29 +1282,30 @@ function drawEndCard(ctx: CanvasRenderingContext2D, ex: LoadedExplainer, local: 
   } else {
     const name = fit(ctx, brand.name, 900, th.display, 120, 900, 2, 50);
     scaled(ctx, EX_W / 2, y + 60, p, p, () => {
-      ctx.font = `900 ${name.size}px "${th.display}", sans-serif`; ctx.fillStyle = "#FFFFFF"; ctx.textAlign = "center"; ctx.textBaseline = "top";
+      ctx.font = `900 ${name.size}px "${th.display}", sans-serif`; ctx.fillStyle = endInk; ctx.textAlign = "center"; ctx.textBaseline = "top";
       name.lines.forEach((l, i) => ctx.fillText(l, EX_W / 2, y + i * name.size * 1.1));
     });
     y += 300;
   }
   const cta = spec.cta || spec.headline;
   if (cta) {
-    const q = easeBack(prog(local, 0.3, 0.5));
+    const q = th.pop(prog(local, 0.3, 0.5));
     const c = fit(ctx, cta, 800, th.body, 64, 880, 3, 30);
     scaled(ctx, EX_W / 2, y + 60, 0.8 + 0.2 * q, q, () => {
-      ctx.font = `800 ${c.size}px "${th.body}", sans-serif`; ctx.fillStyle = "#FFFFFF"; ctx.textAlign = "center"; ctx.textBaseline = "top";
+      ctx.font = `800 ${c.size}px "${th.body}", sans-serif`; ctx.fillStyle = endInk; ctx.textAlign = "center"; ctx.textBaseline = "top";
       c.lines.forEach((l, i) => ctx.fillText(l, EX_W / 2, y + i * c.size * 1.2));
     });
     y += c.lines.length * c.size * 1.2 + 70;
   }
   if (brand.website) {
-    const r = easeBack(prog(local, 0.55, 0.5));
+    const r = th.pop(prog(local, 0.55, 0.5));
     const site = brand.website.replace(/^https?:\/\//, "").replace(/\/$/, "");
     ctx.font = `800 52px "${th.display}", sans-serif`;
     const w = ctx.measureText(site).width + 90;
     scaled(ctx, EX_W / 2, y + 50, r, r, () => {
-      ctx.fillStyle = th.primary; ctx.beginPath(); ctx.roundRect(EX_W / 2 - w / 2, y, w, 100, 50); ctx.fill();
-      ctx.fillStyle = inkOn(th.primary); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      const pill = th.end === th.primary ? "#FFFFFF" : th.accent;
+      ctx.fillStyle = pill; ctx.beginPath(); ctx.roundRect(EX_W / 2 - w / 2, y, w, 100, 50); ctx.fill();
+      ctx.fillStyle = inkOn(pill); ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText(site, EX_W / 2, y + 52);
     });
   }

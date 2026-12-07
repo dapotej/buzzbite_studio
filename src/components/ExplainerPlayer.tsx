@@ -15,7 +15,7 @@ export function ExplainerPlayer({ spec, brand, logo }: { spec: PostSpec; brand: 
   const ready = explainerReady(spec);
   const total = spec.explainer.beats.length;
   const voices = (spec.explainerAudio ?? []).filter(Boolean).length;
-  const key = JSON.stringify([spec.explainer, spec.explainerAudio, spec.explainerMusic, spec.cta, brand.colors, brand.fonts]);
+  const key = JSON.stringify([spec.explainer, spec.explainerAudio, spec.explainerMusic, spec.cta, brand.colors, brand.fonts, brand.look]);
 
   useEffect(() => {
     let cancelled = false;
