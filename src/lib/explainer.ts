@@ -179,12 +179,12 @@ export async function attachScenes(ex: LoadedExplainer, spec: PostSpec, brand: B
       if (!scene || scene.say !== lb.beat.voiceover || lb.beat.visual?.trim().toLowerCase() === "cta") return;
       const layers = await sceneLayers(scene.svg, fontCss).catch(() => null);
       if (!layers?.length) return;
-      // Step 0 is there from the start; each later step lands on a new phrase of the line.
+      // Step 0 is there from the first frame; each later step lands just ahead of its phrase.
       // With fewer phrases than steps, the steps are spread evenly through the speech instead.
       const m = layers.length, c = lb.chunks, { start, end } = lb.speech;
       lb.layers = layers.map((img, k) => ({
         img,
-        at: k === 0 ? 0.08 : Math.max(0.3, (c.length >= m ? c[Math.round((k * c.length) / m)] : start + ((end - start) * 0.85 * k) / (m - 1)) - 0.05),
+        at: k === 0 ? 0 : Math.max(0.25, (c.length >= m ? c[Math.round((k * c.length) / m)] : start + ((end - start) * 0.6 * k) / (m - 1)) - 0.15),
       }));
       // If the browser won't let the drawing be read back, it would also block saving the video,
       // so that beat keeps the built-in cards.
@@ -273,7 +273,7 @@ function drawScene(ctx: CanvasRenderingContext2D, layers: NonNullable<LoadedBeat
   ctx.save();
   ctx.translate(EX_W / 2, y + h / 2); ctx.scale(fit.s, fit.s); ctx.translate(-(x + fit.x * k0), -(y + fit.y * k0));
   for (const [k, { img, at }] of layers.entries()) {
-    const raw = prog(t, at, k === 0 ? 0.55 : 0.45);
+    const raw = prog(t, at, k === 0 ? 0.3 : 0.35);
     if (raw <= 0) continue;
     ctx.save();
     if (th.style === "tech") {

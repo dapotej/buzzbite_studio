@@ -618,11 +618,12 @@ Draw ONE illustration as SVG:
 - <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 940">. The caption sits above it in the video, so put no headline or sentence in the scene.
 - Show the concrete thing the line is about, big and readable on a phone: one clear subject filling most of the frame, plus at most a couple of supporting details. Real objects, places, documents, screens, charts or diagrams that fit this business, not icons in cards.
 - Make it BIG: the drawing should span at least 850px of the 1080px width. Small drawings in a big empty frame look unfinished.
-- Vary the picture from scene to scene across the video: not every scene an app window or card. Mix in real-world objects, people's hands, places, charts, before/after splits, close-ups.
+- Vary the picture from scene to scene across the video: not every scene an app window or card. Mix in real-world objects, places, charts, before/after splits, close-ups.
+- Never draw hands, arms, faces or bodies: they look wrong in flat vector drawings. Show the object itself (a phone, a tapped button with a ripple, a cursor) instead.
 - Never leave a container empty (a calendar with no posts, a list with no rows): if it is shown, fill it, by step 3 at the latest.
 - Use <use href="#id"> only for shapes defined in this SVG's <defs>.
 - Leave the background transparent (no full-frame rectangle); the video's own background shows through.
-- Put every element inside top-level groups <g data-step="0">, <g data-step="1">, up to <g data-step="3">. Step 0 is the main subject; later steps add details, labels, arrows, highlights or changes as the line goes on (for example seats filling up, a number appearing, a row lighting up, a stamp landing).
+- Put every element inside top-level groups <g data-step="0">, <g data-step="1">, up to <g data-step="3">. Step 0 is the main subject, complete and recognisable on its own (it shows the moment the line starts, so never an empty frame or box); later steps add small details, labels, arrows, highlights or changes as the line goes on (for example seats filling up, a number appearing, a row lighting up, a stamp landing).
 - Any text: short labels only (1-5 words), at least 26px, in the fonts above. Numbers only if the line or the brand says them.
 - Plain SVG only: shapes, paths, text, gradients, clipPath and simple filters. No <image>, no <script>, no <foreignObject>, no external links, no CSS animation, no <style> imports.
 - Keep it under 14,000 characters.`,
