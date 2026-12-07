@@ -815,3 +815,9 @@ table.leads th { font-size: 12px; text-transform: uppercase; letter-spacing: .04
 .pack-explainer > * { width: 100%; }
 .pack-credit { font-size: 12px; color: #8E84AE; }
 .pack-credit a { color: inherit; }
+.pack-top-cta { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: -8px; }
+.pack-top-cta span { font-size: 13px; color: #8E84AE; }
+.pack-props { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.pack-props div { background: #fff; border: 1px solid #E4DEF5; border-radius: 16px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; }
+.pack-props strong { font: 700 17px/1.25 "Bricolage Grotesque", Inter, sans-serif; color: #17122A; }
+.pack-props span { font-size: 14px; line-height: 1.5; color: #4A4366; }
