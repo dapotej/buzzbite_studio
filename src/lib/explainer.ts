@@ -508,7 +508,7 @@ export function drawExplainerFrame(ctx: CanvasRenderingContext2D, ex: LoadedExpl
   drawBackground(ctx, t, th, brand);
 
   drawBrandLine(ctx, ex, brand, th);
-  const hasBar = spec.explainer.chapters.length > 0;
+  const hasBar = false; // the chapter bar is left out: it crowded the top of short videos
   if (hasBar) drawChapters(ctx, ex, at, spec, th);
 
   // Each beat's visual pops in and gently fades out in its last moments. A small punch-in on every
