@@ -1,5 +1,5 @@
 import "server-only";
-import { countPendingMedia, getPost, hasLiveMedia, insertMedia, listMedia, setReelPart, updatePost } from "./db";
+import { countPendingMedia, getPost, hasPendingMedia, insertMedia, listMedia, setReelPart, updatePost } from "./db";
 import { LimitError, assertReelAllowed, assertTalkAllowed } from "./limits";
 import { describeFalError, queueClonedVoice, queueMusic, queueReferenceImage, queueTalk, queueVideo, queueVoice } from "./media";
 import { queuePhoto } from "./pipeline";
@@ -139,14 +139,15 @@ const outfitFor = (seed: string) => OUTFITS[[...seed].reduce((n, c) => (n * 31 +
 
 /**
  * Photos to cut away to while the presenter talks, as a person editing their own video would:
- * the brand's product photos when the post shows the product, then the brand's own uploads.
+ * the brand's product photos (whatever the presenter is holding: a cut-away to the product always
+ * fits), then the brand's own uploads. Rotated by post so videos don't all cut to the same photos.
  */
 async function brollFor(brand: Brand, post: Post): Promise<string[]> {
-  const refs = post.spec.showsProduct ? brand.settings.references.map((r) => r.url) : [];
-  const uploads = (await listMedia(brand.id)).filter((m) => m.kind === "image" && m.source === "upload" && m.status === "ready" && m.url && m.role !== "presenter:look").map((m) => m.url!);
   const n = [...post.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 3);
-  const rotated = uploads.length ? [...uploads.slice(n % uploads.length), ...uploads.slice(0, n % uploads.length)] : [];
-  return [...new Set([...refs, ...rotated])].slice(0, 2);
+  const turn = <T,>(xs: T[]) => (xs.length ? [...xs.slice(n % xs.length), ...xs.slice(0, n % xs.length)] : []);
+  const refs = turn(brand.settings.references.map((r) => r.url));
+  const uploads = (await listMedia(brand.id)).filter((m) => m.kind === "image" && m.source === "upload" && m.status === "ready" && m.url && m.role !== "presenter:look").map((m) => m.url!);
+  return [...new Set([...refs, ...turn(uploads)])].slice(0, 2);
 }
 
 /**
@@ -212,9 +213,12 @@ async function startTalkMedia(brand: Brand, post: Post, previous?: PostSpec): Pr
   }
 }
 
-/** Sends the frame and the voice line to the talking-face model, once per post. */
+/**
+ * Sends the frame and the voice line to the talking-face model, unless that job is already running.
+ * A finished clip from an earlier frame or script doesn't count: the post needs a new one.
+ */
 async function startTalk(postId: string, image: string, voice: string): Promise<void> {
-  if (await hasLiveMedia(postId, "scene:0:video")) return;
+  if (await hasPendingMedia(postId, "scene:0:video")) return;
   const post = await getPost(postId);
   if (!post) return;
   const job = await queueTalk(image, voice, postId);

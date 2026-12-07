@@ -455,8 +455,9 @@ export async function setPresenters(brandId: string, presenters: Presenter[]): P
 }
 
 /** True when the post already has a live (pending or ready) media job in this role. */
-export async function hasLiveMedia(postId: string, role: string): Promise<boolean> {
-  const rows = await client()`select 1 from media where post_id = ${postId} and role = ${role} and status <> 'failed' limit 1`;
+/** Whether a job for this part of a post is still running (finished ones from earlier versions don't count). */
+export async function hasPendingMedia(postId: string, role: string): Promise<boolean> {
+  const rows = await client()`select 1 from media where post_id = ${postId} and role = ${role} and status = 'pending' limit 1`;
   return rows.length > 0;
 }
 
