@@ -8,6 +8,8 @@ import { PLANS, currencyForCountry, formatPrice, providerForCountry } from "@/li
 import { getProspectByToken, loadPack } from "@/lib/prospects";
 
 export const dynamic = "force-dynamic";
+// Room for drawing an older explainer's scenes after the page is sent (see loadPack).
+export const maxDuration = 300;
 export const metadata: Metadata = { title: "Your free posts · Buzzbite", robots: { index: false, follow: false } };
 
 function Frame({ children, cta }: { children: React.ReactNode; cta?: string }) {

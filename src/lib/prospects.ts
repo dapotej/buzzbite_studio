@@ -1,9 +1,11 @@
 import "server-only";
 import { randomBytes } from "crypto";
+import { after } from "next/server";
 import { neon } from "@neondatabase/serverless";
 import { runAsWorkspace } from "./accounts";
 import { draftBrandProfile, planPack, type PackRole, type PostDraft } from "./ai";
 import { appUrl } from "./alerts";
+import { drawScenes } from "./explainers";
 import { createBrand, getBrand, listPostsByStatus } from "./db";
 import { sendTo } from "./lifecycle";
 import { notifyWorkspace } from "./notify";
@@ -259,6 +261,16 @@ export async function loadPack(token: string, opts: { countView?: boolean } = {}
     }
     return { prospect: p, brand, posts };
   });
+  // Packs made before explainers had drawn scenes: draw them now, in the background, once.
+  const bare = out?.posts.filter((x) => x.spec.template === "explainer" && x.spec.explainer.beats.length && !(x.spec.explainerScenes ?? []).some(Boolean)) ?? [];
+  for (const post of bare) {
+    const key = `scenes.drawing.${post.id}`;
+    const since = Number(await getSetting(key).catch(() => null)) || 0;
+    if (Date.now() - since < 15 * 60_000) continue;
+    await setSetting(key, String(Date.now()));
+    const job = () => runAsWorkspace(ws, () => drawScenes(out!.brand, post.id)).catch((e) => console.error("pack scenes failed:", e));
+    try { after(job); } catch { void job(); }
+  }
   if (out && opts.countView && !p.viewed_at) {
     await sql()`update prospects set viewed_at = now() where id = ${p.id} and viewed_at is null`;
     await notifyWorkspace(ws, { kind: "review", title: `${p.company || p.domain} opened their free posts`, link: "/admin/prospects", dedupe: `prospect-view-${p.id}` });
