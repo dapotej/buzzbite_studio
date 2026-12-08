@@ -11,6 +11,8 @@ import { WorkspaceActions } from "./WorkspaceActions";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Customer" };
 
+const siteHref = (u: string) => (/^https?:\/\//i.test(u) ? u : `https://${u}`);
+const siteLabel = (u: string) => u.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/$/, "");
 const day = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "–");
 
 /** Internal: one customer: people, brands, plan, usage, emails and recent posts. */
@@ -50,9 +52,9 @@ export default async function Customer({ params }: { params: Promise<{ id: strin
       </Panel>
 
       <Panel title="Brands" flush>
-        <table className="adm-table"><thead><tr><th>Brand</th><th>Connected</th><th>Posts</th><th>Published</th><th>Created</th></tr></thead><tbody>
-          {d.brands.map((b) => <tr key={b.id}><td>{b.name}</td><td>{b.accounts.length ? b.accounts.map((a) => `${a.platform}${a.username ? ` @${a.username}` : ""}`).join(", ") : "none"}</td><td>{b.posts}</td><td>{b.posted}</td><td>{day(b.created_at)}</td></tr>)}
-          {!d.brands.length && <tr><td colSpan={5} className="adm-empty">No brand set up yet.</td></tr>}
+        <table className="adm-table"><thead><tr><th>Brand</th><th>Website</th><th>Connected</th><th>Posts</th><th>Published</th><th>Created</th></tr></thead><tbody>
+          {d.brands.map((b) => <tr key={b.id}><td>{b.name}</td><td>{b.website ? <a href={siteHref(b.website)} target="_blank" rel="noopener noreferrer">{siteLabel(b.website)}</a> : "–"}</td><td>{b.accounts.length ? b.accounts.map((a) => `${a.platform}${a.username ? ` @${a.username}` : ""}`).join(", ") : "none"}</td><td>{b.posts}</td><td>{b.posted}</td><td>{day(b.created_at)}</td></tr>)}
+          {!d.brands.length && <tr><td colSpan={6} className="adm-empty">No brand set up yet.</td></tr>}
         </tbody></table>
       </Panel>
 

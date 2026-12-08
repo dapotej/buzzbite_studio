@@ -67,7 +67,7 @@ export async function workspaceDetail(id: string) {
   const db = sql();
   const [members, brands, emails, posts, usage] = await Promise.all([
     db`select u.id, u.name, u.email, m.role, m.created_at, u.last_seen_at, u.emails_off from workspace_members m join users u on u.id = m.user_id where m.workspace_id = ${id} order by m.role desc, m.created_at`,
-    db`select b.id, b.name, b.created_at, coalesce(b.social->'accounts', '[]'::jsonb) as accounts,
+    db`select b.id, b.name, b.created_at, nullif(trim(b.profile->>'website'), '') as website, coalesce(b.social->'accounts', '[]'::jsonb) as accounts,
          (select count(*)::int from posts p where p.brand_id = b.id) as posts,
          (select count(*)::int from posts p where p.brand_id = b.id and p.status = 'posted') as posted
        from brands b where b.workspace_id = ${id} order by b.created_at`,
@@ -79,7 +79,7 @@ export async function workspaceDetail(id: string) {
   ]);
   return { members, brands, emails, posts, usage } as {
     members: { id: string; name: string; email: string; role: string; created_at: string; last_seen_at: string | null; emails_off: boolean }[];
-    brands: { id: string; name: string; created_at: string; accounts: { platform: string; username?: string; name?: string }[]; posts: number; posted: number }[];
+    brands: { id: string; name: string; created_at: string; website: string | null; accounts: { platform: string; username?: string; name?: string }[]; posts: number; posted: number }[];
     emails: { key: string; sent_at: string }[];
     posts: { id: string; title: string; status: string; publish_on: string | null; template: string; created_at: string; brand: string }[];
     usage: { kind: string; n: number; cost: number }[];
