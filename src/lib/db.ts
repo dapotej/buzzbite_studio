@@ -4,7 +4,7 @@ import { neon } from "@neondatabase/serverless";
 import { requireSession } from "./accounts";
 import { noteAlert, resolveAlerts } from "./alerts";
 import { recordFal } from "./usage";
-import { DEFAULT_LOOK, EMPTY_PUBLISHING, friendlyIssue, type Focus, type Brand, type BrandProfile, type BrandSettings, type BrandSocial, type AdGoal, type AdLaunch, type Presenter, type AdSet, type AdSpec, type Idea, type LibraryItem, type Media, type Post, type PostSpec, type PostStatus, type Publishing, type TrendItem, type TrendReport } from "./types";
+import { DEFAULT_LOOK, EMPTY_PUBLISHING, friendlyIssue, type Focus, type Brand, type BrandProfile, type BrandSettings, type BrandSocial, type Look, type AdGoal, type AdLaunch, type Presenter, type AdSet, type AdSpec, type Idea, type LibraryItem, type Media, type Post, type PostSpec, type PostStatus, type Publishing, type TrendItem, type TrendReport } from "./types";
 
 function client() {
   const url = process.env.DATABASE_URL;
@@ -121,6 +121,16 @@ export async function listBrands(): Promise<Brand[]> {
   // Free-post packs waiting to be claimed live in Buzzbite's own workspace; they're managed from Admin → Free posts.
   return (await client()`select * from brands where workspace_id = ${ws}
     and not exists (select 1 from prospects p where p.brand_id = brands.id and p.status <> 'claimed') order by created_at`).map(toBrand);
+}
+/**
+ * The looks of the most recently made brands, across all workspaces: only their design settings
+ * (no names or content), so a new brand's look can be chosen to stand apart from them.
+ */
+export async function recentLooks(exceptBrandId: string | null = null, limit = 12): Promise<Look[]> {
+  const rows = await client()`select profile->'look' as look from brands
+    where profile ? 'look' and (${exceptBrandId}::uuid is null or id <> ${exceptBrandId}::uuid)
+    order by created_at desc limit ${limit}`;
+  return rows.map((r) => r.look as Look).filter((l) => l && Array.isArray(l.templates));
 }
 export async function getBrand(id: string): Promise<Brand | null> {
   const ws = await currentWorkspace();

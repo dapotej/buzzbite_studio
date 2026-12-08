@@ -38,7 +38,7 @@ export const POST = handle(async (req: Request) => {
 });
 
 const Patch = z.union([
-  z.object({ id: z.uuid(), action: z.enum(["make", "send"]) }),
+  z.object({ id: z.uuid(), action: z.enum(["make", "send"]), keepExplainer: z.boolean().optional() }),
   z.object({ autoSend: z.boolean() }),
 ]);
 
@@ -54,7 +54,7 @@ export const PATCH = handle(async (req: Request) => {
   if (!p) return nope();
   if (b.action === "make") {
     if (p.status === "claimed") return NextResponse.json({ error: "They've already signed up with these posts." }, { status: 400 });
-    after(() => makePack(p.id));
+    after(() => makePack(p.id, { keepExplainer: b.keepExplainer }));
   } else {
     const r = await sendPack(p.id);
     if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 });

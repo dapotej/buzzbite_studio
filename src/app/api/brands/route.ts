@@ -3,7 +3,7 @@ import { isOurFile } from "@/lib/fileHosts";
 import { assertBrandAllowed } from "@/lib/limits";
 import { z } from "zod";
 import { draftBrandProfile } from "@/lib/ai";
-import { createBrand } from "@/lib/db";
+import { createBrand, recentLooks } from "@/lib/db";
 import { handle } from "@/lib/http";
 import { SiteError, describeSite, readWebsite, type SiteImport } from "@/lib/siteImport";
 import { DEFAULT_LOOK, type BrandProfile } from "@/lib/types";
@@ -46,7 +46,7 @@ export const POST = handle(async (req: Request) => {
   const documents = files.filter((u) => /\.pdf(\?|$)/i.test(u));
   const images = files.filter((u) => !documents.includes(u));
   const profile = text.trim().length > 120 || files.length
-    ? { ...(await draftBrandProfile(name, text, { images, documents })), name, website: website || undefined } as BrandProfile
+    ? { ...(await draftBrandProfile(name, text, { images, documents }, await recentLooks())), name, website: website || undefined } as BrandProfile
     : blankProfile(name, website);
   if (!profile.website) profile.website = website;
   const brand = await createBrand(profile, site?.logo ?? undefined);

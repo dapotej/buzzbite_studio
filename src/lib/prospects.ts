@@ -3,10 +3,10 @@ import { randomBytes } from "crypto";
 import { after } from "next/server";
 import { neon } from "@neondatabase/serverless";
 import { runAsWorkspace } from "./accounts";
-import { draftBrandProfile, planPack, type PackRole, type PostDraft } from "./ai";
+import { TOO_CLOSE, closestLook, draftBrandProfile, planPack, suggestLook, type PackRole, type PostDraft } from "./ai";
 import { appUrl } from "./alerts";
 import { drawScenes } from "./explainers";
-import { createBrand, getBrand, listPostsByStatus } from "./db";
+import { createBrand, getBrand, listPostsByStatus, recentLooks, updateBrand } from "./db";
 import { sendTo } from "./lifecycle";
 import { notifyWorkspace } from "./notify";
 import { advance, postingDates, savePost, withSeries } from "./pipeline";
@@ -105,8 +105,9 @@ export async function autoPacksToday(): Promise<number> {
 }
 
 // ---------- making a pack ----------
-/** A pack shows the range: a carousel, a number graphic, a photo post and an animated explainer. */
-const PACK_ROLES: PackRole[] = ["number", "carousel", "photo", "explainer"];
+/** A pack shows the range: a carousel, a still graphic, a photo post and an animated explainer, in a different order each time. */
+const PACK_ROLES: PackRole[] = ["graphic", "carousel", "photo", "explainer"];
+const shuffled = <T,>(a: T[]): T[] => a.map((v) => [Math.random(), v] as const).sort((x, y) => x[0] - y[0]).map(([, v]) => v);
 /** The background job runs inside a 300-second function: stop starting new work well before that. */
 const BUDGET_MS = 250_000;
 
@@ -123,6 +124,18 @@ function siteName(site: SiteImport, domain: string): string {
   return base.charAt(0).toUpperCase() + base.slice(1);
 }
 
+/** A big figure about the business itself (years, founding, headcounts) says nothing to its customers. */
+const CREDENTIAL = /\b(years?|yrs|decades?|since|established|founded|est\.|experience|clients|customers served|staff|team members|offices|branches)\b/i;
+
+/** Headlines and designs of the latest packs for other businesses, so the next one doesn't repeat them. */
+async function otherPacks(brandId: string): Promise<{ template: string; headline: string }[]> {
+  const rows = await sql()`select p.spec->>'template' as template, p.spec->>'headline' as headline from posts p
+    join prospects pr on pr.brand_id = p.brand_id
+    where p.brand_id <> ${brandId} and p.created_at > now() - interval '60 days'
+    order by p.created_at desc limit 24`;
+  return rows.map((r) => ({ template: String(r.template ?? ""), headline: String(r.headline ?? "") }));
+}
+
 const NOT_PHOTO = new Set(["video", "reel", "motion", "carousel", "explainer"]);
 /** Why a drafted post doesn't do its job in the pack, or null when it's fine. */
 function draftProblem(role: PackRole, d: PostDraft): string | null {
@@ -131,7 +144,8 @@ function draftProblem(role: PackRole, d: PostDraft): string | null {
   if (role === "carousel" && (t !== "carousel" || d.spec.slides.length < 4)) return "carousel needs at least 4 slides";
   if (role === "explainer" && (t !== "explainer" || !d.spec.explainerBrief.trim())) return "not an explainer";
   if (role === "photo" && (!TEMPLATES[t]?.usesPhoto || NOT_PHOTO.has(t) || !d.spec.imagePrompt.trim())) return "not a photo post";
-  if (role === "number" && (isVideoPost(d.spec as unknown as PostSpec) || t === "carousel")) return "not a still graphic";
+  if (role === "graphic" && (isVideoPost(d.spec as unknown as PostSpec) || t === "carousel")) return "not a still graphic";
+  if (d.spec.big?.trim() && CREDENTIAL.test([d.spec.big, d.spec.bigLabel, d.spec.headline, d.spec.sub, d.spec.kicker].join(" "))) return "headline is a credential, not a point for the customer";
   return null;
 }
 
@@ -146,9 +160,11 @@ async function fail(id: string, error: string) {
  * Reads the prospect's website, sets up their brand kit and makes 4 posts (see PACK_ROLES), in the
  * internal workspace. Each draft is checked; a post that's incomplete is written again (twice at most).
  * Takes 2 to 4 minutes. Making again keeps the brand kit (and any edits to it) and replaces the posts.
- * With auto-send on, the pack is emailed as soon as it's ready.
+ * With auto-send on, the pack is emailed as soon as it's ready. With keepExplainer, a remake keeps the
+ * explainer it already has (when it came out right) and makes the other three again.
+ * A brand whose look shares too many settings with another brand's gets a new look first.
  */
-export async function makePack(id: string): Promise<void> {
+export async function makePack(id: string, opts: { keepExplainer?: boolean } = {}): Promise<void> {
   const t0 = Date.now();
   // Claim the job, so two clicks (or a click and a sign-up) don't make two packs at once.
   const started = await sql()`update prospects set status = 'making', error = null, making_at = now()
@@ -166,18 +182,39 @@ export async function makePack(id: string): Promise<void> {
         if (!p.website) throw new SiteError("There's no website to read.");
         const site = await readWebsite(p.website);
         const name = p.company.trim() || siteName(site, p.domain);
-        const profile = { ...(await draftBrandProfile(name, describeSite(site))), name, website: site.url } as BrandProfile;
+        const profile = { ...(await draftBrandProfile(name, describeSite(site), {}, await recentLooks())), name, website: site.url } as BrandProfile;
         b = await createBrand(profile, site.logo ?? undefined);
         await sql()`update prospects set brand_id = ${b.id} where id = ${id}`;
-      } else {
-        await sql()`delete from posts where brand_id = ${b.id}`;
+      }
+      // Keep a finished explainer when asked to; every other post is made again.
+      const kept = opts.keepExplainer
+        ? (await sql()`select id, title, publish_on from posts where brand_id = ${b.id} and spec->>'template' = 'explainer'
+            and jsonb_array_length(coalesce(spec->'explainer'->'beats', '[]'::jsonb)) > 0 order by created_at desc limit 1`)[0]
+        : undefined;
+      await sql()`delete from posts where brand_id = ${b.id} and id <> ${kept ? String(kept.id) : "00000000-0000-0000-0000-000000000000"}::uuid`;
+      // Two brands with near-identical looks only differ by colour: pick this one a look of its own.
+      const others = await recentLooks(b.id);
+      const close = closestLook(b.profile.look, others);
+      if (close && close.overlap >= TOO_CLOSE) {
+        try {
+          const look = await suggestLook(b.profile, close.look, others);
+          // A kept explainer is drawn in the old video style, so keep that one setting.
+          const next = { ...look, video: kept ? b.profile.look.video : look.video };
+          b = (await updateBrand(b.id, { profile: { ...b.profile, look: next } })) ?? b;
+          console.log(`free posts: new look for ${b.name} (shared ${close.overlap} settings with another brand)`);
+        } catch (e) {
+          console.error("free posts: could not pick a new look", e);
+        }
       }
       b = await withSeries(b);
-      const dates = postingDates(b, daysFromNow(7), daysFromNow(35));
-      let todo = PACK_ROLES.map((role, i) => ({ role, date: dates[i] ?? daysFromNow(7 + i * 2) }));
-      const titles: string[] = [];
+      const roles = shuffled(PACK_ROLES.filter((r) => !(kept && r === "explainer")));
+      const keptDay = kept?.publish_on ? (kept.publish_on instanceof Date ? kept.publish_on.toISOString() : String(kept.publish_on)).slice(0, 10) : null;
+      const dates = postingDates(b, daysFromNow(7), daysFromNow(35)).filter((d) => d !== keptDay);
+      let todo = roles.map((role, i) => ({ role, date: dates[i] ?? daysFromNow(7 + i * 2) }));
+      const titles: string[] = kept ? [String(kept.title)] : [];
+      const recent = await otherPacks(b.id);
       for (let attempt = 0; attempt < 3 && todo.length && (attempt === 0 || Date.now() - t0 < 150_000); attempt++) {
-        const drafts = await planPack(b.profile, todo, { today: todayLong(), avoid: titles }).catch((e) => {
+        const drafts = await planPack(b.profile, todo, { today: todayLong(), avoid: titles, otherPacks: recent }).catch((e) => {
           console.error("free posts: planning failed", e);
           return [];
         });
@@ -199,6 +236,7 @@ export async function makePack(id: string): Promise<void> {
         }
         todo = left;
       }
+      if (kept) made++;
       if (made < 3) throw new Error(`Only ${made} of ${PACK_ROLES.length} posts came out right. Try again.`);
       // Photos and the explainer's voice are made in the background; wait while there's time.
       while (Date.now() - t0 < BUDGET_MS) {

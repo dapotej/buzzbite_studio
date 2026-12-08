@@ -111,6 +111,11 @@ export function Prospects({ initial, initialAutoSend }: { initial: Prospect[]; i
                         {p.status === "new" ? "Make posts" : p.brand_id ? "Make new posts" : "Try again"}
                       </button>
                     )}
+                    {(p.status === "ready" || p.status === "sent" || (p.status === "failed" && p.brand_id)) && (
+                      <><br /><button type="button" className="linkbtn" disabled={busy !== null} title="Makes the other three posts again and keeps the explainer video" onClick={() => call("PATCH", { id: p.id, action: "make", keepExplainer: true }, `k${p.id}`)}>
+                        {busy === `k${p.id}` ? "Starting…" : "New posts, keep explainer"}
+                      </button></>
+                    )}
                   </td>
                 </tr>
               ))}

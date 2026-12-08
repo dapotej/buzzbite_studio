@@ -145,7 +145,7 @@ const uploadsBlock = (uploads: UploadOption[]) => uploads.length
 
 // ---------------------------------------------------------------------------
 
-export async function draftBrandProfile(name: string, source: string, files: { images?: string[]; documents?: string[] } = {}): Promise<BrandProfile> {
+export async function draftBrandProfile(name: string, source: string, files: { images?: string[]; documents?: string[] } = {}, otherLooks: Look[] = []): Promise<BrandProfile> {
   const attached = (files.images?.length ?? 0) + (files.documents?.length ?? 0);
   return structured({
     images: files.images, documents: files.documents,
@@ -159,7 +159,7 @@ export async function draftBrandProfile(name: string, source: string, files: { i
       "other brand colours from the list; ignore greys used only for borders. Use the site's fonts when they are Google Fonts; otherwise pick the closest Google Fonts family. " +
       "Take the voice from how the website actually writes. " +
       "imageStyle is art direction for AI-generated photos: places, people, light and mood that suit the brand.\n\n" + LOOK_GUIDE,
-    prompt: `Business name: ${name}\n\n${attached ? `The attached file${attached === 1 ? " is" : "s are"} the business's own brand guidelines or materials: take colours (exact hex values where given), fonts, voice, audience, offerings and facts from ${attached === 1 ? "it" : "them"} first.\n\n` : ""}Source material:\n<source>\n${source || "(none besides the attached files)"}\n</source>`,
+    prompt: `Business name: ${name}\n\n${attached ? `The attached file${attached === 1 ? " is" : "s are"} the business's own brand guidelines or materials: take colours (exact hex values where given), fonts, voice, audience, offerings and facts from ${attached === 1 ? "it" : "them"} first.\n\n` : ""}Source material:\n<source>\n${source || "(none besides the attached files)"}\n</source>${otherLooksBlock(otherLooks)}`,
     schema: BrandProfileSchema,
   });
 }
@@ -169,12 +169,38 @@ const LOOK_GUIDE =
   "so the look is what makes this brand's feed recognisably its own and different from other brands. Choose each setting from the brand's character, " +
   "industry and audience, and from the website's own design where design signals are given (rounded or square buttons, uppercase navigation, " +
   "serif or sans, busy or minimal, photo-led or graphic). Do not default to bold, highlighted, left-aligned, rounded and grid together: pick what fits. " +
-  "A law firm or private bank might be editorial, no or underline emphasis, square corners, mono or natural photos, plain labels, airy. " +
-  "A youth brand might be caps, highlight, round corners, vivid, dots, solid labels, bold. A hospitality brand might be light type, italic, warm photos, grain, airy. " +
+  "Read the business's own character, not just its industry: two accountants, two law firms or two agencies should look nothing alike. " +
+  "For instance, one practice might be heavy type, underline emphasis, square corners, brand-colour surfaces and outlined labels; another light type, centred, mono photos, italics and a grid; " +
+  "another caps, highlight, round corners, dark surfaces and dots. Editorial, colour emphasis, airy and left-aligned together is the most common look on the platform, so choose it only when nothing else fits. " +
   "templates: the 4-8 designs that suit what this brand has to show (photo-led brands lean on photos and video; " +
   "expertise-led brands on statements, lists and carousels; products with numbers on stat designs). " +
-  "headlines: the brand's own headline habit in one or two sentences, e.g. 'Plain, factual statements with one number; no questions or puns' or " +
-  "'Warm, conversational questions to the reader; no highlighted phrase'.";
+  "headlines: the brand's own headline habit in one or two sentences, e.g. 'Plain, factual statements with one number; no questions or puns', " +
+  "'Warm, conversational questions to the reader; no highlighted phrase', 'Two-word verdicts, then the reason in small type' or 'The client's own words, in quotes'. " +
+  "Not every brand picks out a key phrase in colour: match the habit to the emphasis setting and to how the business actually talks.";
+
+const LOOK_KEYS = ["type", "emphasis", "corners", "align", "photo", "surface", "texture", "labels", "logo", "spacing", "video"] as const;
+/** How many of the look settings two looks share (0-11). */
+export function lookOverlap(a: Partial<Look>, b: Partial<Look>): number {
+  return LOOK_KEYS.filter((k) => a[k] !== undefined && a[k] === b[k]).length;
+}
+/** The most similar of the other looks, with how many settings it shares. */
+export function closestLook(look: Partial<Look>, others: Look[]): { look: Look; overlap: number } | null {
+  let best: { look: Look; overlap: number } | null = null;
+  for (const o of others) {
+    const n = lookOverlap(look, o);
+    if (!best || n > best.overlap) best = { look: o, overlap: n };
+  }
+  return best;
+}
+/** Shares this many settings or more with another brand: too close, pick again. */
+export const TOO_CLOSE = 8;
+
+/** The looks other brands already use, so a new one is chosen to stand apart from them. */
+function otherLooksBlock(others: Look[]): string {
+  if (!others.length) return "";
+  const rows = others.slice(0, 12).map((o) => `  - ${LOOK_KEYS.map((k) => `${k} ${o[k] ?? "-"}`).join(", ")}; designs ${o.templates.slice(0, 5).join(", ")}; headlines: ${o.headlines}`);
+  return `\n\nOther brands on Buzzbite already use these looks. This brand's feed must not be mistaken for theirs: differ from each one in at least five of the settings (type, emphasis, corners, align, photo, surface, texture, labels, logo, spacing, video), lead with different designs, and write a different headline habit, while still suiting this business.\n${rows.join("\n")}`;
+}
 
 /**
  * Describes a photo the owner uploaded (or a still from their video), so the planner knows what's
@@ -271,13 +297,13 @@ function tidyAds(spec: AdSpec): AdSpec {
 }
 
 /** Picks a look for an existing brand: its visual system and headline habits. */
-export async function suggestLook(brand: BrandProfile, avoid?: Look): Promise<Look> {
+export async function suggestLook(brand: BrandProfile, avoid?: Look, otherLooks: Look[] = []): Promise<Look> {
   return structured({
     action: "brand look",
     system: "You are an art director setting the visual system for a brand's social media posts.\n\n" + LOOK_GUIDE + "\n\n" +
       `Settings and what they mean:\n${(Object.keys(LOOK_OPTIONS) as (keyof typeof LOOK_OPTIONS)[]).map((k) => `- ${k}: ${Object.entries(LOOK_OPTIONS[k]).map(([v, label]) => `${v} (${label})`).join(", ")}`).join("\n")}\n` +
       `Designs: ${TEMPLATE_IDS.map((t) => `${t} (${TEMPLATES[t].guide})`).join("; ")}`,
-    prompt: `Brand profile:\n${brandBrief(brand)}${avoid ? `\n\nThe owner wants something different from the current look, so change most settings:\n${JSON.stringify(avoid)}` : ""}`,
+    prompt: `Brand profile:\n${brandBrief(brand)}${avoid ? `\n\nThe owner wants something different from the current look, so change most settings:\n${JSON.stringify(avoid)}` : ""}${otherLooksBlock(otherLooks)}`,
     schema: LookSchema,
     effort: "low",
   });
@@ -319,10 +345,12 @@ ${context.trends ? `\nWhat is happening now (from today's trend research):\n${co
 }
 
 /** What each post in a free-post pack is for. */
-export type PackRole = "carousel" | "number" | "photo" | "explainer";
+export type PackRole = "carousel" | "graphic" | "photo" | "explainer";
 const PACK_ROLE_BRIEF: Record<PackRole, string> = {
   carousel: "template carousel with 5 to 7 slides: a cover that hooks, one practical point per slide, and a final cta slide. It teaches the brand's customers something useful they'd save and share.",
-  number: "a still graphic built around one striking number or fact taken from the brand profile (template stat, or another still graphic from the brand's designs). animated false. Never a number the profile doesn't support.",
+  graphic: "one still graphic from the brand's designs (statement, quote, versus, calendar, note, list, timeline, poster, letter, receipt and so on), making one point this brand's customers care about. Pick the design that suits the point best, not the first on the list. animated false. " +
+    "Use a stat or number design only when the profile states a number that changes something for the customer: a price, a fee, a deadline, a threshold, a turnaround time or a saving. " +
+    "Never build a post around the business's own credentials: years in business or of experience, founding year, staff, client or office counts are not headlines.",
   photo: "a photo design (photo, photo_band, photo_frame, photo_stat or split, whichever the brand uses) showing a believable scene from the brand's world: its customers, its work, its place. Fill imagePrompt and stockQuery.",
   explainer: "template explainer: a short animated explainer of how the brand helps, or a rule or process its customers find confusing. Fill explainerBrief with what it covers, step by step; headline is its title; cta is the end card line.",
 };
@@ -334,7 +362,7 @@ const PACK_ROLE_BRIEF: Record<PackRole, string> = {
 export async function planPack(
   brand: BrandProfile,
   slots: { date: string; role: PackRole }[],
-  context: { today: string; avoid: string[] },
+  context: { today: string; avoid: string[]; otherPacks?: { template: string; headline: string }[] },
 ): Promise<(PostDraft & { date: string })[]> {
   const Schema = z.object({ posts: z.array(PostDraftSchema.extend({ date: z.string().describe("The date of the slot this post fills, YYYY-MM-DD.") })) });
   const out = await structured({
@@ -352,7 +380,8 @@ Rules:
 - Every post has all three captions written in full (linkedin, instagram, tiktok). None may be empty.
 - Each post has its own topic. Build them from the brand's signature series and from what only this business offers.
 - Don't invent facts about the business: no made-up client numbers, awards, prices, savings or testimonials. Prices and numbers only as the profile states them.
-- No reels, video, motion or talking presenters: set talk false and animated false.${context.avoid.length ? `\n- These posts are already made; don't repeat their topics:\n${context.avoid.map((t) => `  - ${t}`).join("\n")}` : ""}`,
+- No reels, video, motion or talking presenters: set talk false and animated false.
+- Headlines are for the customer: what they get, avoid, decide or learn. Never a bare figure or a credential with nothing for the reader.${context.otherPacks?.length ? `\n- Sample packs made for other businesses recently used these designs and headlines. This pack must not look or read like them: choose other designs where the brand's designs allow, and other headline shapes and angles.\n${context.otherPacks.slice(0, 24).map((p) => `  - ${p.template}: ${p.headline}`).join("\n")}` : ""}${context.avoid.length ? `\n- These posts are already made; don't repeat their topics:\n${context.avoid.map((t) => `  - ${t}`).join("\n")}` : ""}`,
     schema: Schema,
     effort: "high",
     maxTokens: 64000,
