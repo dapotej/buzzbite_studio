@@ -5,6 +5,7 @@ import { useState } from "react";
 
 const ICON: Record<string, string> = {
   overview: "M3 13h8V3H3z M13 21h8v-8h-8z M13 3v6h8V3z M3 21h8v-4H3z",
+  content: "M3 3h18v18H3z M3 15l5-5 4 4 3-3 6 6 M15 8h.01",
   customers: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 21c0-4 3-6 7-6s7 2 7 6 M17 11a3 3 0 1 0 0-6 M22 21c0-3-2-5-5-5.5",
   money: "M12 2v20 M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6",
   ops: "M22 12h-4l-3 9L9 3l-3 9H2",
@@ -16,7 +17,7 @@ const ICON: Record<string, string> = {
 };
 
 const GROUPS: { label: string; items: [string, string, keyof typeof ICON][] }[] = [
-  { label: "Business", items: [["/admin", "Overview", "overview"], ["/admin/workspaces", "Customers", "customers"], ["/admin/money", "Money", "money"]] },
+  { label: "Business", items: [["/admin", "Overview", "overview"], ["/admin/workspaces", "Customers", "customers"], ["/admin/content", "Content", "content"], ["/admin/money", "Money", "money"]] },
   { label: "Run", items: [["/admin/ops", "Operations", "ops"], ["/admin/prospects", "Free posts", "free"], ["/admin/promos", "Promo codes", "promos"], ["/admin/emails", "Emails", "emails"]] },
   { label: "System", items: [["/admin/settings", "Settings", "settings"], ["/admin/lab", "Model lab", "lab"]] },
 ];

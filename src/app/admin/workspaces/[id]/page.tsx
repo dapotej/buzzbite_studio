@@ -4,6 +4,8 @@ import { getWorkspace } from "@/lib/accounts";
 import { monthlyUsd, stageOf, workspaceDetail } from "@/lib/admin";
 import { PLANS, withExtraBrands } from "@/lib/plans";
 import { PageHead, Panel, Stat } from "../../_parts/PageHead";
+import { ContentGallery } from "../../_parts/ContentGallery";
+import { adminContent } from "@/lib/db";
 import { WorkspaceActions } from "./WorkspaceActions";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +18,7 @@ export default async function Customer({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const w = await getWorkspace(id);
   if (!w) notFound();
-  const d = await workspaceDetail(id);
+  const [d, content] = await Promise.all([workspaceDetail(id), adminContent({ workspace: id, per: 12 })]);
   const stage = stageOf(w);
   const plan = withExtraBrands(w.plan, w.billing.extraBrands ?? 0);
   const aiMonth = d.usage.reduce((n, u) => n + Number(u.cost), 0);
@@ -70,11 +72,8 @@ export default async function Customer({ params }: { params: Promise<{ id: strin
         </Panel>
       </div>
 
-      <Panel title="Recent posts" flush>
-        <table className="adm-table"><thead><tr><th>Post</th><th>Brand</th><th>Type</th><th>Status</th><th>Date</th></tr></thead><tbody>
-          {d.posts.map((p) => <tr key={p.id}><td>{p.title}</td><td>{p.brand}</td><td>{p.template}</td><td>{p.status}</td><td>{day(p.publish_on)}</td></tr>)}
-          {!d.posts.length && <tr><td colSpan={5} className="adm-empty">No posts yet.</td></tr>}
-        </tbody></table>
+      <Panel title="Content" sub={`${content.total} post${content.total === 1 ? "" : "s"} · the newest 12 · view only`} action={content.total ? <Link href={`/admin/content?w=${w.id}`} className="adm-link">All their content →</Link> : undefined}>
+        <ContentGallery posts={content.posts} brands={content.brands} showCustomer={false} />
       </Panel>
     </>
   );

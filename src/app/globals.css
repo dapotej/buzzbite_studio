@@ -862,3 +862,37 @@ table.leads th { font-size: 12px; text-transform: uppercase; letter-spacing: .04
 .pack-props li span { font-size: 14px; line-height: 1.55; color: #4A4366; }
 @media (max-width: 960px) { .pack-props ol { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 520px) { .pack-props ol { grid-template-columns: 1fr; gap: 20px; } .pack-props li { display: grid; grid-template-columns: 48px 1fr; column-gap: 14px; row-gap: 2px; } .pack-props-icon { grid-row: span 2; margin: 0; } }
+
+/* Admin: customers' content (view only) */
+.adm-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--adm-line); background: #fff; color: var(--adm-ink); font-family: inherit; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; }
+.adm-btn:hover:not(:disabled) { border-color: #B9AEDC; }
+.adm-btn:disabled { opacity: .4; cursor: default; }
+.adm-content-filters { justify-content: flex-start; gap: 10px; }
+.adm-content-filters select { min-height: 36px; border-radius: 10px; border: 1px solid var(--adm-line); padding: 0 10px; background: #fff; font: inherit; font-size: 14px; max-width: 240px; }
+.adm-check { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: #4A4366; }
+.adm-content-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 16px; }
+.adm-content-tile { display: flex; flex-direction: column; gap: 8px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.adm-content-thumb { position: relative; display: block; border-radius: 12px; overflow: hidden; border: 1px solid var(--adm-line); background: #F4F2FA; }
+.adm-content-tile:hover .adm-content-thumb, .adm-content-tile:focus-visible .adm-content-thumb { border-color: #8E84AE; }
+.adm-content-flag { position: absolute; left: 8px; bottom: 8px; background: #C2410C; color: #fff; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; }
+.adm-content-meta { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #6B6585; min-width: 0; }
+.adm-content-meta b { font-size: 13px; color: var(--adm-ink); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.adm-pager { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+.adm-viewer { width: min(1040px, 96vw); max-height: 92vh; padding: 0; border: 0; border-radius: 18px; display: none; overflow: hidden; }
+.adm-viewer[open] { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+.adm-viewer::backdrop { background: rgba(12, 10, 20, .6); }
+.adm-viewer-media { background: #F4F2FA; padding: 20px; display: flex; flex-direction: column; gap: 10px; justify-content: center; overflow: auto; }
+.adm-viewer-media > * { max-width: 420px; width: 100%; margin: 0 auto; }
+.adm-viewer-slides { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 13px; color: #6B6585; }
+.adm-viewer-slides button { border: 1px solid var(--adm-line); background: #fff; border-radius: 8px; width: 34px; height: 30px; cursor: pointer; }
+.adm-viewer-info { padding: 18px 22px 22px; overflow: auto; max-height: 92vh; display: flex; flex-direction: column; gap: 12px; }
+.adm-viewer-top { display: flex; justify-content: space-between; align-items: center; }
+.adm-viewer-info h2 { margin: 0; font-size: 20px; color: var(--adm-ink); }
+.adm-viewer-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; font-size: 14px; }
+.adm-viewer-facts dt { color: #8E84AE; }
+.adm-viewer-facts dd { margin: 0; color: var(--adm-ink); }
+.adm-viewer-issue { margin: 0; padding: 10px 12px; border-radius: 10px; background: #FFF1E8; color: #9A3412; font-size: 14px; }
+.adm-viewer-links { margin: 0; display: flex; gap: 14px; flex-wrap: wrap; font-size: 14px; }
+.adm-viewer-caption h3 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #8E84AE; }
+.adm-viewer-caption p { margin: 0; white-space: pre-wrap; font-size: 14px; line-height: 1.5; color: #2B2148; }
+@media (max-width: 760px) { .adm-viewer[open] { grid-template-columns: minmax(0, 1fr); overflow: auto; } .adm-viewer-info { max-height: none; } }

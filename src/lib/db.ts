@@ -477,3 +477,40 @@ export async function gettingStarted(brandId: string): Promise<{ posts: number; 
     where ${brandId} in (select id from brands where workspace_id = ${await currentWorkspace()})`;
   return { posts: Number(row?.posts ?? 0), approved: Number(row?.approved ?? 0), uploads: Number(row?.uploads ?? 0) };
 }
+
+// ---------- admin: content made by customers (internal only: callers check the session is Buzzbite's own) ----------
+export type ContentKind = "photo" | "carousel" | "reel" | "explainer" | "ugc" | "video";
+export const CONTENT_KINDS: [ContentKind, string][] = [["photo", "Photos and graphics"], ["carousel", "Carousels"], ["reel", "Reels"], ["explainer", "Explainers"], ["ugc", "UGC-style videos"], ["video", "Video clips"]];
+export type AdminContent = {
+  posts: (Post & { workspace_id: string; workspace: string })[];
+  brands: Record<string, Pick<Brand, "id" | "name" | "profile" | "logo_on_light" | "logo_on_dark">>;
+  total: number;
+};
+/** Posts across every workspace (newest first), filtered, with the brands they need to render. */
+export async function adminContent(f: { workspace?: string; brand?: string; kind?: string; status?: string; issues?: boolean; page?: number; per?: number }): Promise<AdminContent> {
+  const per = Math.min(60, f.per ?? 24), page = Math.max(1, f.page ?? 1);
+  const ws = f.workspace || null, brand = f.brand || null, kind = f.kind || null, status = f.status || null, issues = !!f.issues;
+  const where = client()`
+    (${ws}::uuid is null or b.workspace_id = ${ws}::uuid)
+    and (${brand}::uuid is null or p.brand_id = ${brand}::uuid)
+    and (${status}::text is null or (case when p.status = 'draft' then 'review' else p.status end) = ${status}::text)
+    and (not ${issues}::boolean or coalesce(p.issue, '') <> '' or p.publishing->>'state' = 'failed')
+    and (${kind}::text is null or (case
+      when p.spec->>'talk' = 'true' then 'ugc'
+      when p.spec->>'template' in ('carousel', 'reel', 'explainer', 'video') then p.spec->>'template'
+      else 'photo' end) = ${kind}::text)`;
+  const [rows, count] = await Promise.all([
+    client()`select p.*, b.workspace_id, w.name as workspace from posts p join brands b on b.id = p.brand_id join workspaces w on w.id = b.workspace_id
+      where ${where} order by p.created_at desc limit ${per} offset ${(page - 1) * per}`,
+    client()`select count(*)::int as n from posts p join brands b on b.id = p.brand_id where ${where}`,
+  ]);
+  const ids = [...new Set(rows.map((r) => r.brand_id as string))];
+  const brandRows = ids.length ? await client()`select * from brands where id = any(${ids}::uuid[])` : [];
+  const brands: AdminContent["brands"] = {};
+  for (const r of brandRows) { const b = toBrand(r); brands[b.id] = { id: b.id, name: b.name, profile: b.profile, logo_on_light: b.logo_on_light, logo_on_dark: b.logo_on_dark }; }
+  return { posts: rows.map((r) => ({ ...toPost(r), workspace_id: r.workspace_id as string, workspace: r.workspace as string })), brands, total: count[0]?.n ?? 0 };
+}
+/** The brands of a workspace (for the admin content filter). */
+export async function adminBrands(workspace: string): Promise<{ id: string; name: string }[]> {
+  return (await client()`select id, name from brands where workspace_id = ${workspace}::uuid order by created_at`) as { id: string; name: string }[];
+}
