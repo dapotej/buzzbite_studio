@@ -11,6 +11,7 @@ import { findPromo, promoProblem, redeemPromo } from "@/lib/promo";
 import { EMAILS, quietly, sendOnce } from "@/lib/lifecycle";
 import { PASSWORD_RULE, hashPassword, passwordOk, verifyPassword } from "@/lib/passwords";
 import { claimPack, claimable } from "@/lib/prospects";
+import { setSource } from "@/lib/onboarding";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +29,7 @@ async function signUp(formData: FormData) {
   const token = g("invite");
   const promoCode = g("code");
   const claimToken = g("claim");
-  const back = (code: string) => redirect(`/signup?invite=${encodeURIComponent(token)}&code=${encodeURIComponent(promoCode)}${claimToken ? `&claim=${encodeURIComponent(claimToken)}` : ""}&error=${code}`);
+  const back = (code: string) => redirect(`/signup?invite=${encodeURIComponent(token)}&code=${encodeURIComponent(promoCode)}${claimToken ? `&claim=${encodeURIComponent(claimToken)}` : ""}${g("source") ? `&src=${encodeURIComponent(g("source"))}` : ""}&error=${code}`);
   const invite = await validInvite(token);
   // A free-post pack link lets its business sign up even while sign-ups are invite-only.
   const claim = !invite && claimToken ? await claimable(claimToken) : null;
@@ -61,6 +62,7 @@ async function signUp(formData: FormData) {
     await addMember(ws.id, userId, "owner");
     await noteAttempt(`signup:${ip}`);
     if (promoCode) await redeemPromo(ws.id, promoCode);
+    await setSource(ws.id, claim ? "free-posts" : g("source"));
     await quietly(sendOnce(ws.id, "welcome", EMAILS.welcome(g("name")), userId));
     conversion = `registration_completed,trial_started|${ws.id}`;
     // Signed up from their free posts: the brand kit and posts move into the new workspace.
@@ -86,8 +88,14 @@ const ERRORS: Record<string, string> = {
   many: "Too many new accounts from this connection today. Try again tomorrow, or contact us.",
 };
 
-export default async function SignUp({ searchParams }: { searchParams: Promise<{ invite?: string; error?: string; code?: string; claim?: string }> }) {
-  const { invite: token = "", error, code = "", claim: claimToken = "" } = await searchParams;
+export default async function SignUp({ searchParams }: { searchParams: Promise<{ invite?: string; error?: string; code?: string; claim?: string; src?: string; oppref?: string; utm_source?: string }> }) {
+  const q = await searchParams;
+  const { invite: token = "", error, code = "", claim: claimToken = "" } = q;
+  // Where they came from, for the admin's onboarding funnel: the website passes src; an ad
+  // click straight to this page carries its own parameters; otherwise the referring site.
+  const referrer = (await headers()).get("referer") ?? "";
+  const refHost = (() => { try { const h = new URL(referrer).hostname; return /(^|\.)buzzbite\.io$/.test(h) ? "" : h; } catch { return ""; } })();
+  const source = q.src || (q.oppref ? "chatgpt-ad" : "") || q.utm_source || refHost;
   const promo = code ? await findPromo(code) : null;
   const promoOk = promo && !promoProblem(promo);
   const invite = await validInvite(token);
@@ -114,6 +122,7 @@ export default async function SignUp({ searchParams }: { searchParams: Promise<{
       {!team && promoOk && <p className="notice" role="status">Code {promo.code} applied: {promo.kind === "trial" ? `a ${promo.trial_days}-day free trial` : `${promo.percent_off}% off ${promo.months ? `your first ${promo.months} month${promo.months === 1 ? "" : "s"}` : "your plan"} when you subscribe`}.</p>}
       <form action={signUp}>
         <input type="hidden" name="invite" value={token} />
+        <input type="hidden" name="source" value={source.slice(0, 60)} />
         {claim && <input type="hidden" name="claim" value={claimToken} />}
         <div className="auth-row">
           <label className="field" htmlFor="name">Your name<input id="name" name="name" type="text" autoComplete="name" required autoFocus defaultValue={claim?.name || undefined} /></label>

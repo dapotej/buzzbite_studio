@@ -1,7 +1,7 @@
 "use client";
 import { uploadFile } from "@/lib/uploadFile";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ColourPicker, LogoUpload, SocialAccounts } from "./BrandKit";
 import type { Brand, SocialAccount } from "@/lib/types";
 
@@ -29,6 +29,11 @@ export function SetupWizard({ workspaceId, initialBrand, initialStep }: { worksp
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [readNote, setReadNote] = useState<{ ok: boolean; text: string } | null>(null);
+  // Admin onboarding funnel: note each screen reached (first time only, server side).
+  useEffect(() => {
+    const name = ["setup", "learned", "look", "connect", "days", "first-posts"][step - 1];
+    if (name) fetch("/api/onboarding", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ step: name }), keepalive: true }).catch(() => undefined);
+  }, [step]);
   const go = (n: number) => { setError(""); setStep(n); if (brand) window.history.replaceState(null, "", `/setup?brand=${brand.id}&step=${n}`); };
 
   async function addFiles(list: FileList | null) {

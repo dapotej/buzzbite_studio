@@ -330,3 +330,14 @@ create table if not exists prospects (
 );
 create unique index if not exists prospects_domain on prospects (domain) where domain <> '';
 create index if not exists prospects_created on prospects (created_at desc);
+
+-- v24: onboarding funnel. Where each sign-up came from, and the first time they reached each
+-- setup step. Later steps (posts made, approved, published, paying) are read from the posts and
+-- workspaces themselves.
+alter table workspaces add column if not exists source text not null default '';
+create table if not exists onboarding_steps (
+  workspace_id uuid not null references workspaces(id) on delete cascade,
+  step text not null,                    -- setup | learned | look | connect | days | first-posts | asked
+  at timestamptz not null default now(),
+  primary key (workspace_id, step)
+);
