@@ -668,7 +668,13 @@ table.leads th { font-size: 12px; text-transform: uppercase; letter-spacing: .04
 .chip.stage-internal { background: var(--sunk); color: var(--ink); }
 
 /* ---------- Admin portal: its own shell, in Buzzbite's colours ---------- */
-.adm { --adm-ink: #0C0A14; --adm-ink-2: #17122A; --adm-line: #E4E1EE; --adm-paper: #F6F5FA; --adm-violet: #A88BF0; --adm-lime: #D6FF4F;
+.adm { /* the admin is always light: pin the shared tokens so fields, buttons and toggles don't follow the device's dark mode */
+  --bg: #F5F6F8; --surface: #FFFFFF; --sunk: #EDEFF2; --line: #E1E4E9; --line-strong: #C5CAD3;
+  --ink: #15171C; --muted: #646B78; --faint: #A3A9B4;
+  --accent: #5B26CF; --accent-soft: #EEE8FB; --accent-ink: #3D168F;
+  --ok: #157A44; --ok-soft: #E1F4E9; --wait: #9A5B00; --wait-soft: #FFF2DC; --making: #5B4BC4; --making-soft: #EEEBFF; --danger: #B3261E;
+  color-scheme: light;
+  --adm-ink: #0C0A14; --adm-ink-2: #17122A; --adm-line: #E4E1EE; --adm-paper: #F6F5FA; --adm-violet: #A88BF0; --adm-lime: #D6FF4F;
   display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100dvh; background: var(--adm-paper); color: #17122A; }
 .adm-side { position: sticky; top: 0; height: 100dvh; background: var(--adm-ink); color: #CFC6EC; display: flex; flex-direction: column; padding: 18px 12px; overflow-y: auto; }
 .adm-brand { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 18px; }

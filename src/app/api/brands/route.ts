@@ -39,6 +39,10 @@ export const POST = handle(async (req: Request) => {
     catch (e) { siteNote = e instanceof SiteError ? e.message : "We couldn't read the website."; }
   }
   const text = [source, site ? describeSite(site) : website && `Website: ${website}`].filter(Boolean).join("\n\n");
+  // Nothing to learn from: don't make an empty brand they then have to fill in by hand.
+  if (!site && !files.length && (source ?? "").trim().length < 40) {
+    return NextResponse.json({ error: `${siteNote || "We couldn't read that website."} Check the address, or describe the business in a few sentences under “Anything else?” and we'll work from that.` }, { status: 400 });
+  }
   const documents = files.filter((u) => /\.pdf(\?|$)/i.test(u));
   const images = files.filter((u) => !documents.includes(u));
   const profile = text.trim().length > 120 || files.length

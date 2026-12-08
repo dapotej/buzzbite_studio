@@ -50,13 +50,20 @@ export function SetupWizard({ workspaceId, initialBrand, initialStep }: { worksp
   async function read(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    if (!String(f.get("website") ?? "").trim() && !files.length && String(f.get("source") ?? "").trim().length < 40) {
-      return setError("Add your website, upload your brand guidelines, or describe the business in a few sentences.");
+    let website = String(f.get("website") ?? "").trim();
+    const described = String(f.get("source") ?? "").trim().length >= 40;
+    // People without a site often type their email or an Instagram handle here.
+    if (/^[^\s/@]+@[^\s/@]+\.[^\s/@]+$/.test(website)) {
+      if (!files.length && !described) return setError("That’s an email address. Add your website (like yourbusiness.com), or if you don’t have one, describe the business in a few sentences under “Anything else?”.");
+      website = "";
+    }
+    if (!website && !files.length && !described) {
+      return setError("Add your website, upload your brand guidelines, or describe the business in a few sentences under “Anything else?”.");
     }
     setBusy("read"); setError("");
     try {
       const res = await fetch("/api/brands", { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name: f.get("name"), website: f.get("website"), source: f.get("source"), files: files.map((x) => x.url) }) });
+        body: JSON.stringify({ name: f.get("name"), website, source: f.get("source"), files: files.map((x) => x.url) }) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "Could not set up the brand.");
       const b: Brand = await (await fetch(`/api/brands/${data.id}`)).json();
