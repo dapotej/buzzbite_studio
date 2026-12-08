@@ -11,7 +11,8 @@ const PERIODS: [string, string, number | null][] = [["7", "Last 7 days", 7], ["3
 const TRACKED_FROM = "8 Dec 2026";
 
 const sourceLabel = (s: string) =>
-  ({ "": "Direct or unknown", "chatgpt-ad": "ChatGPT ad", "free-posts": "Free posts pack", "chatgpt.com": "ChatGPT (not the ad)" } as Record<string, string>)[s] ?? s;
+  ({ "": "Direct or unknown", "chatgpt-ad": "ChatGPT ad", "free-posts": "Free posts pack", "chatgpt.com": "ChatGPT (not the ad)",
+    instagram: "Instagram", tiktok: "TikTok", linkedin: "LinkedIn", facebook: "Facebook", x: "X (Twitter)", youtube: "YouTube", google: "Google", email: "Email" } as Record<string, string>)[s] ?? s;
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : "–");

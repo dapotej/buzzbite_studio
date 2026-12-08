@@ -18,8 +18,21 @@ export async function noteStep(workspaceId: string, step: Step): Promise<void> {
 
 /** Turns what the sign-up link carried into a short label: chatgpt-ad, google, linkedin.com… */
 export function cleanSource(raw: string): string {
-  return raw.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/[^a-z0-9._\-/]/g, "").slice(0, 40);
+  const s = raw.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/[^a-z0-9._\-/]/g, "").slice(0, 40);
+  // A visit from a network's own site or app counts the same as its tagged link.
+  const host = s.split("/")[0];
+  for (const [name, re] of NETWORKS) if (re.test(host)) return name;
+  return s;
 }
+const NETWORKS: [string, RegExp][] = [
+  ["instagram", /(^|\.)instagram\.com$/],
+  ["tiktok", /(^|\.)tiktok\.com$/],
+  ["linkedin", /(^|\.)(linkedin\.com|lnkd\.in)$/],
+  ["facebook", /(^|\.)(facebook\.com|fb\.com|fb\.me)$/],
+  ["x", /(^|\.)(x\.com|twitter\.com|t\.co)$/],
+  ["youtube", /(^|\.)(youtube\.com|youtu\.be)$/],
+  ["google", /(^|\.)google\.[a-z.]+$/],
+];
 
 export async function setSource(workspaceId: string, source: string): Promise<void> {
   const s = cleanSource(source);
