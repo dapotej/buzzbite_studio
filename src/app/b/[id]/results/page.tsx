@@ -3,7 +3,7 @@ import { ScaledPost } from "@/components/PostThumb";
 import { FollowerChart, RateBars, SyncResults } from "@/components/Results";
 import { Shell } from "@/components/Shell";
 import { loadBrandPage } from "@/lib/page";
-import { followerSeries, groupBy, postResults, syncState, totals, type PostResult } from "@/lib/results";
+import { followerSeries, groupBy, platformResults, postResults, syncState, totals, type PostResult } from "@/lib/results";
 import { PLATFORMS, PLATFORM_NAMES, TEMPLATES, type Platform, type TemplateId } from "@/lib/types";
 import { postingConfigured } from "@/lib/zernio";
 
@@ -33,14 +33,25 @@ export default async function ResultsPage({ params, searchParams }: { params: Pr
   const from = dayIso(new Date(today.getTime() - (days - 1) * 86400_000));
   const prevFrom = dayIso(new Date(today.getTime() - (2 * days - 1) * 86400_000));
   const prevTo = dayIso(new Date(today.getTime() - days * 86400_000));
-  const [state, posts, previous, followers] = await Promise.all([
-    syncState(id), postResults(id, from, dayIso(today), on), postResults(id, prevFrom, prevTo, on), followerSeries(id, prevFrom),
+  const [state, posts, previous, followers, byPlatform] = await Promise.all([
+    syncState(id), postResults(id, from, dayIso(today), on), postResults(id, prevFrom, prevTo, on), followerSeries(id, prevFrom), platformResults(id, from, dayIso(today)),
   ]);
   const t = totals(posts), p = totals(previous);
   // Platforms to filter by: connected now, or with follower numbers from before.
   const shown = PLATFORMS.filter((x) => brand.social.accounts.some((a) => a.platform === x) || followers.some((f) => f.platform === x));
   const href = (r: number, o?: Platform) => `?range=${r}${o ? `&on=${o}` : ""}`;
   const names = shown.map((x) => PLATFORM_NAMES[x]);
+  // Followers gained over the period, per platform: last count minus the count on or just before the start.
+  const gained = (pl: Platform) => {
+    const pts = followers.find((f) => f.platform === pl)?.points ?? [];
+    if (pts.length < 2) return null;
+    const start = [...pts].reverse().find((x) => x.day <= from) ?? pts[0];
+    return pts[pts.length - 1].followers - start.followers;
+  };
+  const MIN_POSTS = 5;
+  const compare = byPlatform.map((r) => ({ ...r, gained: gained(r.platform) }));
+  const enough = compare.length > 1 && compare.every((r) => r.posts >= MIN_POSTS);
+  const maxOf = (k: "avgReach" | "rate") => Math.max(...compare.map((r) => r[k]), 0.0001);
   const where = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0] ?? "your social accounts";
   const connected = postingConfigured() && brand.social.accounts.length > 0;
   const ranked = [...posts].filter((x) => x.reach || x.impressions || x.views).sort((a, b) => b.rate - a.rate);
@@ -107,6 +118,29 @@ export default async function ResultsPage({ params, searchParams }: { params: Pr
               ))}
             </ul>
 
+            {!on && compare.length > 1 && (
+              <section className="card stack">
+                <h2>By platform</h2>
+                <div className="res-plat" role="table" aria-label={`Platforms, last ${days} days`}>
+                  <div className="res-plat-row head" role="row">
+                    <span role="columnheader">Platform</span><span role="columnheader">Posts</span><span role="columnheader">Avg reached per post</span><span role="columnheader">Engagement rate</span><span role="columnheader">Followers gained</span>
+                  </div>
+                  {compare.map((r) => (
+                    <div key={r.platform} className="res-plat-row" role="row">
+                      <span role="rowheader"><Link href={href(days, r.platform)}>{PLATFORM_NAMES[r.platform]}</Link></span>
+                      <span role="cell" data-label="Posts">{r.posts}</span>
+                      <span role="cell" data-label="Avg reached per post" className="res-plat-bar"><span><i style={{ width: `${Math.max(2, (r.avgReach / maxOf("avgReach")) * 100)}%` }} /></span><b>{num(r.avgReach)}</b></span>
+                      <span role="cell" data-label="Engagement rate" className="res-plat-bar"><span><i style={{ width: `${Math.max(2, (r.rate / maxOf("rate")) * 100)}%` }} /></span><b>{pct(r.rate)}</b></span>
+                      <span role="cell" data-label="Followers gained">{r.gained === null ? "–" : `${r.gained > 0 ? "+" : ""}${r.gained.toLocaleString("en-GB")}`}</span>
+                    </div>
+                  ))}
+                </div>
+                <p className="small muted">
+                  {enough ? "" : `Too few posts to compare yet: wait until each platform has ${MIN_POSTS} or more in this period. `}
+                  Platforms count &ldquo;reached&rdquo; differently: TikTok counts plays, including people scrolling past, while Instagram and LinkedIn count people who saw the post. Engagement rate and followers gained are the fairer comparison.
+                </p>
+              </section>
+            )}
             {followers.some((s) => !on || s.platform === on) && (
               <section className="card stack">
                 <h2>Followers</h2>

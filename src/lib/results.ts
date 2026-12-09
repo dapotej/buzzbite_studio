@@ -123,6 +123,22 @@ export async function postResults(brandId: string, from: string, to: string, pla
   });
 }
 
+export type PlatformResult = { platform: Platform; posts: number; reach: number; avgReach: number; engagements: number; rate: number; clicks: number };
+/** Each platform's own numbers over the period, for comparing platforms. */
+export async function platformResults(brandId: string, from: string, to: string): Promise<PlatformResult[]> {
+  const rows = await client()`
+    select m.platform, count(*)::int as posts,
+      sum(coalesce(nullif(m.reach, 0), nullif(m.impressions, 0), m.views, 0))::int as reach,
+      sum(m.likes + m.comments + m.shares + m.saves)::int as engagements, sum(m.clicks)::int as clicks
+    from post_metrics m join posts p on p.id = m.post_id
+    where m.brand_id = ${brandId} and coalesce(m.published_at::date, p.publish_on) between ${from} and ${to}
+    group by m.platform`;
+  return rows.filter((r) => PLATFORMS.includes(r.platform as Platform)).map((r) => {
+    const posts = Number(r.posts), reach = Number(r.reach), engagements = Number(r.engagements);
+    return { platform: r.platform as Platform, posts, reach, avgReach: posts ? Math.round(reach / posts) : 0, engagements, rate: reach ? engagements / reach : 0, clicks: Number(r.clicks) };
+  }).sort((a, b) => PLATFORMS.indexOf(a.platform) - PLATFORMS.indexOf(b.platform));
+}
+
 export type Totals = { posts: number; reach: number; engagements: number; clicks: number; rate: number };
 export function totals(posts: PostResult[]): Totals {
   const reach = posts.reduce((s, p) => s + (p.reach || p.impressions || p.views), 0);
