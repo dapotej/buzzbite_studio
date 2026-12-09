@@ -98,14 +98,15 @@ export type PostResult = {
 };
 
 /** Every post with numbers, published in the last `days` days (or between from and to). */
-export async function postResults(brandId: string, from: string, to: string): Promise<PostResult[]> {
+export async function postResults(brandId: string, from: string, to: string, platform?: Platform): Promise<PostResult[]> {
   const rows = await client()`
     select p.id, p.title, p.pillar, p.spec, coalesce(min(m.published_at)::date, p.publish_on) as publish_on, coalesce(p.spec->>'template', '') as template,
       array_agg(m.platform) as platforms, jsonb_object_agg(m.platform, m.url) as urls,
-      sum(m.reach)::int as reach, sum(m.impressions)::int as impressions, sum(m.views)::int as views,
+      -- People reached, per platform: TikTok often reports only views, so fall back per platform before adding up.
+      sum(coalesce(nullif(m.reach, 0), nullif(m.impressions, 0), m.views, 0))::int as reach, sum(m.impressions)::int as impressions, sum(m.views)::int as views,
       sum(m.likes)::int as likes, sum(m.comments)::int as comments, sum(m.shares)::int as shares, sum(m.saves)::int as saves, sum(m.clicks)::int as clicks
     from post_metrics m join posts p on p.id = m.post_id
-    where m.brand_id = ${brandId} and coalesce(m.published_at::date, p.publish_on) between ${from} and ${to}
+    where m.brand_id = ${brandId} and coalesce(m.published_at::date, p.publish_on) between ${from} and ${to} and (${platform ?? null}::text is null or m.platform = ${platform ?? null})
     group by p.id order by 5 desc nulls last`;
   return rows.map((r) => {
     const engagements = Number(r.likes) + Number(r.comments) + Number(r.shares) + Number(r.saves);

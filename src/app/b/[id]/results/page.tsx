@@ -4,7 +4,7 @@ import { FollowerChart, RateBars, SyncResults } from "@/components/Results";
 import { Shell } from "@/components/Shell";
 import { loadBrandPage } from "@/lib/page";
 import { followerSeries, groupBy, postResults, syncState, totals, type PostResult } from "@/lib/results";
-import { PLATFORM_NAMES, TEMPLATES, type TemplateId } from "@/lib/types";
+import { PLATFORMS, PLATFORM_NAMES, TEMPLATES, type Platform, type TemplateId } from "@/lib/types";
 import { postingConfigured } from "@/lib/zernio";
 
 export const dynamic = "force-dynamic";
@@ -23,9 +23,10 @@ function change(now: number, before: number, days: number): string {
 }
 
 /** How the brand's posts did: reach, engagement, followers, and which designs and themes work. */
-export default async function ResultsPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ range?: string }> }) {
+export default async function ResultsPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ range?: string; on?: string }> }) {
   const { id } = await params;
-  const { range } = await searchParams;
+  const { range, on: onParam } = await searchParams;
+  const on = PLATFORMS.find((x) => x === onParam) as Platform | undefined;
   const days = RANGES.find((r) => String(r) === range) ?? 30;
   const { brand, brands, reviewCount } = await loadBrandPage(id);
   const today = new Date();
@@ -33,9 +34,14 @@ export default async function ResultsPage({ params, searchParams }: { params: Pr
   const prevFrom = dayIso(new Date(today.getTime() - (2 * days - 1) * 86400_000));
   const prevTo = dayIso(new Date(today.getTime() - days * 86400_000));
   const [state, posts, previous, followers] = await Promise.all([
-    syncState(id), postResults(id, from, dayIso(today)), postResults(id, prevFrom, prevTo), followerSeries(id, prevFrom),
+    syncState(id), postResults(id, from, dayIso(today), on), postResults(id, prevFrom, prevTo, on), followerSeries(id, prevFrom),
   ]);
   const t = totals(posts), p = totals(previous);
+  // Platforms to filter by: connected now, or with follower numbers from before.
+  const shown = PLATFORMS.filter((x) => brand.social.accounts.some((a) => a.platform === x) || followers.some((f) => f.platform === x));
+  const href = (r: number, o?: Platform) => `?range=${r}${o ? `&on=${o}` : ""}`;
+  const names = shown.map((x) => PLATFORM_NAMES[x]);
+  const where = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0] ?? "your social accounts";
   const connected = postingConfigured() && brand.social.accounts.length > 0;
   const ranked = [...posts].filter((x) => x.reach || x.impressions || x.views).sort((a, b) => b.rate - a.rate);
   const designs = groupBy(posts, (x) => TEMPLATES[x.template as TemplateId]?.name ?? x.template);
@@ -69,18 +75,24 @@ export default async function ResultsPage({ params, searchParams }: { params: Pr
         <div className="head">
           <div>
             <h1 className="title">Results</h1>
-            <p className="sub">How {brand.name}&rsquo;s posts did on Instagram and LinkedIn. {updated ? `Updated ${updated}.` : ""}</p>
+            <p className="sub">How {brand.name}&rsquo;s posts did on {on ? PLATFORM_NAMES[on] : where}. {updated ? `Updated ${updated}.` : ""}</p>
           </div>
-          <div className="row" style={{ gap: 8 }}>
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
             <nav className="seg" aria-label="Period">
-              {RANGES.map((r) => <Link key={r} href={`?range=${r}`} aria-current={r === days ? "page" : undefined}>{r} days</Link>)}
+              {RANGES.map((r) => <Link key={r} href={href(r, on)} aria-current={r === days ? "page" : undefined}>{r} days</Link>)}
             </nav>
+            {shown.length > 1 && (
+              <nav className="seg" aria-label="Platform">
+                <Link href={href(days)} aria-current={!on ? "page" : undefined}>All</Link>
+                {shown.map((x) => <Link key={x} href={href(days, x)} aria-current={on === x ? "page" : undefined}>{PLATFORM_NAMES[x]}</Link>)}
+              </nav>
+            )}
             {connected && <SyncResults brandId={id} stale={!state.synced_at || Date.now() - new Date(state.synced_at).getTime() > 3600_000} />}
           </div>
         </div>
 
         {!connected ? (
-          <div className="empty"><strong>Connect Instagram or LinkedIn first</strong>Results appear once posts go out through Buzzbite. <Link href={`/b/${id}/kit`}>Connect accounts in the Brand kit</Link>.</div>
+          <div className="empty"><strong>Connect Instagram, LinkedIn or TikTok first</strong>Results appear once posts go out through Buzzbite. <Link href={`/b/${id}/kit`}>Connect accounts in the Brand kit</Link>.</div>
         ) : state.access === false ? (
           <p className="plan-note warn" role="status">Results need Zernio&rsquo;s analytics add-on, which isn&rsquo;t on for this account. Turn it on in Zernio (Settings, Billing), then press Refresh.</p>
         ) : state.error ? (
@@ -95,11 +107,11 @@ export default async function ResultsPage({ params, searchParams }: { params: Pr
               ))}
             </ul>
 
-            {followers.length > 0 && (
+            {followers.some((s) => !on || s.platform === on) && (
               <section className="card stack">
                 <h2>Followers</h2>
                 <div className="res-follow">
-                  {followers.map((s) => <FollowerChart key={s.platform} label={PLATFORM_NAMES[s.platform]} points={s.points.filter((x) => x.day >= from)} />)}
+                  {followers.filter((s) => !on || s.platform === on).map((s) => <FollowerChart key={s.platform} label={PLATFORM_NAMES[s.platform]} points={s.points.filter((x) => x.day >= from)} />)}
                 </div>
               </section>
             )}
