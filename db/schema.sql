@@ -341,3 +341,30 @@ create table if not exists onboarding_steps (
   at timestamptz not null default now(),
   primary key (workspace_id, step)
 );
+
+-- v25: learn from the brand's own past posts (published outside Buzzbite, read through Zernio).
+-- past_posts keeps the posts and their numbers; past_learnings keeps what was learned from them,
+-- each item marked keep or ignore by the owner.
+create table if not exists past_posts (
+  brand_id uuid not null references brands(id) on delete cascade,
+  platform text not null,
+  platform_post_id text not null,
+  published_at timestamptz,
+  media_type text not null default '',
+  caption text not null default '',
+  thumbnail_url text,
+  url text,
+  reach int not null default 0,           -- reach, else impressions, else views
+  engagements int not null default 0,     -- likes + comments + shares + saves
+  imported_at timestamptz not null default now(),
+  primary key (brand_id, platform, platform_post_id)
+);
+create table if not exists past_learnings (
+  brand_id uuid primary key references brands(id) on delete cascade,
+  analysed_at timestamptz not null default now(),
+  posts int not null default 0,           -- how many past posts were looked at
+  verdict text not null default 'none',   -- learn | facts-only | none
+  summary text not null default '',
+  items jsonb not null default '[]',      -- [{id, kind, text, from: [post keys], keep}]
+  scores jsonb not null default '{}'      -- post key -> {quality, perf, model, why}
+);

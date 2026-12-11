@@ -32,8 +32,8 @@ async function structured<T extends z.ZodType>(opts: {
   effort?: "low" | "medium" | "high";
   maxTokens?: number;
   action: string;
-  /** Public image URLs for Claude to look at, before the prompt. */
-  images?: string[];
+  /** Images for Claude to look at, before the prompt: public URLs, or bytes fetched by us. */
+  images?: (string | { data: string; mediaType: "image/jpeg" | "image/png" | "image/webp" | "image/gif" })[];
   /** Public PDF URLs for Claude to read, before the prompt. */
   documents?: string[];
 }): Promise<z.infer<T>> {
@@ -41,7 +41,9 @@ async function structured<T extends z.ZodType>(opts: {
   const content: Anthropic.Beta.Messages.BetaContentBlockParam[] | string = opts.images?.length || opts.documents?.length
     ? [
         ...(opts.documents ?? []).map((url) => ({ type: "document" as const, source: { type: "url" as const, url } })),
-        ...(opts.images ?? []).map((url) => ({ type: "image" as const, source: { type: "url" as const, url } })),
+        ...(opts.images ?? []).map((img) => typeof img === "string"
+          ? { type: "image" as const, source: { type: "url" as const, url: img } }
+          : { type: "image" as const, source: { type: "base64" as const, media_type: img.mediaType, data: img.data } }),
         { type: "text" as const, text: opts.prompt },
       ]
     : opts.prompt;
@@ -661,4 +663,38 @@ Draw ONE illustration as SVG:
     maxTokens: 12000,
   });
   return out.svg;
+}
+
+export const LEARNING_KINDS = ["voice", "hook", "format", "topic", "fact", "avoid"] as const;
+export type PastPostIn = { key: string; platform: string; date: string; mediaType: string; caption: string; perf: "strong" | "typical" | "weak" | "unknown"; image: number | null };
+
+/**
+ * Reads a business's own past posts and says what to learn from them. Rates every post's quality,
+ * and draws style lessons only from good posts; the caller enforces that too.
+ */
+export async function learnFromPastPosts(brand: BrandProfile, posts: PastPostIn[], images: { data: string; mediaType: "image/jpeg" | "image/png" | "image/webp" | "image/gif" }[]) {
+  const list = posts.map((p) => `[${p.key}] ${p.platform}, ${p.date}, ${p.mediaType || "post"}${p.image !== null ? `, image ${p.image + 1}` : ""}, results: ${p.perf}\n${p.caption.slice(0, 900) || "(no caption)"}`).join("\n\n");
+  return structured({
+    action: "learn from past posts",
+    system: `You are a senior social media strategist reviewing a small business's own past posts, so that new posts made for them keep what works and drop what doesn't. Many small businesses post poorly; never treat a post as good just because the business made it.
+
+Rate every post's quality from 1 to 5 against what performs for small businesses today: a clear hook in the first line, one idea per post, readable text on images, sharp and well-lit photos, a consistent look, natural and correct writing, a clear next step, and a few relevant hashtags at most. Signs of poor quality: walls of hashtags, ALL CAPS, typos, blurry or cluttered images, generic stock, vague captions, too much text on the image, constant hard selling.
+
+"results" compares each post's engagement with the account's own typical post: strong, typical, weak, or unknown (no numbers).
+
+Then list what to learn, each item citing the posts it comes from:
+- voice, hook, format, topic: style worth repeating. Take these ONLY from posts you rated 4 or 5 whose results are not weak. If there are none, give none.
+- avoid: habits seen in weak or low-quality posts that new posts should not repeat.
+- fact: true, useful details the posts state about the business (products, prices, places, opening times, regular events, offers, how they describe customers). Never personal details of private people.
+Write each item as one short, specific instruction (under 25 words) a writer can follow, e.g. "Open with a question about the customer's problem" or "Their Saturday market stall is at Borough Market". At most 14 items. Summary: two sentences for the owner, plain and kind, saying how their posts are doing and what Buzzbite will take from them.`,
+    prompt: `Business: ${brand.name}: ${brand.oneLiner}\nAudience: ${brand.audience.join("; ")}\n\nThe images above are numbered in order.\n\nPosts:\n\n${list}`,
+    schema: z.object({
+      posts: z.array(z.object({ key: z.string(), quality: z.number().int().min(1).max(5), why: z.string().describe("under 15 words") })),
+      summary: z.string(),
+      items: z.array(z.object({ kind: z.enum(LEARNING_KINDS), text: z.string(), from: z.array(z.string()) })),
+    }),
+    images,
+    effort: "medium",
+    maxTokens: 12000,
+  });
 }

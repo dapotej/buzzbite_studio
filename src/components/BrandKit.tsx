@@ -1,4 +1,5 @@
 "use client";
+import { LearnedFromPosts } from "./LearnedFromPosts";
 import { ImproveField } from "./ImproveField";
 import { Presenters } from "./Presenters";
 import { uploadFile } from "@/lib/uploadFile";
@@ -264,6 +265,7 @@ export function BrandKit({ brand, initialTab }: { brand: Brand; initialTab?: str
       </div>
 
       <div className="stack" hidden={tab !== "words"}>
+        <LearnedFromPosts brand={brand} />
       <section className="card stack">
         <h2>About the business</h2>
         <label className="field">Name<input type="text" name="name" defaultValue={p.name} required /></label>

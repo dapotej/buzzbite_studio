@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { maybeLearn } from "@/lib/pastPosts";
 import { z } from "zod";
 import { requireSession } from "@/lib/accounts";
 import { connectionLimits, enforceSocialLimits } from "@/lib/connections";
@@ -17,6 +18,11 @@ export const GET = handle(async (_req: Request, ctx: { params: Promise<{ id: str
   if (!brand.social.profileId) return NextResponse.json({ configured: true, accounts: [], limits });
   const { accounts, notice } = await enforceSocialLimits(s.workspace, brand, await listAccounts(brand.social.profileId));
   await setBrandSocial(id, { ...brand.social, accounts });
+  // A newly connected account: read its past posts to learn from (in the background).
+  if (accounts.some((a) => !brand.social.accounts.some((b) => b.id === a.id))) {
+    const fresh = { ...brand, social: { ...brand.social, accounts } };
+    after(() => maybeLearn(fresh).catch((e) => console.error("past posts failed", id, e)));
+  }
   return NextResponse.json({ configured: true, accounts, limits, notice });
 });
 

@@ -11,6 +11,7 @@ import { sendDigests, notify, notifyWorkspace } from "./notify";
 import { disconnectAccount } from "./zernio";
 import { runLifecycle } from "./lifecycle";
 import { syncResults } from "./results";
+import { maybeLearn } from "./pastPosts";
 
 // Work that runs with no one signed in: fal and Zernio webhooks, and the daily check.
 // Lookups here cross workspaces, so each piece of work then runs inside its own workspace.
@@ -128,6 +129,8 @@ export async function dailyCheck(): Promise<{ brands: number; pending: number; s
       await runAsWorkspace(o.workspace_id, async () => {
         const brand = await getBrand(o.brand_id);
         if (brand) await syncResults(brand, { force: true });
+        // Their posts from before Buzzbite: Zernio keeps syncing history, so check for more.
+        if (brand) await maybeLearn(brand).catch((e) => console.error("past posts failed for brand", o.brand_id, e));
       });
     } catch (e) {
       console.error("results sync failed for brand", o.brand_id, e);

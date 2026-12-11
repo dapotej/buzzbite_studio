@@ -13,6 +13,7 @@ import { advanceExplainerMedia, startExplainerMedia } from "./explainers";
 import { notify } from "./notify";
 import { LimitError, assertRemakeAllowed, countRemake, reelsLeft, talksLeft, underSpendCeiling } from "./limits";
 import { performanceNotes } from "./results";
+import { pastPostNotes } from "./pastPosts";
 import { designNotes } from "./designs";
 import { TEMPLATES, type Brand, type Media, type Post, type PostSpec } from "./types";
 
@@ -79,7 +80,7 @@ export async function fillDates(brandIn: Brand, from: string, to: string, limit 
     recentTitles: await recentPostTitles(brand.id),
     trends: trends ? `${trends.summary}\n${trends.items.slice(0, 8).map((i) => `- ${i.title}: ${i.whyNow}`).join("\n")}` : "",
     today: todayLong(),
-    results: [await performanceNotes(brand.id), await designNotes(brand.id), seasonNotes(batch, brand.settings.tz)].filter(Boolean).join("\n\n"),
+    results: [await performanceNotes(brand.id), await pastPostNotes(brand.id), await designNotes(brand.id), seasonNotes(batch, brand.settings.tz)].filter(Boolean).join("\n\n"),
   });
   const taken = new Set<string>();
   for (const d of drafts) {

@@ -941,3 +941,18 @@ table.leads th { font-size: 12px; text-transform: uppercase; letter-spacing: .04
   .res-plat-bar::before { flex-basis: 100%; }
   .res-plat-bar > span { flex: 1 1 60px; }
 }
+
+/* brand kit: learned from your posts */
+.learned-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.learned-list li { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.learned-list li:last-child { border-bottom: 0; }
+.learned-list li .chip { justify-self: start; }
+.learned-list li.off .learned-text { color: var(--faint); text-decoration: line-through; }
+.learned-posts { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+.learned-posts li { display: grid; gap: 5px; align-content: start; }
+.learned-posts img, .learned-noimg { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; background: var(--sunk); display: block; }
+.learned-posts .chip { justify-self: start; }
+@media (max-width: 560px) {
+  .learned-list li { grid-template-columns: minmax(0, 1fr) auto; }
+  .learned-list li .chip { grid-column: 1 / -1; }
+}
