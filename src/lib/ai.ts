@@ -3,7 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { recordClaude } from "./usage";
-import { AD_GOALS, AdSpecSchema, ExplainerSchema, type Explainer, BrandProfileSchema, LOOK_OPTIONS, LookSchema, PostSpecSchema, TEMPLATES, TEMPLATE_IDS, TrendReportSchema, type AdGoal, type AdSpec, type BrandProfile, type Look, type Post } from "./types";
+import { PLATFORMS, type Platform, AD_GOALS, AdSpecSchema, ExplainerSchema, type Explainer, BrandProfileSchema, LOOK_OPTIONS, LookSchema, PostSpecSchema, TEMPLATES, TEMPLATE_IDS, TrendReportSchema, type AdGoal, type AdSpec, type BrandProfile, type Look, type Post } from "./types";
 
 const MODEL = "claude-opus-5-5";
 const client = new Anthropic();
@@ -127,7 +127,18 @@ const PostDraftSchema = z.object({
   instagram: z.string(),
   tiktok: z.string(),
 });
-export type PostDraft = z.infer<typeof PostDraftSchema> & { useUpload?: string };
+export type PostDraft = z.infer<typeof PostDraftSchema> & { useUpload?: string; platforms?: Platform[] };
+
+const platformsField = z.array(z.enum(PLATFORMS)).describe("The platforms this post suits, from the connected ones (see Platforms). At least one.");
+
+/** What works on each platform, so each post goes where its format fits. */
+function platformGuide(connected: Platform[]): string {
+  return `Platforms: each post lists the platforms it suits ("platforms"). A post doesn't have to go everywhere: send it only where its format works.
+- tiktok: people watch strangers' videos chosen by interest. Works: reel, explainer, video and talking videos (talk), and carousels that tell a story slide by slide (posted as swipeable photos). Works badly: a single branded graphic with a lot of text (statement, stat, quote, poster, note, list and the like) reads as an ad and gets scrolled past. Hook in the first second; casual and native, not corporate.
+- instagram: reels and videos to reach new people, carousels for saves and shares, polished single images and graphics for followers. Every design fits.
+- linkedin: professional insight, opinions, numbers and how-tos: statement, stat, list, carousel (posted as a document), quote, chat, explainer, video. Works badly: playful seasonal novelty designs and casual trend posts.
+${connected.length ? `Connected: ${connected.join(", ")}. Choose only from these.` : "No accounts are connected yet: choose as if all three were."} Every post goes to at least one; across the batch, each connected platform should get posts on most dates. Leave a platform out only when the format clearly doesn't fit it, and write all three captions anyway.`;
+}
 
 /** The owner's own photos and clips that no post uses yet, offered to the planner. */
 export type UploadOption = { id: string; kind: "image" | "video"; description: string };
@@ -315,14 +326,14 @@ export async function suggestLook(brand: BrandProfile, avoid?: Look, otherLooks:
 export async function planPosts(
   brand: BrandProfile,
   dates: string[],
-  context: { recentTitles: string[]; trends: string; today: string; results?: string; uploads?: UploadOption[]; allowance?: Allowance },
+  context: { recentTitles: string[]; trends: string; today: string; results?: string; uploads?: UploadOption[]; allowance?: Allowance; platforms?: Platform[] },
 ): Promise<(PostDraft & { date: string })[]> {
-  const Schema = z.object({ posts: z.array(PostDraftSchema.extend({ date: z.string().describe("One of the given dates, YYYY-MM-DD."), useUpload: useUploadField })) });
+  const Schema = z.object({ posts: z.array(PostDraftSchema.extend({ date: z.string().describe("One of the given dates, YYYY-MM-DD."), useUpload: useUploadField, platforms: platformsField })) });
   const out = await structured({
     action: "plan posts",
     system:
-      "You are the social media lead for a brand on LinkedIn and Instagram. You plan and write finished posts that the owner only needs to approve.\n\n" +
-      VOICE_RULES + "\n\n" + DESIGN_GUIDE + "\n\n" + CAPTION_RULES + "\n\n" + brandStyle(brand),
+      "You are the social media lead for a brand on Instagram, TikTok and LinkedIn. You plan and write finished posts that the owner only needs to approve.\n\n" +
+      VOICE_RULES + "\n\n" + DESIGN_GUIDE + "\n\n" + CAPTION_RULES + "\n\n" + platformGuide(context.platforms ?? []) + "\n\n" + brandStyle(brand),
     prompt: `Brand profile:\n${brandBrief(brand)}
 
 Today is ${context.today}. Write one finished post for each of these publish dates: ${dates.join(", ")}.
@@ -517,12 +528,12 @@ export async function writeSeries(brand: BrandProfile): Promise<{ name: string; 
 }
 
 /** Writes one finished post from a brief (a trend idea or the owner's request). */
-export async function draftOne(brand: BrandProfile, brief: string, date: string, avoidTemplate?: string, uploads: UploadOption[] = [], allowance?: Allowance): Promise<PostDraft> {
+export async function draftOne(brand: BrandProfile, brief: string, date: string, avoidTemplate?: string, uploads: UploadOption[] = [], allowance?: Allowance, platforms: Platform[] = []): Promise<PostDraft> {
   return structured({
     action: "draft post",
-    system: "You are the social media lead for a brand. Turn the brief into one finished post.\n\n" + VOICE_RULES + "\n\n" + DESIGN_GUIDE + "\n\n" + CAPTION_RULES + "\n\n" + brandStyle(brand),
+    system: "You are the social media lead for a brand. Turn the brief into one finished post.\n\n" + VOICE_RULES + "\n\n" + DESIGN_GUIDE + "\n\n" + CAPTION_RULES + "\n\n" + platformGuide(platforms) + "\n\n" + brandStyle(brand),
     prompt: `Brand profile:\n${brandBrief(brand)}\n\nPublish date: ${date}\nBrief: ${brief}${avoidTemplate ? `\nUse a different template from "${avoidTemplate}".` : ""}${uploadsBlock(uploads)}${allowanceBlock(allowance)}`,
-    schema: PostDraftSchema.extend({ useUpload: useUploadField }),
+    schema: PostDraftSchema.extend({ useUpload: useUploadField, platforms: platformsField }),
     // Thinking counts toward the limit, and an explainer's or reel's script is long.
     maxTokens: 32000,
   });

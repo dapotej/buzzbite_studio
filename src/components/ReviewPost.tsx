@@ -460,6 +460,11 @@ function PublishPanel({ brand, post: p, connected, busy, prep, onToggle, onPubli
           </button>
         ))}
       </div>
+      {p.status !== "posted" && connected.some((x) => !targets.includes(x)) && (
+        <p className="small muted" style={{ margin: 0 }}>
+          Off for this post: {connected.filter((x) => !targets.includes(x)).map((x) => PLATFORM_NAMES[x]).join(" and ")}. Buzzbite sends each post where its format works best; tap to switch a platform on.
+        </p>
+      )}
       {targets.includes("tiktok") && p.status !== "posted" && pub.state !== "published" && pub.state !== "partial" && p.status !== "making" && (
         <TikTokSettings key={p.id} brandId={brand.id} video={isVideoPost(p.spec)} saved={pub.tiktok} disabled={busy !== null} onSave={onTikTok} />
       )}

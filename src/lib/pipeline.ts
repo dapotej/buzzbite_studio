@@ -4,7 +4,7 @@ import { findStockPhoto, wantsStock } from "./stock";
 import { designInSeason, seasonNotes } from "./seasons";
 import { planPosts, writeExplainer, writeSeries, type PostDraft, type UploadOption } from "./ai";
 import {
-  createPost, unusedUploads, finishMedia, getPost, insertMedia, latestTrendReport, listPendingMedia, listPostsBetween, recentPostTitles, updatePost, updateBrand,
+  createPost, unusedUploads, finishMedia, getPost, insertMedia, latestTrendReport, listPendingMedia, listPostsBetween, recentPostTitles, updatePost, updateBrand, setPublishing,
 } from "./db";
 import { castingFor } from "./casting";
 import { checkJob, describeFalError, queueImage, queueReferenceImage, queueVideo } from "./media";
@@ -15,7 +15,7 @@ import { LimitError, assertRemakeAllowed, countRemake, reelsLeft, talksLeft, und
 import { performanceNotes } from "./results";
 import { pastPostNotes } from "./pastPosts";
 import { designNotes } from "./designs";
-import { TEMPLATES, type Brand, type Media, type Post, type PostSpec } from "./types";
+import { PLATFORMS, TEMPLATES, type Brand, type Media, type Platform, type Post, type PostSpec } from "./types";
 
 /** What the plan still allows this month, so the planner doesn't plan posts that would be held back. */
 export async function planningAllowance(brand?: Brand): Promise<{ reelsLeft: number; media: boolean; talksLeft: number; presenter: string | null }> {
@@ -80,6 +80,7 @@ export async function fillDates(brandIn: Brand, from: string, to: string, limit 
     recentTitles: await recentPostTitles(brand.id),
     trends: trends ? `${trends.summary}\n${trends.items.slice(0, 8).map((i) => `- ${i.title}: ${i.whyNow}`).join("\n")}` : "",
     today: todayLong(),
+    platforms: connectedPlatforms(brand),
     results: [await performanceNotes(brand.id), await pastPostNotes(brand.id), await designNotes(brand.id), seasonNotes(batch, brand.settings.tz)].filter(Boolean).join("\n\n"),
   });
   const taken = new Set<string>();
@@ -121,13 +122,25 @@ export async function savePost(brand: Brand, draft: PostDraft, date: string | nu
       spec = { ...spec, template: photoTemplate ? spec.template : "photo", media: { id: upload.id, url: upload.url, kind: "image", focus: await ensureFocus(upload.id, upload.url) } };
     }
   }
-  const post = await createPost({
+  let post = await createPost({
     brand_id: brand.id, idea_id: ideaId ?? null, publish_on: date, status: "review",
     title: clean.title, pillar: clean.pillar, spec, linkedin: clean.linkedin, instagram: clean.instagram, tiktok: clean.tiktok,
   });
+  // The platforms the planner chose for this post's format. Unset means all; a choice that leaves out
+  // every connected account is ignored so the post still goes somewhere.
+  const picked = [...new Set((clean.platforms ?? []).filter((p) => PLATFORMS.includes(p)))];
+  const connected = connectedPlatforms(brand);
+  if (picked.length && picked.length < PLATFORMS.length && (!connected.length || picked.some((p) => connected.includes(p)))) {
+    post = (await setPublishing(post.id, { targets: picked })) ?? post;
+  }
   // An uploaded clip without a cover still is complete: it needs nothing made.
   if (spec.clip) return (await updatePost(post.id, { status: "review", issue: null }))!;
   return startMedia(brand, post);
+}
+
+/** The platforms the brand has an account connected on. */
+export function connectedPlatforms(brand: Brand): Platform[] {
+  return [...new Set(brand.social.accounts.map((a) => a.platform))];
 }
 
 /** Queues a photo in the brand's art direction, drawn from the product reference photos when it shows the product. */

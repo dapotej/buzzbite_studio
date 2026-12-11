@@ -50,7 +50,44 @@ export async function designNotes(brandId: string): Promise<string> {
   const weak = ranked.filter(([, s]) => s.score <= 0.8).slice(-3);
   if (best.length) lines.push(`- Designs that do best with this brand's audience (use them a little more): ${best.map(([t]) => name(t)).join(", ")}.`);
   if (weak.length) lines.push(`- Designs that do less well for this brand (use them less): ${weak.map(([t]) => name(t)).join(", ")}.`);
-  return lines.length ? `Keeping the feed fresh:\n${lines.join("\n")}` : "";
+  const byPlatform = await platformNotes(brandId);
+  return [lines.length ? `Keeping the feed fresh:\n${lines.join("\n")}` : "", byPlatform].filter(Boolean).join("\n\n");
+}
+
+const PLATFORM_LABEL: Record<string, string> = { instagram: "Instagram", tiktok: "TikTok", linkedin: "LinkedIn" };
+
+/**
+ * What works on each platform for this brand: moving posts against still ones, and the designs that
+ * do best and worst there. Needs 4 posts with numbers on a platform before it says anything about it.
+ */
+export async function platformNotes(brandId: string): Promise<string> {
+  const rows = (await sql()`select p.spec->>'template' as t, m.platform,
+      (m.likes + m.comments + m.shares + m.saves + m.clicks)::float / greatest(coalesce(nullif(m.reach, 0), nullif(m.impressions, 0), m.views), 1) as rate
+    from post_metrics m join posts p on p.id = m.post_id
+    where m.brand_id = ${brandId} and m.published_at > now() - interval '180 days'`) as { t: TemplateId; platform: string; rate: number }[];
+  const lines: string[] = [];
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / (xs.length || 1);
+  for (const platform of [...new Set(rows.map((r) => r.platform))].sort()) {
+    const here = rows.filter((r) => r.platform === platform);
+    if (here.length < 4) continue;
+    const median = [...here.map((r) => Number(r.rate))].sort((a, b) => a - b)[Math.floor(here.length / 2)] || 1e-6;
+    const parts: string[] = [];
+    const moving = here.filter((r) => TEMPLATES[r.t]?.video), still = here.filter((r) => !TEMPLATES[r.t]?.video);
+    if (moving.length >= 2 && still.length >= 2) {
+      const ratio = mean(moving.map((r) => Number(r.rate))) / Math.max(mean(still.map((r) => Number(r.rate))), 1e-6);
+      if (ratio >= 1.3) parts.push(`moving posts (video, reel, explainer) get ${ratio.toFixed(1)}× the engagement of still ones`);
+      else if (ratio <= 0.75) parts.push(`still posts get ${(1 / ratio).toFixed(1)}× the engagement of moving ones`);
+    }
+    const acc = new Map<TemplateId, number[]>();
+    for (const r of here) acc.set(r.t, [...(acc.get(r.t) ?? []), Math.min(3, Number(r.rate) / median)]);
+    const scored = [...acc].filter(([, v]) => v.length >= 2).map(([t, v]) => [t, (v.reduce((a, b) => a + b, 0) + 2) / (v.length + 2)] as const).sort((a, b) => b[1] - a[1]);
+    const best = scored.filter(([, x]) => x >= 1.15).slice(0, 3).map(([t]) => t);
+    const weak = scored.filter(([, x]) => x <= 0.8).slice(-2).map(([t]) => t);
+    if (best.length) parts.push(`best designs: ${best.join(", ")}`);
+    if (weak.length) parts.push(`weakest: ${weak.join(", ")}`);
+    if (parts.length) lines.push(`- ${PLATFORM_LABEL[platform] ?? platform} (${here.length} posts): ${parts.join("; ")}.`);
+  }
+  return lines.length ? `What works on each platform for this brand (use it when choosing a post's platforms and design):\n${lines.join("\n")}` : "";
 }
 
 /** Picks a design at random, favouring ones that work for the brand and avoiding ones used lately. */

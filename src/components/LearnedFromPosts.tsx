@@ -64,7 +64,7 @@ export function LearnedFromPosts({ brand }: { brand: Brand }) {
               {items.map((i) => (
                 <li key={i.id} className={i.keep ? "" : "off"}>
                   <span className={`chip ${i.kind === "avoid" ? "chip-issue" : i.kind === "fact" ? "" : "chip-acc"}`}>{KIND[i.kind]}</span>
-                  <span className="learned-text">{i.text}</span>
+                  <span className="learned-text">{i.text}{i.platform && <span className="small muted"> · {PLATFORM[i.platform]} only</span>}</span>
                   <button type="button" className="linkbtn" aria-pressed={i.keep} onClick={() => toggle(i)}>{i.keep ? "Ignore" : "Use again"}</button>
                 </li>
               ))}

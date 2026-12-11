@@ -6,7 +6,7 @@ import { draftOne } from "@/lib/ai";
 import { postAllowance } from "@/lib/limits";
 import { getBrand, getTrendReport, updateTrendItems } from "@/lib/db";
 import { handle, notFound } from "@/lib/http";
-import { emptyDates, planningAllowance, savePost, withSeries } from "@/lib/pipeline";
+import { emptyDates, planningAllowance, savePost, withSeries, connectedPlatforms } from "@/lib/pipeline";
 
 export const maxDuration = 120;
 
@@ -30,7 +30,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const date = chosen ?? (await emptyDates(brand, iso(start), iso(end)))[0] ?? iso(start);
   fresh = [fresh, seasonNotes([date], brand.settings.tz)].filter(Boolean).join("\n\n");
   await postAllowance(); // plan limit: posts per month
-  const draft = await draftOne(brandWithSeries.profile, `${fresh ? `${fresh}\n\n` : ""}${item.title}. Why now: ${item.whyNow} Post idea: ${item.recommendation} Preferred format: ${item.format}.`, date, undefined, [], await planningAllowance(brand));
+  const draft = await draftOne(brandWithSeries.profile, `${fresh ? `${fresh}\n\n` : ""}${item.title}. Why now: ${item.whyNow} Post idea: ${item.recommendation} Preferred format: ${item.format}.`, date, undefined, [], await planningAllowance(brand), connectedPlatforms(brand));
   const post = await savePost(brand, draft, date);
   report.items[index] = { ...item, addedPostId: post.id };
   await updateTrendItems(report.id, report.items);

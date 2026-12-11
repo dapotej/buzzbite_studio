@@ -12,11 +12,12 @@ import { getExternalPosts, postingConfigured } from "./zernio";
 const sql = () => neon(process.env.DATABASE_URL!);
 
 export type LearningKind = "voice" | "hook" | "format" | "topic" | "fact" | "avoid";
-export type Learning = { id: string; kind: LearningKind; text: string; from: string[]; keep: boolean };
+export type Learning = { id: string; kind: LearningKind; text: string; from: string[]; keep: boolean; /** Set when every post it comes from is on one platform. */ platform?: Platform };
 export type PostScore = { quality: number; perf: PastPostIn["perf"]; model: boolean; why: string };
 export type Learnings = { analysed_at: string; posts: number; verdict: "learn" | "facts-only" | "none"; summary: string; items: Learning[]; scores: Record<string, PostScore> };
 export type PastPost = { key: string; platform: Platform; published_at: string | null; media_type: string; caption: string; thumbnail_url: string | null; url: string | null; reach: number; engagements: number };
 
+const PLATFORM_LABEL: Record<Platform, string> = { instagram: "Instagram", tiktok: "TikTok", linkedin: "LinkedIn" };
 const MAX_POSTS = 40;   // looked at per analysis, newest first
 const MAX_IMAGES = 12;  // images Claude sees
 const STYLE_KINDS = new Set<LearningKind>(["voice", "hook", "format", "topic"]);
@@ -126,6 +127,12 @@ export async function analysePastPosts(brand: Brand): Promise<Learnings> {
 }
 
 
+/** The platform a lesson belongs to, when all its posts are on one (keys are "platform:id"). */
+function onePlatform(keys: string[]): { platform?: Platform } {
+  const ps = [...new Set(keys.map((k) => k.split(":")[0]))];
+  return ps.length === 1 && PLATFORMS.includes(ps[0] as Platform) ? { platform: ps[0] as Platform } : {};
+}
+
 type AiOut = { posts: { key: string; quality: number; why: string }[]; summary: string; items: { kind: LearningKind; text: string; from: string[] }[] };
 
 /** The rules, kept apart so they can be tested: style only from good posts, "avoid" only from ones that weren't. */
@@ -147,10 +154,10 @@ export function decide(count: number, short: Map<string, string>, perf: Map<stri
       if (verdict !== "learn") return [];
       const good = from.filter((k) => scores[k].model);
       if (!good.length) return [];
-      return [{ id: `l${i + 1}`, kind: it.kind, text: it.text.trim().slice(0, 200), from: good, keep: kept.get(norm(it.text)) ?? true }];
+      return [{ id: `l${i + 1}`, kind: it.kind, text: it.text.trim().slice(0, 200), from: good, keep: kept.get(norm(it.text)) ?? true, ...onePlatform(good) }];
     }
     if (it.kind === "avoid" && from.length && from.every((k) => scores[k].model)) return [];
-    return [{ id: `l${i + 1}`, kind: it.kind, text: it.text.trim().slice(0, 200), from, keep: kept.get(norm(it.text)) ?? true }];
+    return [{ id: `l${i + 1}`, kind: it.kind, text: it.text.trim().slice(0, 200), from, keep: kept.get(norm(it.text)) ?? true, ...(it.kind === "fact" ? {} : onePlatform(from)) }];
   }).slice(0, 14);
   const summary = verdict === "learn" ? out.summary.trim()
     : `${out.summary.trim()} Few of your past posts were strong enough to copy, so new posts use Buzzbite's own proven formats, with the facts from your posts.`.trim();
@@ -195,7 +202,7 @@ export async function pastPostNotes(brandId: string): Promise<string> {
   const l = await getLearnings(brandId).catch(() => null);
   const items = (l?.items ?? []).filter((i) => i.keep);
   if (!items.length) return "";
-  const group = (kinds: LearningKind[]) => items.filter((i) => kinds.includes(i.kind)).map((i) => `- ${i.text}`).join("\n");
+  const group = (kinds: LearningKind[]) => items.filter((i) => kinds.includes(i.kind)).map((i) => `- ${i.platform ? `(on ${PLATFORM_LABEL[i.platform]}) ` : ""}${i.text}`).join("\n");
   const style = group(["voice", "hook", "format", "topic"]), avoid = group(["avoid"]), facts = group(["fact"]);
   return [
     "From the business's own past posts (only their best ones shape style):",
