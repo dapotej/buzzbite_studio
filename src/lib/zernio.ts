@@ -189,6 +189,18 @@ export async function getAnalytics(profileId: string, fromDate: string, page: nu
   return { posts: res.posts ?? [], hasAccess: res.hasAnalyticsAccess !== false, pages: res.pagination?.pages ?? res.pagination?.totalPages ?? 1 };
 }
 
+/** Posts the account published outside Buzzbite (synced by Zernio from the platform), with their numbers. */
+export type ZExternalPost = ZAnalyticsPost & {
+  isExternal?: boolean; content?: string; mediaType?: string; thumbnailUrl?: string;
+  mediaItems?: { type?: string; url?: string; thumbnail?: string }[];
+};
+export async function getExternalPosts(profileId: string, fromDate: string, page = 1): Promise<{ posts: ZExternalPost[]; pages: number; raw: Record<string, unknown> }> {
+  const res = await call<{ posts?: ZExternalPost[]; pagination?: { pages?: number; totalPages?: number } } & Record<string, unknown>>("GET", "/v1/analytics", {
+    query: { profileId, fromDate, source: "external", limit: "100", page: String(page), sortBy: "date", order: "desc" },
+  });
+  return { posts: res.posts ?? [], pages: res.pagination?.pages ?? res.pagination?.totalPages ?? 1, raw: res };
+}
+
 /** Daily follower counts per connected account. */
 export async function getFollowerStats(profileId: string, fromDate: string): Promise<Record<string, { date?: string; followers?: number }[]>> {
   const res = await call<{ stats?: Record<string, { date?: string; followers?: number }[]> }>("GET", "/v1/accounts/follower-stats", {
