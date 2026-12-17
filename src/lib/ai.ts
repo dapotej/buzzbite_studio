@@ -104,7 +104,9 @@ const CREATIVE_RULES = `Creative bar:
 - A topic is not an idea. Every post needs a hook a stranger gets in one second and an angle that makes people comment, share or save. Safe and correct but forgettable is a failed post.
 - Formats that spread: a sharp, relatable observation ("we all do this"); a playful twist on the moment (puns, parody of its famous lines, taglines and plot beats); a bold opinion people want to argue with; a POV or "when you..." moment; a before/after or versus; a list people save; a surprising truth. Humour and tension beat information.
 - Bridge to the brand in one clever turn, not a sales pitch bolted on. The call to action stays light.
-- Topical briefs (a film, a match, a trend, a news moment, a holiday): the post is about that moment, all the way through. Use its name, the lines, scenes, characters' names and memes everyone knows, and build the brand's point out of them (e.g. for a superhero film: assembling a team, the snap, the end-credits scene, the villain, the countdown). Don't mention it once and then talk about something else.
+- Clarity first: a post makes one point, and a stranger scrolling past gets it in one read, without the caption. If you can't say the point in one plain sentence, or it needs explaining, it's not an idea yet: pick another.
+- Topical briefs (a film, a match, a trend, a news moment, a holiday): build the post on ONE reference to the moment that everyone knows (a famous line, a scene, a meme, the release-day ritual) and make it carry the brand's point, so the reference IS the point. Don't pile up references, and don't name-drop one that doesn't connect: a famous line used where its meaning doesn't fit reads as nonsense.
+- Every word on the design serves that one point. Designs with fields (ticket, receipt, calendar, forecast, versus, list) need each field to say something true and relevant to the point; never fill them with jokes or filler that don't connect.
 - Pictures for topical posts show the moment as fans live it: the cinema crowd, the opening-night queue, popcorn and 3D glasses, the match on a pub screen, the group chat. Never the film's or team's characters, costumes, logos, stills or kit: they're someone else's property. stockQuery then searches for that scene ("cinema audience night", "people watching football pub"), not the brand's usual customer. A graphic design (statement, chat, versus, poster, note) often carries a topical joke better than a photo.
 - When research on the moment is given, build the angles from it: this week's jokes, lines and debates beat anything generic. Never state a fact about the moment that the research doesn't support.
 - Moment colours: when the moment is known by its colours (a film's signature green, a team's kit colours, a season's palette), fill moment with them so the post looks like the moment while keeping the brand's logo and fonts. Evoke the rest with free motifs (light, textures, smoke, a countdown), never the owned ones.`;
@@ -565,7 +567,8 @@ const IdeasFirst = z.object({
     angle: z.string().describe("The idea in one sentence: the twist, joke, opinion or truth, and how it bridges to the brand."),
     shareable: z.string().describe("Why someone would comment, share or save it. Be honest: 'it's informative' is not a reason."),
   })).describe("Five different angles on the brief, before writing. Make them genuinely different formats (see Creative bar), not five wordings of one idea."),
-  pick: z.string().describe("Which idea you'll write and why it's the one people would most likely share. Then write the post from it."),
+  pick: z.string().describe("Which idea you'll write and why it's the one people would most likely share."),
+  point: z.string().describe("The chosen post's point in one plain sentence a stranger would understand, and how the reference makes that point. If it doesn't hold together, choose another idea. Then write the post from it, with every line serving this point."),
 });
 
 export async function draftOne(brand: BrandProfile, brief: string, date: string, avoidTemplate?: string, uploads: UploadOption[] = [], allowance?: Allowance, platforms: Platform[] = []): Promise<PostDraft> {
@@ -576,7 +579,7 @@ export async function draftOne(brand: BrandProfile, brief: string, date: string,
     schema: IdeasFirst.extend(PostDraftSchema.shape).extend({ useUpload: useUploadField, platforms: platformsField }),
     // Thinking counts toward the limit, and an explainer's or reel's script is long.
     maxTokens: 32000,
-  }).then(({ ideas: _i, pick: _p, ...post }) => post);
+  }).then(({ ideas: _i, pick: _p, point: _pt, ...post }) => post);
 }
 
 const RevisionSchema = PostDraftSchema.extend({
@@ -590,7 +593,7 @@ export async function revisePost(brand: BrandProfile, post: Pick<Post, "title" |
     action: "revise post",
     system:
       "You revise a finished social post for a brand. Apply the owner's request and change nothing else. " +
-      "If they ask for a new photo or the image no longer suits the post, write a new imagePrompt and set newPhoto true. When they ask for something more creative, funnier, more viral or more on the topic, rethink the idea itself, not just the wording.\n\n" +
+      "If they ask for a new photo or the image no longer suits the post, write a new imagePrompt and set newPhoto true. When they ask for something more creative, funnier, more viral or more on the topic, rethink the idea itself, not just the wording. Keep the post's moment colours exactly as they are unless they ask about colours.\n\n" +
       VOICE_RULES + "\n\n" + CREATIVE_RULES + "\n\n" + DESIGN_GUIDE + "\n\n" + CAPTION_RULES + "\n\n" + brandStyle(brand),
     prompt: `Brand profile:\n${brandBrief(brand)}\n\nCurrent post:\n${JSON.stringify({ title: post.title, pillar: post.pillar, spec, linkedin: post.linkedin, instagram: post.instagram, tiktok: post.tiktok }, null, 2)}
 ${media ? "The post currently has a photo." : ""}${clip ? " It also has a video clip." : ""}

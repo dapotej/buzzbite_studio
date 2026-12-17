@@ -8,7 +8,7 @@ import { LimitError, assertRemakeAllowed, countRemake } from "@/lib/limits";
 import { describeFalError, queueVideo } from "@/lib/media";
 import { startMedia } from "@/lib/pipeline";
 import { unschedulePost } from "@/lib/publish";
-import { TEMPLATES, TEMPLATE_IDS, type TemplateId } from "@/lib/types";
+import { TEMPLATES, TEMPLATE_IDS, type PostSpec, type TemplateId } from "@/lib/types";
 import { pickFreshDesign } from "@/lib/designs";
 
 export const maxDuration = 300;
@@ -115,10 +115,17 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   }
   const updated = await updatePost(id, {
     title: r.title, pillar: r.pillar, linkedin: r.linkedin, instagram: r.instagram, tiktok: r.tiktok,
-    spec: { ...r.spec, explainer, media: keepMedia ? post.spec.media : null, clip: keepMedia && r.spec.template === "video" ? post.spec.clip : null, reel: r.spec.template === "reel" ? post.spec.reel ?? null : null, triedDesigns: design ? [...tried, post.spec.template, design].filter((t, i, a) => a.indexOf(t) === i).slice(-12) : post.spec.triedDesigns ?? [], explainerAudio: r.spec.template === "explainer" ? post.spec.explainerAudio ?? null : null, explainerScenes: r.spec.template === "explainer" ? post.spec.explainerScenes ?? null : null, presenterId: post.spec.presenterId ?? null, moment: r.spec.moment && post.spec.moment?.off ? { ...r.spec.moment, off: true } : r.spec.moment },
+    spec: { ...r.spec, explainer, media: keepMedia ? post.spec.media : null, clip: keepMedia && r.spec.template === "video" ? post.spec.clip : null, reel: r.spec.template === "reel" ? post.spec.reel ?? null : null, triedDesigns: design ? [...tried, post.spec.template, design].filter((t, i, a) => a.indexOf(t) === i).slice(-12) : post.spec.triedDesigns ?? [], explainerAudio: r.spec.template === "explainer" ? post.spec.explainerAudio ?? null : null, explainerScenes: r.spec.template === "explainer" ? post.spec.explainerScenes ?? null : null, presenterId: post.spec.presenterId ?? null, moment: keptMoment(post.spec.moment, r.spec.moment) },
   });
   // A new photo (or a photo design that has none yet) starts generating now.
   // A revised reel keeps the scenes, voices and music that didn't change.
   const started = await startMedia(brand, updated!, post.spec.template === "reel" || post.spec.template === "explainer" ? post.spec : undefined);
   return NextResponse.json(limitNote && !started.issue ? await updatePost(id, { issue: limitNote }) : started);
 });
+
+/** A revision keeps the post's moment colours (and whether they're switched off) unless it picks new ones. */
+function keptMoment(before: PostSpec["moment"], after: PostSpec["moment"]): PostSpec["moment"] {
+  const fresh = after && /^#[0-9a-f]{6}$/i.test(after.primary) ? after : null;
+  if (!fresh) return before;
+  return before?.off ? { ...fresh, off: true } : fresh;
+}
