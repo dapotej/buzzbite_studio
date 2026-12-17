@@ -431,6 +431,18 @@ export function ReviewPost({ brand, post, strip, reviewCount, tiktokUsual = null
                   } catch (e) { setMessage(e instanceof Error ? e.message : "Could not change it."); }
                 }}>{p.spec.animated ? "Make it still" : "Animate it"}</button>
               )}
+              {p.spec.moment && /^#[0-9a-f]{6}$/i.test(p.spec.moment.primary) && (
+                <button type="button" disabled={busy !== null || making} title={p.spec.moment.off ? `Use ${p.spec.moment.name || "the moment's colours"} again` : "Go back to the brand's colours"} onClick={async () => {
+                  const m = p.spec.moment!;
+                  try {
+                    await patch({ spec: { ...p.spec, moment: { ...m, off: !m.off } } });
+                    setMessage(m.off ? `Back in ${m.name || "the moment's colours"}.` : "Back in the brand's colours.");
+                    router.refresh();
+                  } catch (e) { setMessage(e instanceof Error ? e.message : "Could not change it."); }
+                }}>
+                  <span className="moment-dot" style={{ background: p.spec.moment.primary }} aria-hidden />{p.spec.moment.off ? `Use ${p.spec.moment.name || "moment colours"}` : "Brand colours"}
+                </button>
+              )}
               {TWEAKS.filter(([a]) => a !== "new_photo" || TEMPLATES[p.spec.template]?.usesPhoto || isVideoPost(p.spec)).map(([a, label]) => (
                 <button key={a} type="button" disabled={busy !== null || making} onClick={() => revise({ action: a }, a)}>{busy === a ? "Working…" : label}</button>
               ))}

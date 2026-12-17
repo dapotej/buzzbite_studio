@@ -2,7 +2,7 @@ import { seasonNotes } from "@/lib/seasons";
 import { designNotes } from "@/lib/designs";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { draftOne } from "@/lib/ai";
+import { draftOne, researchMoment } from "@/lib/ai";
 import { postAllowance } from "@/lib/limits";
 import { getBrand, getMediaRow, listPostsBetween } from "@/lib/db";
 import { handle, notFound } from "@/lib/http";
@@ -44,6 +44,9 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     (sameDay.length ? ` There is already a post that day: "${sameDay.map((p) => p.title).join('", "')}". Make this one different.` : "");
   await postAllowance(); // plan limit: posts per month
   const allowance = await planningAllowance(brand);
+  // A brief about a film, match, trend or news moment: look up what people are saying this week first.
+  const research = brief ? await researchMoment(brand.profile, brief, today).catch((e) => { console.error("moment research failed:", e instanceof Error ? e.message : e); return ""; }) : "";
+  if (research) fresh = [`Research on this moment, from the web today (${today}):\n${research}`, fresh].filter(Boolean).join("\n\n");
   if (chosen) {
     const note = chosen.kind === "video"
       ? ` Build the post around the owner's own video clip (id ${chosen.id}): use the video template and set useUpload to its id.`

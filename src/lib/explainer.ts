@@ -2,7 +2,7 @@
 import { recordCanvas } from "./canvasVideo";
 import { ensureFonts } from "./export";
 import { drawIcon } from "./icons";
-import { videoStyleFor, type BrandProfile, type PostSpec, type VideoStyle } from "./types";
+import { videoStyleFor, withMoment, type BrandProfile, type PostSpec, type VideoStyle } from "./types";
 
 // Explainers are drawn on a 1080×1920 canvas: the voice-over written out word by word along the top
 // (key words highlighted), an optional chapter bar, and animated cards, numbers, checklists and
@@ -499,7 +499,7 @@ export function beatAt(ex: LoadedExplainer, t: number): { b: LoadedBeat; index: 
 }
 
 export function drawExplainerFrame(ctx: CanvasRenderingContext2D, ex: LoadedExplainer, t: number, { spec, brand }: ExplainerInput) {
-  const th = themeOf(brand);
+  const th = themeOf(withMoment(brand, spec));
   ctx.save();
   ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
   const at = beatAt(ex, t);

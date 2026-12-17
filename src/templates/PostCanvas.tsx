@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { isOurFile } from "@/lib/fileHosts";
-import { DEFAULT_LOOK, TEMPLATES, isAnimated, type BrandProfile, type Look, type PostSpec } from "@/lib/types";
+import { DEFAULT_LOOK, TEMPLATES, isAnimated, withMoment, type BrandProfile, type Look, type PostSpec } from "@/lib/types";
 
 /** Length of the animated-graphic template, in seconds. Video posts use their clip's length. */
 export const MOTION_SECONDS = 9;
@@ -49,7 +49,9 @@ type Props = {
   slide?: number;
 };
 
-export function PostCanvas({ brand, spec, logoOnLight, logoOnDark, animate = true, slide = 0 }: Props) {
+export function PostCanvas({ brand: brandIn, spec, logoOnLight, logoOnDark, animate = true, slide = 0 }: Props) {
+  // A topical post can borrow its moment's colours; logo and fonts stay the brand's.
+  const brand = withMoment(brandIn, spec);
   const { primary, dark, light } = brand.colors;
   const sup = (brand.colors.supporting ?? []).filter((c) => /^#[0-9a-f]{6}$/i.test(c));
   const s = (i: number) => (sup.length ? sup[i % sup.length] : primary);

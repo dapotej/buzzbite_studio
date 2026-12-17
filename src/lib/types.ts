@@ -333,6 +333,12 @@ export const PostSpecSchema = z.object({
   explainerBrief: z.string().describe("explainer only: 1-3 sentences on what the explainer covers and in what order (its stages, the product screens worth showing, the numbers or tips). Its script is written next from this. Empty for other templates."),
   talk: z.boolean().describe("reel only: true for a TALKING VIDEO (a UGC-style video): the brand's AI presenter films themselves on their phone and talks to camera. Then use exactly 1 scene: its voiceover is the whole script (35-75 words, 15-30 seconds), its imagePrompt says where the presenter is (an ordinary real place where someone would film themselves on their phone (a parked car, a kitchen counter, behind the shop counter, at a desk, in the workshop or studio, walking down a street), with everyday clutter, not a studio), what they are wearing (an everyday outfit that suits the setting, season and topic; vary it from video to video) and what they hold or show (the brand's product if it fits), motionPrompt empty, caption empty; music empty. Write it the way people really talk to their phone camera: contractions, short sentences, plain words, straight into it (e.g. \"Okay, so...\", \"Quick one.\", \"If you run a salon, listen.\"), one casual aside at most; no ad slogans, no hashtags, no spelling out web addresses (say the plain name or \"link in bio\"), no discount codes unless the brief gives one. The presenter speaks for the brand (\"we\", or as the brand's presenter), never as a customer: no invented personal experiences, reviews or results. Hook in the first sentence, one idea, call to action last. False for every other post."),
   animated: z.boolean().describe("Graphic designs only (statement, stat, list, chat, poster, quote, versus, note, social): true to post it as a short animation where the words and shapes move in. False for photo, video, carousel, reel and motion."),
+  moment: z.object({
+    name: z.string().describe("What the colours come from, 2-4 words, e.g. 'Doomsday green'."),
+    primary: z.string().describe("The moment's signature accent colour, #RRGGBB."),
+    dark: z.string().describe("A very dark shade that goes with it, #RRGGBB (near-black)."),
+    light: z.string().describe("A very light tint that goes with it, #RRGGBB (near-white)."),
+  }).describe("Moment colours: only for a topical post whose moment has a famous colour signature (a film, team, event or season people recognise by its colours). The post then borrows those colours; the brand's logo and fonts stay. Every other post: all four strings empty."),
 });
 export type Slide = PostSpec["slides"][number];
 /** Where to crop a photo: the centre of what must stay in view (faces, product), in % of width and height. */
@@ -370,8 +376,29 @@ export const StoredPostSpecSchema = PostSpecSchema.extend({
   presenterId: z.string().nullable().optional(),
   /** Designs this post has been shown in by "Different design", so it moves on to new ones. */
   triedDesigns: z.array(z.string()).optional(),
+  /** Older posts have no moment colours; off: the person switched back to the brand's colours. */
+  moment: z.object({ name: z.string(), primary: z.string(), dark: z.string(), light: z.string(), off: z.boolean().optional() }).optional(),
 });
 export type PostSpec = z.infer<typeof StoredPostSpecSchema>;
+
+const HEX = /^#[0-9a-f]{6}$/i;
+const luminance = (h: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+/** True when the post borrows a topical moment's colours (and they haven't been switched off). */
+export const hasMoment = (spec: Pick<PostSpec, "moment">) => Boolean(spec.moment && !spec.moment.off && HEX.test(spec.moment.primary));
+/**
+ * The brand as this post draws it: with a topical moment's colours in place of the brand's. A dark or
+ * light that isn't dark or light enough keeps the brand's, so the logo versions still sit right.
+ */
+export function withMoment<B extends { colors: BrandProfile["colors"] }>(brand: B, spec: Pick<PostSpec, "moment">): B {
+  if (!hasMoment(spec)) return brand;
+  const m = spec.moment!;
+  const dark = HEX.test(m.dark) && luminance(m.dark) < 0.03 ? m.dark : brand.colors.dark;
+  const light = HEX.test(m.light) && luminance(m.light) > 0.75 ? m.light : brand.colors.light;
+  return { ...brand, colors: { primary: m.primary, dark, light, supporting: [] } };
+}
 
 export type PostStatus = "making" | "review" | "approved" | "posted";
 export type Post = {

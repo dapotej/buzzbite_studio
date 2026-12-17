@@ -105,7 +105,9 @@ const CREATIVE_RULES = `Creative bar:
 - Formats that spread: a sharp, relatable observation ("we all do this"); a playful twist on the moment (puns, parody of its famous lines, taglines and plot beats); a bold opinion people want to argue with; a POV or "when you..." moment; a before/after or versus; a list people save; a surprising truth. Humour and tension beat information.
 - Bridge to the brand in one clever turn, not a sales pitch bolted on. The call to action stays light.
 - Topical briefs (a film, a match, a trend, a news moment, a holiday): the post is about that moment, all the way through. Use its name, the lines, scenes, characters' names and memes everyone knows, and build the brand's point out of them (e.g. for a superhero film: assembling a team, the snap, the end-credits scene, the villain, the countdown). Don't mention it once and then talk about something else.
-- Pictures for topical posts show the moment as fans live it: the cinema crowd, the opening-night queue, popcorn and 3D glasses, the match on a pub screen, the group chat. Never the film's or team's characters, costumes, logos, stills or kit: they're someone else's property. stockQuery then searches for that scene ("cinema audience night", "people watching football pub"), not the brand's usual customer. A graphic design (statement, chat, versus, poster, note) often carries a topical joke better than a photo.`;
+- Pictures for topical posts show the moment as fans live it: the cinema crowd, the opening-night queue, popcorn and 3D glasses, the match on a pub screen, the group chat. Never the film's or team's characters, costumes, logos, stills or kit: they're someone else's property. stockQuery then searches for that scene ("cinema audience night", "people watching football pub"), not the brand's usual customer. A graphic design (statement, chat, versus, poster, note) often carries a topical joke better than a photo.
+- When research on the moment is given, build the angles from it: this week's jokes, lines and debates beat anything generic. Never state a fact about the moment that the research doesn't support.
+- Moment colours: when the moment is known by its colours (a film's signature green, a team's kit colours, a season's palette), fill moment with them so the post looks like the moment while keeping the brand's logo and fonts. Evoke the rest with free motifs (light, textures, smoke, a countdown), never the owned ones.`;
 
 const DESIGN_GUIDE = `Post designs (template ids):
 ${TEMPLATE_IDS.map((t) => `- ${t}: ${TEMPLATES[t].guide}`).join("\n")}
@@ -603,15 +605,8 @@ Request: ${instruction}`,
 // ---------------------------------------------------------------------------
 // Trend radar: research with live web search, then structure into post ideas.
 
-export async function researchTrends(brand: BrandProfile, today: string) {
-  const system =
-    "You are a social media strategist researching what is happening right now for a brand's market. Use web search. Look for: recent news in the industry " +
-    "and the brand's country and city; events, holidays and seasonal moments in the next 6 weeks; what competitors and similar brands are posting about; " +
-    "questions and debates the audience is having; LinkedIn and Instagram trends. Only report what you found in sources, with dates. " +
-    "Write research notes: numbered findings, each with its source URLs.";
-  const messages: Anthropic.Beta.Messages.BetaMessageParam[] = [
-    { role: "user", content: `Brand profile:\n${brandBrief(brand)}\n\nToday is ${today}. Research what this brand should post about in the next few weeks.` },
-  ];
+/** Runs Claude with web search until it's done; returns its notes and the pages it found. */
+async function webResearch(action: string, system: string, messages: Anthropic.Beta.Messages.BetaMessageParam[], maxUses: number, effort: "low" | "medium"): Promise<{ notes: string; sources: Map<string, string> }> {
   const sources = new Map<string, string>();
   let notes = "";
   try {
@@ -624,11 +619,11 @@ export async function researchTrends(brand: BrandProfile, today: string) {
           fallbacks: "default",
           system,
           messages,
-          tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 12 }],
-          output_config: { effort: "medium" },
+          tools: [{ type: "web_search_20260209", name: "web_search", max_uses: maxUses }],
+          output_config: { effort },
         })
         .finalMessage();
-      await recordClaude("trend research", res.model, res.usage);
+      await recordClaude(action, res.model, res.usage);
       for (const block of res.content) {
         if (block.type === "text") notes += block.text;
         if (block.type === "web_search_tool_result" && Array.isArray(block.content)) {
@@ -645,6 +640,39 @@ export async function researchTrends(brand: BrandProfile, today: string) {
   } catch (e) {
     apiError(e);
   }
+  return { notes, sources };
+}
+
+/**
+ * Web research on the outside moment a brief is about (a film, match, trend, news story), so the post
+ * uses what people are saying this week, not what the model remembers. "" when the brief isn't topical.
+ */
+export async function researchMoment(brand: BrandProfile, brief: string, today: string): Promise<string> {
+  const system =
+    "You research a cultural moment for a brand's social post. First decide: is the brief about an outside moment people are talking about " +
+    "(a film, show, game, album, sports event, celebrity or news story, viral trend or meme, holiday or awareness day)? If not, reply with exactly NONE and don't search.\n\n" +
+    "If it is, search the web for what is happening with it right now and write short notes, with dates, under these headings:\n" +
+    "1. Facts: what it is, key dates (release, kick-off), names people use.\n" +
+    "2. The conversation this week: what fans and press are saying, the memes and jokes going round, quotable lines (trailer lines, catchphrases), debates and hot takes.\n" +
+    "3. Visual signature: its signature colours as hex codes, and the motifs and moods people link to it. Say which belong to someone (characters, costumes, masks, logos, stills: never to be used) and which are free to evoke (colours, light, textures, generic objects, settings).\n" +
+    "Only report what sources say; keep it under 350 words.";
+  const { notes } = await webResearch("moment research", system, [
+    { role: "user", content: `Today is ${today}. The brand is ${brand.name}: ${brand.oneLiner}. Brief for the post: ${brief}` },
+  ], 6, "low");
+  const out = notes.trim();
+  return !out || (out.length < 60 && /\bNONE\b/.test(out)) ? "" : out.slice(0, 4000);
+}
+
+export async function researchTrends(brand: BrandProfile, today: string) {
+  const system =
+    "You are a social media strategist researching what is happening right now for a brand's market. Use web search. Look for: recent news in the industry " +
+    "and the brand's country and city; events, holidays and seasonal moments in the next 6 weeks; what competitors and similar brands are posting about; " +
+    "questions and debates the audience is having; LinkedIn and Instagram trends. Only report what you found in sources, with dates. " +
+    "Write research notes: numbered findings, each with its source URLs.";
+  const messages: Anthropic.Beta.Messages.BetaMessageParam[] = [
+    { role: "user", content: `Brand profile:\n${brandBrief(brand)}\n\nToday is ${today}. Research what this brand should post about in the next few weeks.` },
+  ];
+  const { notes, sources } = await webResearch("trend research", system, messages, 12, "medium");
   if (!notes.trim()) throw new AIError("The research came back empty. Try again.");
 
   const report = await structured({
