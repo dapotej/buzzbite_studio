@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { AdPixel } from "@/components/AdPixel";
 import { FilePreparer } from "@/components/FilePreparer";
+import { UpdateNotice } from "@/components/UpdateNotice";
 import "@/templates/post.css";
 import "@/templates/ad.css";
 
@@ -24,7 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&family=Poppins:wght@400;500;600;700&family=Caveat:wght@600;700&display=swap"
         />
       </head>
-      <body>{children}<FilePreparer /><AdPixel /></body>
+      <body>{children}<FilePreparer /><UpdateNotice /><AdPixel /></body>
     </html>
   );
 }

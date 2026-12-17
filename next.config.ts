@@ -17,6 +17,8 @@ const nextConfig: NextConfig = {
   // Calendar thumbnails load resized copies of photos stored in Vercel Blob.
   images: { remotePatterns: [{ protocol: "https", hostname: "*.public.blob.vercel-storage.com" }, { protocol: "https", hostname: "media.buzzbite.io" }], formats: ["image/webp"] },
   poweredByHeader: false,
+  // Which build this is, so a tab left open across an update can offer a refresh.
+  env: { BUZZBITE_BUILD: process.env.VERCEL_GIT_COMMIT_SHA || `dev-${Date.now()}` },
   // The ads section moved to /promote (ad blockers hide or block pages and calls under /ads).
   async redirects() {
     return [
