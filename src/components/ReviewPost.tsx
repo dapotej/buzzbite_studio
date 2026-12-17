@@ -12,11 +12,21 @@ import { exportReel } from "@/lib/reel";
 import { ScaledPost } from "./PostThumb";
 import { downloadBlob, exportMp4, exportPng, slidesPdf, slidesZip } from "@/lib/export";
 import { filesReady, makePostFiles } from "@/lib/deliver";
-import { ANIMATABLE, TEMPLATES, PLATFORM_NAMES, PLATFORMS, isVideoPost, type Brand, type Platform, type Post, type PostSpec, isReel, reelReady, isExplainer, explainerReady } from "@/lib/types";
+import { ANIMATABLE, TEMPLATES, PLATFORM_NAMES, PLATFORMS, isVideoPost, type Brand, type Platform, type Post, type PostSpec, type TikTokChoice, isReel, reelReady, isExplainer, explainerReady } from "@/lib/types";
+
+/** Small changes to the post as it is, and changes of format (tucked away: they remake the post). */
+const TWEAKS = [["new_photo", "New photo"], ["different_design", "Different design"], ["shorter", "Shorter caption"]] as const;
+const FORMATS = [["make_video", "A video"], ["make_carousel", "A carousel"], ["make_reel", "A reel"], ["make_talk", "A UGC-style video"], ["make_explainer", "An explainer"]] as const;
+
+/** Last time's TikTok settings, fitted to this post. A paid partnership is never carried over: it's chosen post by post. */
+function usualTikTok(u: TikTokChoice | null, video: boolean): Omit<TikTokChoice, "confirmedAt"> | null {
+  if (!u || u.promo === "brand_content") return null;
+  return { privacy: u.privacy, comments: u.comments, duet: video && u.duet, stitch: video && u.stitch, promo: u.promo };
+}
 
 const fmt = (s: string | null) => (s ? new Date(s + "T12:00:00Z").toLocaleDateString("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }) : "No date");
 
-export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; post: Post | null; strip: Post[]; reviewCount: number }) {
+export function ReviewPost({ brand, post, strip, reviewCount, tiktokUsual = null }: { brand: Brand; post: Post | null; strip: Post[]; reviewCount: number; tiktokUsual?: TikTokChoice | null }) {
   const router = useRouter();
   const [platform, setPlatform] = useState<Platform>("linkedin");
   const [caption, setCaption] = useState(post?.linkedin ?? "");
@@ -41,6 +51,13 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
   useEffect(() => { setCaption(post ? captionOf(post, platform) : ""); }, [post, platform]);
   /** TikTok is chosen for a post but its settings aren't confirmed: TikTok will be skipped. */
   const tiktokPending = (x: Post) => connected.includes("tiktok") && (x.publishing.targets ?? connected).includes("tiktok") && !x.publishing.tiktok;
+  /** The settings confirmed on the brand's last TikTok post, for this post: approving with them on screen confirms them. */
+  const usualFor = (x: Post) => usualTikTok(tiktokUsual, isVideoPost(x.spec));
+  /** TikTok needs settings and there are none to reuse: the person has to choose them. */
+  const tiktokBlocked = (x: Post) => tiktokPending(x) && !usualFor(x);
+  /** What to send so a pending TikTok post picks up the settings shown on screen. */
+  const tiktokConsent = (x: Post) => (tiktokPending(x) && usualFor(x) ? { tiktokSettings: { ...usualFor(x)!, consent: true } } : {});
+  const TIKTOK_NEEDED = "TikTok needs its settings for this post: choose them in the TikTok box below and tick the box, or untick TikTok under Post to.";
   // While this post's photo or clip is being made, check on it.
   useEffect(() => {
     if (post?.status !== "making") return;
@@ -90,10 +107,10 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
   /** With accounts connected, approving makes the post's final files so it can be scheduled. */
   async function approveOne(x: Post, onProgress: (f: number) => void): Promise<Post> {
     if (autopost && !filesReady(brand, x)) await makePostFiles(brand, x, onProgress);
-    return patch({ status: "approved" }, x.id);
+    return patch({ status: "approved", ...tiktokConsent(x) }, x.id);
   }
   async function approve() {
-    if (tiktokPending(p)) return setMessage("Choose this post's TikTok settings below and tick the box first, or untick TikTok under Post to.");
+    if (tiktokBlocked(p)) return setMessage(TIKTOK_NEEDED);
     setBusy("approve"); setMessage("");
     try {
       const saved = await approveOne(p, setPrep);
@@ -118,7 +135,7 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
         } catch (e) { failed.push(`${fmt(queue[i].publish_on)}: ${e instanceof Error ? e.message : "failed"}`); }
       }
       setPrep(null);
-      const noTikTok = queue.filter(tiktokPending).length;
+      const noTikTok = queue.filter(tiktokBlocked).length;
       const tikNote = noTikTok ? ` TikTok asks you to check and confirm each post, so ${noTikTok === 1 ? "1 post goes" : `${noTikTok} posts go`} out without TikTok for now: open a post and confirm its TikTok settings to add it.` : "";
       if (failed.length) { setBusy(null); setMessage(`Approved, but some posts were not scheduled. ${failed.join(" ")}${tikNote}`); router.refresh(); return; }
       if (noTikTok) { setBusy(null); setMessage(`Approved and scheduled.${tikNote}`); router.refresh(); return; }
@@ -131,11 +148,13 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
         const a = brand.social.accounts.find((acc) => acc.platform === x);
         return `${PLATFORM_NAMES[x]}: ${a?.name ?? ""}${a?.username ? ` (@${a.username})` : ""}`;
       });
-      if (tiktokPending(p)) return setMessage("Choose this post's TikTok settings below and tick the box first, or untick TikTok under Post to.");
+      if (tiktokBlocked(p)) return setMessage(TIKTOK_NEEDED);
       if (!window.confirm(`Post this now?\n\n${to.join("\n")}\n\nIt goes live straight away.`)) return;
     }
+    if (tiktokBlocked(p)) return setMessage(TIKTOK_NEEDED);
     setBusy(opts.now ? "now" : "schedule"); setMessage("");
     try {
+      if (tiktokPending(p)) await patch(tiktokConsent(p));
       if (!filesReady(brand, p)) await makePostFiles(brand, p, setPrep);
       const res = await fetch(`/api/posts/${p.id}/publish`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(opts) });
       const data = await res.json().catch(() => ({}));
@@ -332,22 +351,25 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
               <button className="btn" type="button" onClick={retryMedia} disabled={busy !== null}>{busy === "retry" ? "Trying again…" : "Try again"}</button>
             </div>
           )}
-          <div className="row" style={{ gap: 8 }}>
-            <span className="ch ch-in">in</span><span className="ch ch-ig">IG</span>{connected.includes("tiktok") && <span className="ch ch-tt">TT</span>}
-            <span className="seg" role="group" aria-label="Caption">
-              <button type="button" aria-pressed={platform === "linkedin"} onClick={() => setPlatform("linkedin")}>LinkedIn</button>
-              <button type="button" aria-pressed={platform === "instagram"} onClick={() => setPlatform("instagram")}>Instagram</button>
-              {connected.includes("tiktok") && <button type="button" aria-pressed={platform === "tiktok"} onClick={() => setPlatform("tiktok")}>TikTok</button>}
-            </span>
-            <span className="spacer" />
-            <button className="btn btn-ghost" type="button" onClick={copy}>Copy</button>
-          </div>
-          <textarea className="caption" aria-label={`${platform} caption`} value={caption} onChange={(e) => setCaption(e.target.value)} onBlur={saveCaption} rows={9} />
+          <section className="rv-sec" aria-label="Caption">
+            <div className="row" style={{ gap: 8 }}>
+              <span className="seg" role="group" aria-label="Caption">
+                <button type="button" aria-pressed={platform === "linkedin"} onClick={() => setPlatform("linkedin")}>LinkedIn</button>
+                <button type="button" aria-pressed={platform === "instagram"} onClick={() => setPlatform("instagram")}>Instagram</button>
+                {connected.includes("tiktok") && <button type="button" aria-pressed={platform === "tiktok"} onClick={() => setPlatform("tiktok")}>TikTok</button>}
+              </span>
+              <span className="spacer" />
+              <button className="btn btn-ghost btn-sm" type="button" onClick={copy}>Copy</button>
+            </div>
+            <textarea className="caption" aria-label={`${platform} caption`} value={caption} onChange={(e) => setCaption(e.target.value)} onBlur={saveCaption} rows={8} />
+          </section>
           <div className="decide">
             <button className="btn btn-ok btn-lg" type="button" onClick={approve} disabled={approveDisabled}>{approveLabel}</button>
             <button className="btn btn-lg" type="button" onClick={() => go(nextInQueue()?.id)} disabled={!nextInQueue()}>Next post</button>
           </div>
+          {message && <p className="notice" role="status" aria-live="polite">{message}</p>}
           <PublishPanel brand={brand} post={p} connected={connected} busy={busy} prep={prep} onToggle={toggleTarget} onPublish={publish} onUnapprove={unapprove}
+            usual={usualFor(p)}
             onTikTok={async (choice) => { const saved = await patch({ tiktokSettings: choice }); setMessage(saved.publishing.error ?? (choice ? "TikTok settings saved." : "")); router.refresh(); }} />
           {p.spec.talk && brand.presenters.length > 1 && (
             <div className="avatar-pick" role="group" aria-label="Avatar for this video">
@@ -370,39 +392,49 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
               )}
             </div>
           )}
-          <div className="quick">
-            <button type="button" aria-pressed={editing} disabled={busy !== null || making} onClick={() => { setEditing(!editing); setPreview(null); }}>{editing ? "Close text editor" : "Edit text"}</button>
-            {ANIMATABLE.has(p.spec.template) && (
-              <button type="button" aria-pressed={!!p.spec.animated} disabled={busy !== null || making} onClick={async () => {
-                try {
-                  const saved = await patch({ spec: { ...p.spec, animated: !p.spec.animated } });
-                  setMessage(saved.spec.animated ? "Now an animation: it goes out as a short video." : "Now a still image.");
-                  router.refresh();
-                } catch (e) { setMessage(e instanceof Error ? e.message : "Could not change it."); }
-              }}>{p.spec.animated ? "Make it still" : "Animate it"}</button>
+          <section className="rv-sec" aria-label="Change this post">
+            <h3 className="rv-label">Change this post</h3>
+            <div className="quick">
+              <button type="button" aria-pressed={editing} disabled={busy !== null || making} onClick={() => { setEditing(!editing); setPreview(null); }}>{editing ? "Close text editor" : "Edit text"}</button>
+              {ANIMATABLE.has(p.spec.template) && (
+                <button type="button" aria-pressed={!!p.spec.animated} disabled={busy !== null || making} onClick={async () => {
+                  try {
+                    const saved = await patch({ spec: { ...p.spec, animated: !p.spec.animated } });
+                    setMessage(saved.spec.animated ? "Now an animation: it goes out as a short video." : "Now a still image.");
+                    router.refresh();
+                  } catch (e) { setMessage(e instanceof Error ? e.message : "Could not change it."); }
+                }}>{p.spec.animated ? "Make it still" : "Animate it"}</button>
+              )}
+              {TWEAKS.filter(([a]) => a !== "new_photo" || TEMPLATES[p.spec.template]?.usesPhoto || isVideoPost(p.spec)).map(([a, label]) => (
+                <button key={a} type="button" disabled={busy !== null || making} onClick={() => revise({ action: a }, a)}>{busy === a ? "Working…" : label}</button>
+              ))}
+            </div>
+            <details className="rv-more">
+              <summary>Turn it into…</summary>
+              <div className="quick">
+                {FORMATS.filter(([a]) => !(a === "make_carousel" && p.spec.template === "carousel") && !(a === "make_video" && isVideoPost(p.spec)) && !(a === "make_reel" && p.spec.template === "reel" && !p.spec.talk) && !(a === "make_talk" && (p.spec.talk || !brand.presenters.length)) && !(a === "make_explainer" && p.spec.template === "explainer")).map(([a, label]) => (
+                  <button key={a} type="button" disabled={busy !== null || making} onClick={() => revise({ action: a }, a)}>{busy === a ? "Working…" : label}</button>
+                ))}
+                <Link href={`/b/${brand.id}/promote?post=${p.id}`} className="quick-link">An ad</Link>
+              </div>
+            </details>
+            {busy && WORK[busy] && <WorkProgress key={busy} label={WORK[busy][0]} seconds={WORK[busy][1]} />}
+            {editing && (
+              <EditText spec={p.spec} slide={slide} busy={busy !== null} onPreview={setPreview}
+                onSave={async (spec) => {
+                  try {
+                    const saved = await patch({ spec });
+                    setPreview(null); setEditing(false);
+                    setMessage(p.status === "approved" && saved.status === "review" ? "Text saved. The post is back in review: approve it again to schedule it." : "Text saved.");
+                    router.refresh();
+                  } catch (e) { setMessage(e instanceof Error ? e.message : "Could not save the text."); }
+                }} />
             )}
-            {[["new_photo", "New photo"], ["make_video", "Make it a video"], ["make_carousel", "Make it a carousel"], ["make_reel", "Make it a reel"], ["make_talk", "Make it a UGC-style video"], ["make_explainer", "Make it an explainer"], ["shorter", "Shorter caption"], ["different_design", "Different design"]].filter(([a]) => !(a === "make_carousel" && p.spec.template === "carousel") && !(a === "make_video" && isVideoPost(p.spec)) && !(a === "make_reel" && p.spec.template === "reel" && !p.spec.talk) && !(a === "make_talk" && (p.spec.talk || !brand.presenters.length)) && !(a === "make_explainer" && p.spec.template === "explainer")).map(([a, label]) => (
-              <button key={a} type="button" disabled={busy !== null || making} onClick={() => revise({ action: a }, a)}>{busy === a ? "Working…" : label}</button>
-            ))}
-            <Link href={`/b/${brand.id}/promote?post=${p.id}`} className="quick-link">Make an ad from this</Link>
-          </div>
-          {busy && WORK[busy] && <WorkProgress key={busy} label={WORK[busy][0]} seconds={WORK[busy][1]} />}
-          {editing && (
-            <EditText spec={p.spec} slide={slide} busy={busy !== null} onPreview={setPreview}
-              onSave={async (spec) => {
-                try {
-                  const saved = await patch({ spec });
-                  setPreview(null); setEditing(false);
-                  setMessage(p.status === "approved" && saved.status === "review" ? "Text saved. The post is back in review: approve it again to schedule it." : "Text saved.");
-                  router.refresh();
-                } catch (e) { setMessage(e instanceof Error ? e.message : "Could not save the text."); }
-              }} />
-          )}
-          <form className="ask" onSubmit={(e) => { e.preventDefault(); if (ask.trim().length > 2) revise({ instruction: ask.trim() }, "ask"); }}>
-            <input type="text" aria-label="Ask Buzzbite to change this post" placeholder="Or say what to change…" value={ask} onChange={(e) => setAsk(e.target.value)} disabled={busy !== null} />
-            <button className="btn btn-ink" type="submit" disabled={busy !== null || ask.trim().length < 3}>{busy === "ask" ? "Changing…" : "Change"}</button>
-          </form>
-          {message && <p className="notice" role="status">{message}</p>}
+            <form className="ask" onSubmit={(e) => { e.preventDefault(); if (ask.trim().length > 2) revise({ instruction: ask.trim() }, "ask"); }}>
+              <input type="text" aria-label="Ask Buzzbite to change this post" placeholder="Or say what to change…" value={ask} onChange={(e) => setAsk(e.target.value)} disabled={busy !== null} />
+              <button className="btn btn-ink" type="submit" disabled={busy !== null || ask.trim().length < 3}>{busy === "ask" ? "Changing…" : "Change"}</button>
+            </form>
+          </section>
           <div className="row" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}>
             {p.spec.template === "carousel" ? (
               <>
@@ -430,8 +462,9 @@ export function ReviewPost({ brand, post, strip, reviewCount }: { brand: Brand; 
   );
 }
 
-function PublishPanel({ brand, post: p, connected, busy, prep, onToggle, onPublish, onUnapprove, onTikTok }: {
+function PublishPanel({ brand, post: p, connected, busy, prep, onToggle, onPublish, onUnapprove, onTikTok, usual }: {
   brand: Brand; post: Post; connected: Platform[]; busy: string | null; prep: number | null;
+  usual: Omit<TikTokChoice, "confirmedAt"> | null;
   onToggle: (x: Platform) => void; onPublish: (opts?: { now?: boolean }) => void; onUnapprove: () => void;
   onTikTok: Parameters<typeof TikTokSettings>[0]["onSave"];
 }) {
@@ -450,13 +483,13 @@ function PublishPanel({ brand, post: p, connected, busy, prep, onToggle, onPubli
   const working = busy === "schedule" || busy === "now";
   const when = pub.scheduledFor ? `${fmt(pub.scheduledFor.slice(0, 10))} at ${pub.scheduledFor.slice(11, 16)}` : "";
   return (
-    <div className="publish">
-      <div className="row" style={{ gap: 8 }}>
-        <span className="small" style={{ fontWeight: 600 }}>Post to</span>
+    <section className="publish" aria-label="Publishing">
+      <h3 className="rv-label">Post to</h3>
+      <div className="targets">
         {connected.map((x) => (
           <button key={x} type="button" className="target" aria-pressed={targets.includes(x)} onClick={() => onToggle(x)} disabled={busy !== null || p.status === "posted"}>
             {PLATFORM_NAMES[x]}{handle(x) && <span className="handle"> {handle(x)}</span>}
-            {x === "tiktok" && targets.includes(x) && !pub.tiktok && p.status !== "posted" && <span className="handle"> · needs your OK</span>}
+            {x === "tiktok" && targets.includes(x) && !pub.tiktok && !usual && p.status !== "posted" && <span className="handle"> · needs your OK</span>}
           </button>
         ))}
       </div>
@@ -466,7 +499,7 @@ function PublishPanel({ brand, post: p, connected, busy, prep, onToggle, onPubli
         </p>
       )}
       {targets.includes("tiktok") && p.status !== "posted" && pub.state !== "published" && pub.state !== "partial" && p.status !== "making" && (
-        <TikTokSettings key={p.id} brandId={brand.id} video={isVideoPost(p.spec)} saved={pub.tiktok} disabled={busy !== null} onSave={onTikTok} />
+        <TikTokSettings key={p.id} brandId={brand.id} video={isVideoPost(p.spec)} saved={pub.tiktok} usual={usual} action={p.status === "approved" ? "scheduling" : "approving"} disabled={busy !== null} onSave={onTikTok} />
       )}
       {p.status === "posted" || pub.state === "published" || pub.state === "partial" ? (
         <p className="small">
@@ -504,7 +537,7 @@ function PublishPanel({ brand, post: p, connected, busy, prep, onToggle, onPubli
           {nowBtn}
         </div>
       )}
-    </div>
+    </section>
   );
 }
 

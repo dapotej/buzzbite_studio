@@ -22,14 +22,17 @@ const PRIVACY_NAMES: Record<string, string> = {
  * can see it and what others can do (nothing chosen for them), disclose promotion, and get their
  * consent on each post. Saved on the post; TikTok is skipped until it is.
  */
-export function TikTokSettings({ brandId, video, saved, disabled, onSave }: {
+export function TikTokSettings({ brandId, video, saved, usual = null, action = "approving", disabled, onSave }: {
   brandId: string; video: boolean; saved: TikTokChoice | null | undefined; disabled: boolean;
+  /** Last post's settings: shown for this post, and confirmed by approving (or scheduling) it with them on screen. */
+  usual?: Omit<TikTokChoice, "confirmedAt"> | null;
+  action?: "approving" | "scheduling";
   onSave: (choice: (Omit<TikTokChoice, "confirmedAt"> & { consent: true }) | null) => Promise<void>;
 }) {
   const [info, setInfo] = useState<Info | null>(null);
   const [error, setError] = useState("");
-  const [editing, setEditing] = useState(!saved);
-  const [privacy, setPrivacy] = useState(saved?.privacy ?? "");
+  const [editing, setEditing] = useState(!saved && !usual);
+  const [privacy, setPrivacy] = useState<string>(saved?.privacy ?? "");
   const [comments, setComments] = useState(saved?.comments ?? false);
   const [duet, setDuet] = useState(saved?.duet ?? false);
   const [stitch, setStitch] = useState(saved?.stitch ?? false);
@@ -38,7 +41,7 @@ export function TikTokSettings({ brandId, video, saved, disabled, onSave }: {
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => { setEditing(!saved); setConsent(false); }, [saved]);
+  useEffect(() => { setEditing(!saved && !usual); setConsent(false); }, [saved, usual]);
   useEffect(() => {
     if (!editing) return;
     let live = true;
@@ -49,16 +52,28 @@ export function TikTokSettings({ brandId, video, saved, disabled, onSave }: {
     return () => { live = false; };
   }, [brandId, video, editing]);
 
-  if (saved && !editing) {
-    const what = [PRIVACY_NAMES[saved.privacy] ?? saved.privacy, saved.comments ? "comments on" : "comments off",
-      ...(video ? [saved.duet ? "duet on" : "duet off", saved.stitch ? "stitch on" : "stitch off"] : []),
-      ...(saved.promo === "brand_organic" ? ["promotional content"] : saved.promo === "brand_content" ? ["paid partnership"] : [])];
+  const shown = saved ?? usual;
+  if (shown && !editing) {
+    const what = [PRIVACY_NAMES[shown.privacy] ?? shown.privacy, shown.comments ? "comments on" : "comments off",
+      ...(video ? [shown.duet ? "duet on" : "duet off", shown.stitch ? "stitch on" : "stitch off"] : []),
+      ...(shown.promo === "brand_organic" ? ["promotional content"] : shown.promo === "brand_content" ? ["paid partnership"] : [])];
+    const startEditing = () => {
+      // Changing starts from what's shown, so only the setting they want different needs touching.
+      setPrivacy(shown.privacy); setComments(shown.comments); setDuet(shown.duet); setStitch(shown.stitch);
+      setPromoOn(shown.promo !== "none"); setPromo(shown.promo);
+      setEditing(true);
+    };
     return (
       <div className="tiktok-box">
         <p className="small" style={{ margin: 0 }}>
-          <strong>TikTok:</strong> {what.join(" · ")}.{" "}
-          <button className="linklike" type="button" disabled={disabled} onClick={() => setEditing(true)}>Change</button>
+          <strong>TikTok:</strong> {what.join(" · ")}{saved ? "." : ", as on your last TikTok post."}{" "}
+          <button className="linklike" type="button" disabled={disabled} onClick={startEditing}>Change</button>
         </p>
+        {!saved && (
+          <p className="small muted" style={{ margin: "4px 0 0" }}>
+            By {action === "approving" ? "approving this post" : "posting or scheduling this post"} for TikTok, you confirm you&rsquo;ve checked it and agree to TikTok&rsquo;s <a href={MUSIC} target="_blank" rel="noreferrer">Music Usage Confirmation</a>.
+          </p>
+        )}
       </div>
     );
   }
@@ -145,7 +160,7 @@ export function TikTokSettings({ brandId, video, saved, disabled, onSave }: {
           <p className="small muted" style={{ margin: 0 }}>TikTok may take a few minutes to process the post after it goes out.</p>
           <div className="row" style={{ gap: 8 }}>
             <button className="btn" type="button" onClick={save} disabled={!ready || busy || disabled}>{busy ? "Saving…" : "Confirm for TikTok"}</button>
-            {saved && <button className="btn btn-ghost" type="button" onClick={() => setEditing(false)} disabled={busy}>Keep as it was</button>}
+            {(saved || usual) && <button className="btn btn-ghost" type="button" onClick={() => setEditing(false)} disabled={busy}>Keep as it was</button>}
           </div>
         </>
       )}

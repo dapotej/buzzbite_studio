@@ -1,6 +1,6 @@
 import { ReviewPost } from "@/components/ReviewPost";
 import { Shell } from "@/components/Shell";
-import { getPost, listPostsByStatus } from "@/lib/db";
+import { getPost, lastTikTokChoice, listPostsByStatus } from "@/lib/db";
 import { loadBrandPage } from "@/lib/page";
 
 export const dynamic = "force-dynamic";
@@ -15,9 +15,10 @@ export default async function ReviewPage({ params, searchParams }: { params: Pro
   current = current ?? queue.find((p) => p.status === "review") ?? queue[0] ?? null;
   // The strip shows the posts waiting for review, plus the open post if it's already approved.
   const strip = current && !queue.some((p) => p.id === current!.id) ? [current, ...queue] : queue;
+  const tiktokUsual = brand.social.accounts.some((a) => a.platform === "tiktok") ? await lastTikTokChoice(id) : null;
   return (
     <Shell brand={brand} brands={brands} current="review" reviewCount={reviewCount}>
-      <ReviewPost brand={brand} post={current} strip={strip} reviewCount={reviewCount} />
+      <ReviewPost brand={brand} post={current} strip={strip} reviewCount={reviewCount} tiktokUsual={tiktokUsual} />
     </Shell>
   );
 }

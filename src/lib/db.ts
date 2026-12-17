@@ -4,7 +4,7 @@ import { neon } from "@neondatabase/serverless";
 import { requireSession } from "./accounts";
 import { noteAlert, resolveAlerts } from "./alerts";
 import { recordFal } from "./usage";
-import { DEFAULT_LOOK, EMPTY_PUBLISHING, friendlyIssue, type Focus, type Brand, type BrandProfile, type BrandSettings, type BrandSocial, type Look, type AdGoal, type AdLaunch, type Presenter, type AdSet, type AdSpec, type Idea, type LibraryItem, type Media, type Post, type PostSpec, type PostStatus, type Publishing, type TrendItem, type TrendReport } from "./types";
+import { DEFAULT_LOOK, EMPTY_PUBLISHING, friendlyIssue, type Focus, type Brand, type BrandProfile, type BrandSettings, type BrandSocial, type Look, type AdGoal, type AdLaunch, type Presenter, type AdSet, type AdSpec, type Idea, type LibraryItem, type Media, type Post, type PostSpec, type PostStatus, type Publishing, type TrendItem, type TrendReport, type TikTokChoice } from "./types";
 
 function client() {
   const url = process.env.DATABASE_URL;
@@ -228,6 +228,12 @@ export async function setPublishing(id: string, patch: Partial<Publishing>): Pro
   return post;
 }
 /** Posts handed to the posting service that have not finished yet. */
+/** The TikTok settings the person confirmed most recently for this brand, offered as "same as last time". */
+export async function lastTikTokChoice(brandId: string): Promise<TikTokChoice | null> {
+  const rows = await client()`select publishing->'tiktok' as t from posts where brand_id = ${brandId}
+    and jsonb_typeof(publishing->'tiktok') = 'object' order by updated_at desc limit 1`;
+  return (rows[0]?.t as TikTokChoice | undefined) ?? null;
+}
 export async function listPostsInFlight(brandId: string): Promise<Post[]> {
   return (await client()`select * from posts where brand_id = ${brandId} and publishing->>'zernioId' is not null
     and publishing->>'state' in ('scheduled', 'publishing') order by publish_on`).map(toPost);

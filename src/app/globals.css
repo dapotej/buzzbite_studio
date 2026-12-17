@@ -245,6 +245,19 @@ button.slot-add:hover:not(:disabled) { border-color: var(--accent); color: var(-
 
 /* Auto-posting */
 .publish { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+/* Review panel: caption, decision, publishing, then changes, each a clear block. */
+.rv-sec { display: flex; flex-direction: column; gap: 10px; }
+.rv-sec + .rv-sec, .publish + .rv-sec, .avatar-pick + .rv-sec { border-top: 1px solid var(--line); padding-top: 14px; }
+.rv-label { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.publish .rv-label { margin-bottom: 2px; }
+.targets { display: flex; flex-wrap: wrap; gap: 6px; }
+.publish .issue { padding: 10px 12px; }
+.rv-more > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted); list-style: none; display: inline-flex; align-items: center; gap: 6px; }
+.rv-more > summary::-webkit-details-marker { display: none; }
+.rv-more > summary::before { content: "+"; display: inline-grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--line); border-radius: 50%; font-size: 13px; line-height: 1; }
+.rv-more[open] > summary::before { content: "−"; }
+.rv-more[open] > summary { margin-bottom: 8px; }
+.btn.btn-sm { padding: 6px 12px; font-size: 13px; }
 .target { border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 999px; padding: 5px 12px; font-weight: 600; font-size: 13px; cursor: pointer; }
 .target[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
 .target[aria-pressed="true"]::before { content: "✓ "; }
