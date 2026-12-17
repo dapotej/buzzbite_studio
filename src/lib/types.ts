@@ -153,7 +153,36 @@ export type Publishing = {
   scheduledFor: string | null;
   /** The TikTok settings the person confirmed for this post; TikTok is skipped without them. */
   tiktok?: TikTokChoice | null;
+  /** Comment-to-DM on Instagram: "comment GUIDE and we'll send it to you". */
+  dm?: DmOffer | null;
 };
+
+/**
+ * A lead post's comment-to-DM offer (Instagram). Someone who comments the keyword gets one DM with a
+ * button to the freebie, and a short public reply. Run by Zernio, bound to the post when it's scheduled.
+ */
+export type DmOffer = {
+  on: boolean;
+  /** The word people comment, e.g. GUIDE. Matched as a whole word, close misspellings too. */
+  keyword: string;
+  /** The DM. {{first_name}} is filled in from the commenter. */
+  message: string;
+  /** The DM button's label (20 characters at most). */
+  button: string;
+  /** pdf: the carousel's slides as a PDF (carousels only). link: the link below. */
+  freebie: "pdf" | "link";
+  link: string;
+  /** The public reply under their comment. */
+  reply: string;
+  /** Zernio's automation, once the post is scheduled. */
+  automationId?: string | null;
+  /** Why the automation couldn't be set up, when it couldn't. */
+  error?: string | null;
+};
+export const DM_BUTTON_MAX = 20;
+export const DM_MESSAGE_MAX = 640;
+/** A keyword people can type: letters and digits, one word. */
+export const cleanKeyword = (k: string) => k.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 20).toUpperCase();
 export const EMPTY_PUBLISHING: Publishing = { targets: null, files: null, filesKey: null, zernioId: null, state: null, error: null, urls: {}, scheduledFor: null, tiktok: null };
 
 /** Fingerprint of everything that changes how a post looks, so files made from an older design are not posted. */

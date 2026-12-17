@@ -978,3 +978,25 @@ table.leads th { font-size: 12px; text-transform: uppercase; letter-spacing: .04
 @keyframes prep-spin { to { transform: rotate(360deg); } }
 @media (max-width: 720px) { .prep-pill { left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); max-width: none; } }
 @media (prefers-reduced-motion: reduce) { .prep-spin { animation: none; } }
+
+/* Comment-to-DM card on the review page */
+.dm-card .dm-empty { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.dm-card .dm-empty p { margin: 0; flex: 1 1 220px; }
+.dm-card .dm-summary { display: grid; gap: 6px; justify-items: start; }
+.dm-card .dm-summary p { margin: 0; }
+.dm-card .dm-link { color: var(--accent-ink); word-break: break-all; }
+.dm-card .dm-error { color: var(--bad, #b42318); }
+.dm-card .dm-warn { color: var(--muted); }
+.dm-switch { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; cursor: pointer; }
+.dm-form { display: grid; gap: 10px; }
+.dm-form label { display: grid; gap: 4px; }
+.dm-form input, .dm-form textarea { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font: inherit; background: var(--surface); color: var(--ink); }
+.dm-form .seg { justify-self: start; }
+.dm-two { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
+@media (max-width: 520px) { .dm-two { grid-template-columns: 1fr; } }
+.dm-leads { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.dm-leads li { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
+.dm-leads li:first-child { border-top: 0; padding-top: 0; }
+.dm-lead-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.dm-lead-nums { display: flex; gap: 18px; flex-wrap: wrap; }
+.dm-leads p { margin: 0; }

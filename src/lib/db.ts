@@ -170,6 +170,10 @@ export async function listPostsBetween(brandId: string, from: string, to: string
 export async function listPostsByStatus(brandId: string, statuses: PostStatus[]): Promise<Post[]> {
   return (await client()`select * from posts where brand_id = ${brandId} and brand_id in (select id from brands where workspace_id = ${await currentWorkspace()}) and status = any(${statuses}) order by publish_on nulls last, created_at`).map(toPost);
 }
+/** Posts with a comment-to-DM set up in Zernio, newest first. */
+export async function listDmPosts(brandId: string, limit = 12): Promise<Post[]> {
+  return (await client()`select * from posts where brand_id = ${brandId} and brand_id in (select id from brands where workspace_id = ${await currentWorkspace()}) and publishing->'dm'->>'automationId' is not null order by publish_on desc nulls last, created_at desc limit ${limit}`).map(toPost);
+}
 export async function recentPostTitles(brandId: string): Promise<string[]> {
   const rows = (await client()`select title from posts where brand_id = ${brandId} and title <> '' order by created_at desc limit 60`) as { title: string }[];
   return rows.map((r) => r.title);

@@ -127,7 +127,25 @@ const PostDraftSchema = z.object({
   instagram: z.string(),
   tiktok: z.string(),
 });
-export type PostDraft = z.infer<typeof PostDraftSchema> & { useUpload?: string; platforms?: Platform[] };
+export type PostDraft = z.infer<typeof PostDraftSchema> & { useUpload?: string; platforms?: Platform[]; dm?: DmDraft };
+
+/** A lead post's comment-to-DM offer as the planner writes it; keyword "" means none. */
+export type DmDraft = { keyword: string; message: string; button: string; reply: string };
+const dmField = z.object({
+  keyword: z.string().describe('One short word people comment to get the freebie, in capitals (e.g. GUIDE, CHECKLIST, PRICES). "" when this post has no comment-to-DM offer.'),
+  message: z.string().describe("The DM they get: 1-3 short friendly sentences, starting 'Hi {{first_name}}!', saying what the link gives them. Under 300 characters. \"\" when there's no offer."),
+  button: z.string().describe("The DM button's label, at most 20 characters, e.g. 'Get the guide'. \"\" when there's no offer."),
+  reply: z.string().describe("A short public reply under their comment, e.g. 'Sent! Check your DMs 📩'. \"\" when there's no offer."),
+}).describe("Comment-to-DM offer on Instagram (see Lead posts).");
+
+/** When Instagram is connected: about one post in four invites a comment for a DM with something useful. */
+function dmGuide(brand: BrandProfile, connected: Platform[]): string {
+  if (!connected.includes("instagram")) return "";
+  return `\n\nLead posts (comment-to-DM): about one post in four (at least one in any batch of four or more) invites Instagram followers to comment a keyword, and an automatic DM sends them something useful. Best on carousels (they get the slides as a PDF to keep) and explainers; also posts about a checklist, guide, deadline or price list. ${brand.website ? `For posts other than carousels, the DM links to the brand's website (${brand.website}), so promise what they'll find there and nothing more.` : "For posts other than carousels the DM links to the brand's website, so promise only what they'll find there."}
+- Fill dm.keyword (one word, capitals), dm.message, dm.button and dm.reply. The instagram caption must then end with the call to action, e.g. "Comment GUIDE and I'll send you the full checklist 📩", before the hashtags, instead of any other call to action.
+- Every other post: dm.keyword "" and the other dm fields "".
+- Never promise something the DM can't deliver (no free consultations, discounts or files that don't exist).`;
+}
 
 const platformsField = z.array(z.enum(PLATFORMS)).describe("The platforms this post suits, from the connected ones (see Platforms). At least one.");
 
@@ -328,7 +346,9 @@ export async function planPosts(
   dates: string[],
   context: { recentTitles: string[]; trends: string; today: string; results?: string; uploads?: UploadOption[]; allowance?: Allowance; platforms?: Platform[] },
 ): Promise<(PostDraft & { date: string })[]> {
-  const Schema = z.object({ posts: z.array(PostDraftSchema.extend({ date: z.string().describe("One of the given dates, YYYY-MM-DD."), useUpload: useUploadField, platforms: platformsField })) });
+  const leads = (context.platforms ?? []).includes("instagram");
+  const Base = PostDraftSchema.extend({ date: z.string().describe("One of the given dates, YYYY-MM-DD."), useUpload: useUploadField, platforms: platformsField });
+  const Schema = z.object({ posts: z.array(leads ? Base.extend({ dm: dmField }) : Base) });
   const out = await structured({
     action: "plan posts",
     system:
@@ -348,13 +368,13 @@ Planning rules:
 - Topics: every post in this batch has its own topic and angle. At most one post per occasion (one Christmas post, one end-of-year post, one planning post), however big the season.
 - Each post must say something different. Do not repeat these recent posts:
 ${context.recentTitles.slice(0, 40).map((t) => `  - ${t}`).join("\n") || "  (none yet)"}
-${context.trends ? `\nWhat is happening now (from today's trend research):\n${context.trends}` : ""}${context.results ? `\n\n${context.results}` : ""}${uploadsBlock(context.uploads ?? [])}${allowanceBlock(context.allowance, dates.length)}`,
+${context.trends ? `\nWhat is happening now (from today's trend research):\n${context.trends}` : ""}${context.results ? `\n\n${context.results}` : ""}${uploadsBlock(context.uploads ?? [])}${allowanceBlock(context.allowance, dates.length)}${dmGuide(brand, context.platforms ?? [])}`,
     schema: Schema,
     effort: "medium",
     maxTokens: 64000,
   });
   const allowed = new Set(dates);
-  return out.posts.filter((p) => allowed.has(p.date));
+  return (out.posts as (PostDraft & { date: string })[]).filter((p) => allowed.has(p.date));
 }
 
 /** What each post in a free-post pack is for. */

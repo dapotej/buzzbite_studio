@@ -7,6 +7,7 @@ import { ReelPlayer } from "./ReelPlayer";
 import { ExplainerPlayer } from "./ExplainerPlayer";
 import { WORK, WorkProgress } from "./WorkProgress";
 import { TikTokSettings } from "./TikTokSettings";
+import { CommentToDm } from "./CommentToDm";
 import { PREPARE_EVENT, PREPARED_EVENT } from "./FilePreparer";
 import { exportExplainer } from "@/lib/explainer";
 import { exportReel } from "@/lib/reel";
@@ -391,6 +392,11 @@ export function ReviewPost({ brand, post, strip, reviewCount, tiktokUsual = null
           <PublishPanel brand={brand} post={p} connected={connected} busy={busy} prep={prep} onToggle={toggleTarget} onPublish={publish} onUnapprove={unapprove}
             usual={usualFor(p)} bgPrep={bgPrep}
             onTikTok={async (choice) => { const saved = await patch({ tiktokSettings: choice }); setMessage(saved.publishing.error ?? (choice ? "TikTok settings saved." : "")); router.refresh(); }} />
+          {connected.includes("instagram") && (p.publishing.targets ?? connected).includes("instagram") && p.status !== "posted" && (
+            <CommentToDm post={p} website={brand.profile.website ?? ""} disabled={making}
+              onSave={async (dm) => { const saved = await patch({ dm }); router.refresh(); return saved; }}
+              onCaption={async (instagram) => { await patch({ instagram }); if (platform === "instagram") setCaption(instagram); router.refresh(); }} />
+          )}
           {p.spec.talk && brand.presenters.length > 1 && (
             <div className="avatar-pick" role="group" aria-label="Avatar for this video">
               <span className="small muted">Avatar</span>

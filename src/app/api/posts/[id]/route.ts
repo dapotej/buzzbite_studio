@@ -2,8 +2,21 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { deletePost, getBrand, getPost, setPublishing, updatePost } from "@/lib/db";
 import { handle, notFound } from "@/lib/http";
-import { schedulePost, unschedulePost } from "@/lib/publish";
-import { PLATFORMS, StoredPostSpecSchema, TIKTOK_PRIVACY } from "@/lib/types";
+import { bindDm, dropDm, schedulePost, unschedulePost } from "@/lib/publish";
+import { DM_BUTTON_MAX, DM_MESSAGE_MAX, PLATFORMS, StoredPostSpecSchema, TIKTOK_PRIVACY, cleanKeyword } from "@/lib/types";
+
+/** A post's comment-to-DM offer (Instagram). null removes it. */
+const Dm = z.object({
+  on: z.boolean(),
+  keyword: z.string().max(40).transform(cleanKeyword),
+  message: z.string().max(DM_MESSAGE_MAX),
+  button: z.string().max(DM_BUTTON_MAX),
+  freebie: z.enum(["pdf", "link"]),
+  link: z.string().max(1000),
+  reply: z.string().max(500),
+}).refine((d) => !d.on || d.keyword.length >= 2, "Give the comment-to-DM a keyword.")
+  .refine((d) => !d.on || d.message.trim().length > 0, "Write the DM people get.")
+  .refine((d) => !d.on || d.freebie === "pdf" || /^https?:\/\/\S+\.\S+/i.test(d.link.trim()), "Add the link the DM sends, starting with https://");
 
 /** The TikTok choices the person made for this post, with their consent (TikTok requires both). */
 const TikTok = z.object({
@@ -24,11 +37,12 @@ const Body = z.object({
   publish_on: z.iso.date().nullable().optional(),
   /** Platforms to post to; null for every connected account. */
   targets: z.array(z.enum(PLATFORMS)).min(1).nullable().optional(),
+  dm: Dm.nullable().optional(),
 });
 
 export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
   const { id } = await ctx.params;
-  const { targets, tiktokSettings, ...body } = Body.parse(await req.json());
+  const { targets, tiktokSettings, dm, ...body } = Body.parse(await req.json());
   const before = await getPost(id);
   if (!before) return notFound();
   const brand = await getBrand(before.brand_id);
@@ -38,6 +52,12 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
   if (body.spec && before.status === "approved" && body.status === undefined) body.status = "review";
   let post = (await updatePost(id, body))!;
   if (targets !== undefined) post = (await setPublishing(id, { targets }))!;
+  if (dm !== undefined) {
+    // Keep the link to its Zernio automation; bindDm below changes or removes it.
+    const was = post.publishing.dm;
+    if (!dm && was?.automationId) await dropDm(post);
+    post = (await setPublishing(id, { dm: dm ? { ...dm, automationId: was?.automationId ?? null, error: null } : null }))!;
+  }
   if (tiktokSettings !== undefined) {
     const { consent: _c, ...choice } = tiktokSettings ?? { consent: true };
     post = (await setPublishing(id, { tiktok: tiktokSettings ? { ...(choice as Omit<NonNullable<typeof tiktokSettings>, "consent">), confirmedAt: new Date().toISOString() } : null }))!;
@@ -52,6 +72,7 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
     const changed = before.status !== "approved" || targets !== undefined || body.publish_on !== undefined
       || body.linkedin !== undefined || body.instagram !== undefined || body.tiktok !== undefined || tiktokSettings !== undefined || !post.publishing.zernioId;
     if (changed) post = await schedulePost(brand, post);
+    else if (dm !== undefined) post = await bindDm(brand, post);
   }
   return NextResponse.json((await getPost(id)) ?? post);
 });

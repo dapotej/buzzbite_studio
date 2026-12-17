@@ -2,7 +2,7 @@ import "server-only";
 import { ensureFocus } from "./focus";
 import { findStockPhoto, wantsStock } from "./stock";
 import { designInSeason, seasonNotes } from "./seasons";
-import { planPosts, writeExplainer, writeSeries, type PostDraft, type UploadOption } from "./ai";
+import { planPosts, writeExplainer, writeSeries, type DmDraft, type PostDraft, type UploadOption } from "./ai";
 import {
   createPost, unusedUploads, finishMedia, getPost, insertMedia, latestTrendReport, listPendingMedia, listPostsBetween, recentPostTitles, updatePost, updateBrand, setPublishing,
 } from "./db";
@@ -15,7 +15,7 @@ import { LimitError, assertRemakeAllowed, countRemake, reelsLeft, talksLeft, und
 import { performanceNotes } from "./results";
 import { pastPostNotes } from "./pastPosts";
 import { designNotes } from "./designs";
-import { PLATFORMS, TEMPLATES, type Brand, type Media, type Platform, type Post, type PostSpec } from "./types";
+import { DM_BUTTON_MAX, DM_MESSAGE_MAX, PLATFORMS, TEMPLATES, cleanKeyword, type Brand, type DmOffer, type Media, type Platform, type Post, type PostSpec } from "./types";
 
 /** What the plan still allows this month, so the planner doesn't plan posts that would be held back. */
 export async function planningAllowance(brand?: Brand): Promise<{ reelsLeft: number; media: boolean; talksLeft: number; presenter: string | null }> {
@@ -133,9 +133,27 @@ export async function savePost(brand: Brand, draft: PostDraft, date: string | nu
   if (picked.length && picked.length < PLATFORMS.length && (!connected.length || picked.some((p) => connected.includes(p)))) {
     post = (await setPublishing(post.id, { targets: picked })) ?? post;
   }
+  const dm = dmOffer(brand, spec, clean.dm, picked);
+  if (dm) post = (await setPublishing(post.id, { dm })) ?? post;
   // An uploaded clip without a cover still is complete: it needs nothing made.
   if (spec.clip) return (await updatePost(post.id, { status: "review", issue: null }))!;
   return startMedia(brand, post);
+}
+
+/** The planner's comment-to-DM offer as a post's setting, when it made one that can be delivered. */
+function dmOffer(brand: Brand, spec: PostSpec, draft: DmDraft | undefined, picked: Platform[]): DmOffer | null {
+  const keyword = cleanKeyword(draft?.keyword ?? "");
+  if (!draft || keyword.length < 3 || !draft.message.trim()) return null;
+  if (picked.length && !picked.includes("instagram")) return null;
+  const freebie = spec.template === "carousel" ? "pdf" : "link";
+  const link = brand.profile.website?.trim() ?? "";
+  if (freebie === "link" && !link) return null;
+  return {
+    on: true, keyword, freebie, link,
+    message: draft.message.trim().slice(0, DM_MESSAGE_MAX),
+    button: (draft.button.trim() || (freebie === "pdf" ? "Get the PDF" : "Open the link")).slice(0, DM_BUTTON_MAX),
+    reply: draft.reply.trim(),
+  };
 }
 
 /** The platforms the brand has an account connected on. */

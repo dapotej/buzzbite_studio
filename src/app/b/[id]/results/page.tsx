@@ -6,6 +6,7 @@ import { loadBrandPage } from "@/lib/page";
 import { followerSeries, groupBy, platformResults, postResults, syncState, totals, type PostResult } from "@/lib/results";
 import { PLATFORMS, PLATFORM_NAMES, TEMPLATES, type Platform, type TemplateId } from "@/lib/types";
 import { postingConfigured } from "@/lib/zernio";
+import { dmLeads } from "@/lib/publish";
 
 export const dynamic = "force-dynamic";
 
@@ -33,8 +34,8 @@ export default async function ResultsPage({ params, searchParams }: { params: Pr
   const from = dayIso(new Date(today.getTime() - (days - 1) * 86400_000));
   const prevFrom = dayIso(new Date(today.getTime() - (2 * days - 1) * 86400_000));
   const prevTo = dayIso(new Date(today.getTime() - days * 86400_000));
-  const [state, posts, previous, followers, byPlatform] = await Promise.all([
-    syncState(id), postResults(id, from, dayIso(today), on), postResults(id, prevFrom, prevTo, on), followerSeries(id, prevFrom), platformResults(id, from, dayIso(today)),
+  const [state, posts, previous, followers, byPlatform, leads] = await Promise.all([
+    syncState(id), postResults(id, from, dayIso(today), on), postResults(id, prevFrom, prevTo, on), followerSeries(id, prevFrom), platformResults(id, from, dayIso(today)), dmLeads(id),
   ]);
   const t = totals(posts), p = totals(previous);
   // Platforms to filter by: connected now, or with follower numbers from before.
@@ -117,6 +118,35 @@ export default async function ResultsPage({ params, searchParams }: { params: Pr
                 <li key={label} className="tile"><span className="small muted">{label}</span><b>{value}</b><span className="small muted">{delta || " "}</span></li>
               ))}
             </ul>
+
+            {leads.length > 0 && (!on || on === "instagram") && (
+              <section className="card stack">
+                <h2>Comment-to-DM leads</h2>
+                <p className="small muted">People who commented the keyword on these Instagram posts and got your DM. Reply to them in Instagram to keep the conversation going.</p>
+                <ul className="dm-leads">
+                  {leads.map(({ post: lp, stats, logs, error }) => {
+                    const people = [...new Set(logs.filter((l) => l.status === "sent").map((l) => l.username ? `@${l.username}` : l.name).filter(Boolean))].slice(0, 8);
+                    return (
+                      <li key={lp.id}>
+                        <div className="dm-lead-head">
+                          <Link href={`/b/${id}/review?post=${lp.id}`}><strong>{lp.title}</strong></Link>
+                          <span className="small muted">{day(lp.publish_on)} · comment <b>{lp.publishing.dm!.keyword}</b></span>
+                        </div>
+                        {stats ? (
+                          <div className="dm-lead-nums">
+                            <span><b>{num(stats.triggered)}</b> <span className="small muted">comments</span></span>
+                            <span><b>{num(stats.dmsSent)}</b> <span className="small muted">DMs sent</span></span>
+                            <span><b>{num(stats.uniqueClicks || stats.linkClicks)}</b> <span className="small muted">opened the link</span></span>
+                            {stats.dmsFailed > 0 && <span><b>{num(stats.dmsFailed)}</b> <span className="small muted">DMs failed</span></span>}
+                          </div>
+                        ) : <p className="small muted">Couldn&rsquo;t load the numbers: {error}</p>}
+                        {people.length > 0 && <p className="small">Latest: {people.join(", ")}</p>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
 
             {!on && compare.length > 1 && (
               <section className="card stack">

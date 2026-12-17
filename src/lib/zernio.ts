@@ -138,6 +138,70 @@ export async function deletePost(id: string): Promise<void> {
   }
 }
 
+// --- Comment-to-DM (Instagram): "comment GUIDE and we'll DM it to you" -------------------------------
+
+export type ZDmSetup = {
+  name: string;
+  keyword: string;
+  dmMessage: string;
+  button: { title: string; url: string };
+  commentReply: string;
+};
+
+const dmBody = (d: ZDmSetup) => ({
+  name: d.name.slice(0, 100),
+  keywords: [d.keyword],
+  matchMode: "word",
+  typoTolerance: true,
+  dmMessage: d.dmMessage,
+  buttons: [{ type: "url", title: d.button.title, url: d.button.url }],
+  ...(d.commentReply ? { commentReply: d.commentReply, publicReplyPolicy: "after_dm" } : {}),
+});
+
+/** Binds a comment-to-DM automation to a scheduled (not yet published) Zernio post; it arms when the post goes out. */
+export async function createCommentAutomation(input: ZDmSetup & { profileId: string; accountId: string; postId: string }): Promise<{ id: string; warnings: string[] }> {
+  const res = await call<{ automation?: { id?: string; _id?: string }; warnings?: string[] }>("POST", "/v1/comment-automations", {
+    body: { profileId: input.profileId, accountId: input.accountId, postId: input.postId, ...dmBody(input) },
+  }).catch((e) => {
+    if (e instanceof PostingError && (e.status === 403 || e.body?.code === "INBOX_REQUIRED")) {
+      throw new PostingError("Instagram hasn't given permission to send DMs. Reconnect Instagram in Settings and allow messages.", e.status, e.body);
+    }
+    throw e;
+  });
+  const id = res.automation?.id ?? res.automation?._id;
+  if (!id) throw new PostingError("The posting service did not set up the comment-to-DM.");
+  return { id, warnings: res.warnings ?? [] };
+}
+
+export async function updateCommentAutomation(id: string, d: ZDmSetup): Promise<void> {
+  await call("PATCH", `/v1/comment-automations/${id}`, { body: dmBody(d) });
+}
+
+export async function deleteCommentAutomation(id: string): Promise<void> {
+  try {
+    await call("DELETE", `/v1/comment-automations/${id}`);
+  } catch (e) {
+    if (e instanceof PostingError && (e.status === 404 || /not found/i.test(e.message))) return;
+    throw e;
+  }
+}
+
+export type ZDmStats = { triggered: number; dmsSent: number; dmsFailed: number; uniqueContacts: number; linkClicks: number; uniqueClicks: number };
+export type ZDmLog = { username: string | null; name: string | null; text: string | null; status: string; error: string | null; at: string | null };
+
+/** The automation's counters and its most recent comments (newest first). */
+export async function getCommentAutomation(id: string): Promise<{ active: boolean; stats: ZDmStats; logs: ZDmLog[] }> {
+  type RawLog = { commenterUsername?: string | null; commenterName?: string | null; commentText?: string | null; status?: string; error?: string | null; createdAt?: string | null };
+  const res = await call<{ automation?: { isActive?: boolean; stats?: Partial<ZDmStats> }; logs?: RawLog[] }>("GET", `/v1/comment-automations/${id}`);
+  const s = res.automation?.stats ?? {};
+  const n = (v: unknown) => (typeof v === "number" ? v : 0);
+  return {
+    active: res.automation?.isActive !== false,
+    stats: { triggered: n(s.triggered), dmsSent: n(s.dmsSent), dmsFailed: n(s.dmsFailed), uniqueContacts: n(s.uniqueContacts), linkClicks: n(s.linkClicks), uniqueClicks: n(s.uniqueClicks) },
+    logs: (res.logs ?? []).map((l) => ({ username: l.commenterUsername ?? null, name: l.commenterName ?? null, text: l.commentText ?? null, status: l.status ?? "", error: l.error ?? null, at: l.createdAt ?? null })),
+  };
+}
+
 type ZPost = {
   _id: string;
   status?: string;

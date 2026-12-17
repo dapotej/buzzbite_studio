@@ -1,9 +1,9 @@
 import "server-only";
-import { getBrand, listPostsInFlight, setPublishing, updatePost } from "./db";
+import { getBrand, listDmPosts, listPostsInFlight, setPublishing, updatePost } from "./db";
 import { notify } from "./notify";
 import { postingTime } from "./timing";
-import { PLATFORMS, PLATFORM_NAMES, designKey, type Brand, type Platform, type Post, type PublishFile } from "./types";
-import { PostingError, createPost, deletePost, getPost, postingConfigured, type ZTarget } from "./zernio";
+import { DM_BUTTON_MAX, DM_MESSAGE_MAX, PLATFORMS, PLATFORM_NAMES, designKey, type Brand, type DmOffer, type Platform, type Post, type PublishFile } from "./types";
+import { PostingError, createCommentAutomation, getCommentAutomation, type ZDmLog, type ZDmStats, createPost, deleteCommentAutomation, deletePost, getPost, postingConfigured, updateCommentAutomation, type ZDmSetup, type ZTarget } from "./zernio";
 
 /** The current wall-clock time in a time zone, as "YYYY-MM-DDTHH:MM". */
 function localNow(tz: string): string {
@@ -87,7 +87,9 @@ export async function schedulePost(brand: Brand, post: Post, opts: { now?: boole
       title: post.title, targets: zTargets, scheduledFor: when ? `${when}:00` : null, timezone: brand.settings.tz,
       idempotencyKey: crypto.randomUUID(), externalId: post.id,
     });
-    const saved = await save({ zernioId: made.id, state: made.state, error: null, urls: {}, scheduledFor: when });
+    let saved = await save({ zernioId: made.id, state: made.state, error: null, urls: {}, scheduledFor: when });
+    // A comment-to-DM offer is bound to this booking; a failure there never stops the post going out.
+    saved = await bindDm(brand, saved, targets, { rebind: true });
     // "Post now" publishes straight away: pick up the result.
     return opts.now ? await syncPost(saved) : saved;
   } catch (e) {
@@ -101,6 +103,7 @@ export async function unschedulePost(post: Post): Promise<void> {
   if (!p.zernioId || p.state === "published" || p.state === "partial") {
     // Not booked yet (still getting ready): just stop it being prepared.
     if (p.error || p.state === "preparing") await setPublishing(post.id, { error: null, ...(p.state === "preparing" ? { state: null } : {}) });
+    if (!p.zernioId) await dropDm(post);
     return;
   }
   try {
@@ -111,6 +114,70 @@ export async function unschedulePost(post: Post): Promise<void> {
     return;
   }
   await setPublishing(post.id, { zernioId: null, state: null, error: null, scheduledFor: null });
+  await dropDm(post);
+}
+
+/** What Zernio needs for a post's comment-to-DM, or why it can't be set up. */
+function dmSetup(post: Post): ZDmSetup | string {
+  const dm = post.publishing.dm!;
+  const pdf = dm.freebie === "pdf" ? post.publishing.files?.linkedin?.find((f) => f.type === "document")?.url : null;
+  const url = dm.freebie === "pdf" ? pdf : dm.link.trim();
+  if (!url) return dm.freebie === "pdf" ? "The PDF of the slides isn't ready." : "Add the link the DM sends.";
+  if (!/^https?:\/\//i.test(url)) return "The DM's link must start with https://";
+  if (!dm.keyword || !dm.message.trim()) return "Add the keyword and the DM text.";
+  return {
+    name: `${post.title} (${dm.keyword})`,
+    keyword: dm.keyword,
+    dmMessage: dm.message.trim().slice(0, DM_MESSAGE_MAX),
+    button: { title: (dm.button.trim() || "Open").slice(0, DM_BUTTON_MAX), url },
+    commentReply: dm.reply.trim(),
+  };
+}
+
+/**
+ * Puts a post's comment-to-DM in step with its settings: set up (bound to its Zernio post), changed, or
+ * removed. rebind: the post was just booked again, so any older automation belongs to the old booking.
+ */
+export async function bindDm(brand: Brand, post: Post, targets = postTargets(brand, post), opts: { rebind?: boolean } = {}): Promise<Post> {
+  const dm = post.publishing.dm;
+  if (!dm) return post;
+  const p = post.publishing;
+  const save = async (patch: Partial<DmOffer>) => ((await setPublishing(post.id, { dm: { ...dm, ...patch } })) ?? post);
+  const live = p.state === "published" || p.state === "partial";
+  const wanted = dm.on && targets.includes("instagram") && Boolean(p.zernioId);
+  try {
+    if (dm.automationId && (!wanted || (opts.rebind && !live))) {
+      await deleteCommentAutomation(dm.automationId);
+      if (!wanted) return save({ automationId: null, error: null });
+      dm.automationId = null;
+    }
+    if (!wanted) return dm.error ? save({ error: null }) : post;
+    const setup = dmSetup(post);
+    if (typeof setup === "string") return save({ automationId: null, error: setup });
+    if (dm.automationId) {
+      await updateCommentAutomation(dm.automationId, setup);
+      return save({ error: null });
+    }
+    if (live) return save({ error: "The post is already live: comment-to-DM can only be set up before it goes out." });
+    const account = brand.social.accounts.find((a) => a.platform === "instagram");
+    if (!account || !brand.social.profileId) return save({ error: "Connect Instagram to use comment-to-DM." });
+    const made = await createCommentAutomation({ ...setup, profileId: brand.social.profileId, accountId: account.id, postId: p.zernioId! });
+    return save({ automationId: made.id, error: null });
+  } catch (e) {
+    return save({ error: message(e).replace(/scheduling/, "setting up comment-to-DM") });
+  }
+}
+
+/** Removes a post's comment-to-DM (the post was cancelled or deleted). */
+export async function dropDm(post: Post): Promise<void> {
+  const dm = post.publishing.dm;
+  if (!dm?.automationId) return;
+  try {
+    await deleteCommentAutomation(dm.automationId);
+    await setPublishing(post.id, { dm: { ...dm, automationId: null } });
+  } catch {
+    // Left in Zernio: it only answers comments on this post, which never went out.
+  }
 }
 
 /** Reads the post's result from the posting service; marks it posted once it is live. */
@@ -184,4 +251,21 @@ function tiktokTarget(post: Post, accountId: string, media: PublishFile[]): ZTar
     customMedia: images.slice(0, 35).map((m) => ({ url: m.url, type: "image" })),
     platformSpecificData: { tiktokSettings: { ...common, media_type: "photo", photo_cover_index: 0, description: caption.slice(0, 4000), auto_add_music: true } },
   };
+}
+
+
+export type DmLead = { post: Post; stats: ZDmStats | null; logs: ZDmLog[]; error: string | null };
+
+/** How each comment-to-DM post is doing: comments, DMs sent, link clicks and who commented. */
+export async function dmLeads(brandId: string): Promise<DmLead[]> {
+  if (!postingConfigured()) return [];
+  const posts = await listDmPosts(brandId);
+  return Promise.all(posts.map(async (post) => {
+    try {
+      const r = await getCommentAutomation(post.publishing.dm!.automationId!);
+      return { post, stats: r.stats, logs: r.logs, error: null };
+    } catch (e) {
+      return { post, stats: null, logs: [], error: message(e) };
+    }
+  }));
 }
