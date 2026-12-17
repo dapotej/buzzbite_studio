@@ -137,7 +137,8 @@ export type BrandSocial = { profileId: string | null; accounts: SocialAccount[];
 /** A final file made from a post when it is approved, hosted on Vercel Blob. */
 /** `cover`: for a video, the still shown as its thumbnail (Instagram grid, LinkedIn). */
 export type PublishFile = { url: string; type: "image" | "video" | "document"; title?: string; cover?: string };
-export type PublishState = "scheduled" | "publishing" | "published" | "partial" | "failed" | "cancelled";
+/** preparing: approved, waiting for the browser to make its files (it is scheduled as soon as they arrive). */
+export type PublishState = "preparing" | "scheduled" | "publishing" | "published" | "partial" | "failed" | "cancelled";
 export type Publishing = {
   /** Platforms this post goes to. Null means every connected account. */
   targets: Platform[] | null;

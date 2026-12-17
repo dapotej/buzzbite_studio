@@ -969,3 +969,12 @@ table.leads th { font-size: 12px; text-transform: uppercase; letter-spacing: .04
   .learned-list li { grid-template-columns: minmax(0, 1fr) auto; }
   .learned-list li .chip { grid-column: 1 / -1; }
 }
+
+/* Background preparation of approved posts' files: a quiet pill, bottom right, on every page. */
+.prep-pill { position: fixed; right: 16px; bottom: 16px; z-index: 60; display: flex; align-items: center; gap: 12px; max-width: 360px; padding: 12px 16px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.18); font-size: 14px; }
+.prep-pill strong { display: block; }
+.prep-sub { display: block; font-size: 12.5px; color: var(--muted); }
+.prep-spin { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid var(--line); border-top-color: var(--accent); animation: prep-spin .9s linear infinite; }
+@keyframes prep-spin { to { transform: rotate(360deg); } }
+@media (max-width: 720px) { .prep-pill { left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); max-width: none; } }
+@media (prefers-reduced-motion: reduce) { .prep-spin { animation: none; } }

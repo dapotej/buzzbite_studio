@@ -120,6 +120,18 @@ export async function dailyCheck(): Promise<{ brands: number; pending: number; s
       link: waiting ? `/b/${b.id}/review` : `/b/${b.id}`,
     });
   }
+  // Approved posts whose files were never made (no Buzzbite tab open since): ask for a visit before their date.
+  const stuck = (await client()`select brand_id, count(*)::int as n from posts where status = 'approved'
+    and publishing->>'state' = 'preparing' and coalesce(publishing->>'error', '') = '' and publish_on <= current_date + 2
+    group by brand_id`) as { brand_id: string; n: number }[];
+  for (const s of stuck) {
+    await notify(s.brand_id, {
+      kind: "gap", dedupe: `prep:${s.brand_id}:${new Date().toISOString().slice(0, 10)}`,
+      title: s.n === 1 ? "An approved post isn't ready to go out yet" : `${s.n} approved posts aren't ready to go out yet`,
+      body: "Open Buzzbite for a minute (in Chrome or Safari) to finish getting them ready, and they'll be scheduled.",
+      link: `/b/${s.brand_id}`,
+    });
+  }
   await sendDigests();
 
   // Results: read the latest numbers for every brand with connected accounts.

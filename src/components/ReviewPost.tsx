@@ -7,6 +7,7 @@ import { ReelPlayer } from "./ReelPlayer";
 import { ExplainerPlayer } from "./ExplainerPlayer";
 import { WORK, WorkProgress } from "./WorkProgress";
 import { TikTokSettings } from "./TikTokSettings";
+import { PREPARE_EVENT, PREPARED_EVENT } from "./FilePreparer";
 import { exportExplainer } from "@/lib/explainer";
 import { exportReel } from "@/lib/reel";
 import { ScaledPost } from "./PostThumb";
@@ -73,6 +74,19 @@ export function ReviewPost({ brand, post, strip, reviewCount, tiktokUsual = null
     return () => clearInterval(t);
   }, [drawing, router]);
 
+  // This post's files being made in the background: show progress, and refresh when it's scheduled.
+  const [bgPrep, setBgPrep] = useState<number | null>(null);
+  useEffect(() => {
+    if (!post) return;
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ postId: string; fraction?: number; done?: boolean }>).detail;
+      if (d.postId !== post.id) return;
+      if (d.done) { setBgPrep(null); router.refresh(); } else setBgPrep(d.fraction ?? 0);
+    };
+    window.addEventListener(PREPARED_EVENT, on);
+    return () => window.removeEventListener(PREPARED_EVENT, on);
+  }, [post, router]);
+
   // While a post is going out (or due), check its result until it lands.
   const pubState = post?.publishing.state;
   useEffect(() => {
@@ -104,16 +118,20 @@ export function ReviewPost({ brand, post, strip, reviewCount, tiktokUsual = null
     if (!res.ok) throw new Error(data.error ?? "Could not save.");
     return data as Post;
   }
-  /** With accounts connected, approving makes the post's final files so it can be scheduled. */
-  async function approveOne(x: Post, onProgress: (f: number) => void): Promise<Post> {
-    if (autopost && !filesReady(brand, x)) await makePostFiles(brand, x, onProgress);
-    return patch({ status: "approved", ...tiktokConsent(x) }, x.id);
+  /**
+   * Approving saves straight away. With accounts connected, the post's final files are then made in
+   * the background (FilePreparer, on any open page) and the server schedules it when they arrive.
+   */
+  async function approveOne(x: Post): Promise<Post> {
+    const saved = await patch({ status: "approved", ...tiktokConsent(x) }, x.id);
+    if (saved.publishing.state === "preparing") window.dispatchEvent(new Event(PREPARE_EVENT));
+    return saved;
   }
   async function approve() {
     if (tiktokBlocked(p)) return setMessage(TIKTOK_NEEDED);
     setBusy("approve"); setMessage("");
     try {
-      const saved = await approveOne(p, setPrep);
+      const saved = await approveOne(p);
       if (saved.publishing.error) { setMessage(saved.publishing.error); router.refresh(); return; }
       go(nextInQueue()?.id); router.refresh();
     }
@@ -128,9 +146,9 @@ export function ReviewPost({ brand, post, strip, reviewCount, tiktokUsual = null
       const queue = strip.filter((x) => x.status === "review");
       const failed: string[] = [];
       for (let i = 0; i < queue.length; i++) {
-        setMessage(`Preparing and scheduling post ${i + 1} of ${queue.length}… Keep this page open.`);
+        setMessage(`Approving post ${i + 1} of ${queue.length}…`);
         try {
-          const saved = await approveOne(queue[i], setPrep);
+          const saved = await approveOne(queue[i]);
           if (saved.publishing.error) failed.push(`${fmt(saved.publish_on)}: ${saved.publishing.error}`);
         } catch (e) { failed.push(`${fmt(queue[i].publish_on)}: ${e instanceof Error ? e.message : "failed"}`); }
       }
@@ -155,11 +173,13 @@ export function ReviewPost({ brand, post, strip, reviewCount, tiktokUsual = null
     setBusy(opts.now ? "now" : "schedule"); setMessage("");
     try {
       if (tiktokPending(p)) await patch(tiktokConsent(p));
-      if (!filesReady(brand, p)) await makePostFiles(brand, p, setPrep);
+      // Posting now needs the files this minute; scheduling can leave them to the background.
+      if (opts.now && !filesReady(brand, p)) await makePostFiles(brand, p, setPrep);
       const res = await fetch(`/api/posts/${p.id}/publish`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(opts) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "Could not schedule the post.");
       if (data.publishing?.error) setMessage(data.publishing.error);
+      if (data.publishing?.state === "preparing") window.dispatchEvent(new Event(PREPARE_EVENT));
       router.refresh();
     } catch (e) { setMessage(e instanceof Error ? e.message : "Could not schedule the post."); }
     finally { setBusy(null); setPrep(null); }
@@ -283,7 +303,7 @@ export function ReviewPost({ brand, post, strip, reviewCount, tiktokUsual = null
 
   const making = p.status === "making";
   const approveDisabled = busy !== null || making || p.status === "approved" || p.status === "posted";
-  const approveLabel = p.status === "posted" ? "Posted" : p.status === "approved" ? (autopost && p.publishing.state === "scheduled" ? "Scheduled" : "Approved")
+  const approveLabel = p.status === "posted" ? "Posted" : p.status === "approved" ? (autopost && p.publishing.state === "scheduled" ? "Scheduled" : autopost && p.publishing.state === "preparing" ? "Approved · getting ready" : "Approved")
     : busy === "approve" ? (prep !== null ? `Preparing ${Math.round(prep * 100)}%` : "Approving…") : autopost ? "Approve & schedule" : "Approve";
   // Swipe left or right on the post to move through the queue (phones).
   const idx = strip.findIndex((x) => x.id === p.id);
@@ -341,7 +361,7 @@ export function ReviewPost({ brand, post, strip, reviewCount, tiktokUsual = null
           <div className="row" style={{ justifyContent: "space-between" }}>
             <span className="chip">{fmt(p.publish_on)} · {p.publishing.scheduledFor?.slice(11, 16) ?? (brand.settings.timeMode === "best" ? "best time" : brand.settings.time)}</span>
             <span className={`chip ${p.status === "approved" || p.status === "posted" ? "chip-ok" : making ? "chip-making" : "chip-wait"}`}>
-              {p.status === "posted" ? "Posted" : p.status === "approved" ? (p.publishing.state === "scheduled" ? "Scheduled" : "Approved") : making ? "Creating photo or video…" : "To review"}
+              {p.status === "posted" ? "Posted" : p.status === "approved" ? (p.publishing.state === "scheduled" ? "Scheduled" : p.publishing.state === "preparing" ? "Getting ready" : "Approved") : making ? "Creating photo or video…" : "To review"}
             </span>
           </div>
           <h2 style={{ fontSize: 23 }}>{p.title || p.spec.headline.replace(/\*/g, "")}</h2>
@@ -369,7 +389,7 @@ export function ReviewPost({ brand, post, strip, reviewCount, tiktokUsual = null
           </div>
           {message && <p className="notice" role="status" aria-live="polite">{message}</p>}
           <PublishPanel brand={brand} post={p} connected={connected} busy={busy} prep={prep} onToggle={toggleTarget} onPublish={publish} onUnapprove={unapprove}
-            usual={usualFor(p)}
+            usual={usualFor(p)} bgPrep={bgPrep}
             onTikTok={async (choice) => { const saved = await patch({ tiktokSettings: choice }); setMessage(saved.publishing.error ?? (choice ? "TikTok settings saved." : "")); router.refresh(); }} />
           {p.spec.talk && brand.presenters.length > 1 && (
             <div className="avatar-pick" role="group" aria-label="Avatar for this video">
@@ -462,8 +482,8 @@ export function ReviewPost({ brand, post, strip, reviewCount, tiktokUsual = null
   );
 }
 
-function PublishPanel({ brand, post: p, connected, busy, prep, onToggle, onPublish, onUnapprove, onTikTok, usual }: {
-  brand: Brand; post: Post; connected: Platform[]; busy: string | null; prep: number | null;
+function PublishPanel({ brand, post: p, connected, busy, prep, onToggle, onPublish, onUnapprove, onTikTok, usual, bgPrep }: {
+  brand: Brand; post: Post; connected: Platform[]; busy: string | null; prep: number | null; bgPrep: number | null;
   usual: Omit<TikTokChoice, "confirmedAt"> | null;
   onToggle: (x: Platform) => void; onPublish: (opts?: { now?: boolean }) => void; onUnapprove: () => void;
   onTikTok: Parameters<typeof TikTokSettings>[0]["onSave"];
@@ -524,6 +544,14 @@ function PublishPanel({ brand, post: p, connected, busy, prep, onToggle, onPubli
         <div className="row" style={{ gap: 8 }}>
           <span className="small" style={{ flex: 1 }}>
             Scheduled for {when}.{" "}
+            <button className="linklike" type="button" onClick={onUnapprove} disabled={busy !== null}>{busy === "unapprove" ? "Cancelling…" : "Cancel"}</button>
+          </span>
+          {nowBtn}
+        </div>
+      ) : pub.state === "preparing" ? (
+        <div className="row" style={{ gap: 8 }}>
+          <span className="small" style={{ flex: 1 }}>
+            Getting it ready{bgPrep !== null ? ` (${Math.round(bgPrep * 100)}%)` : ""}, then it&rsquo;s scheduled for {fmt(p.publish_on)}. You can leave this page; keep a Buzzbite tab open until it&rsquo;s done.{" "}
             <button className="linklike" type="button" onClick={onUnapprove} disabled={busy !== null}>{busy === "unapprove" ? "Cancelling…" : "Cancel"}</button>
           </span>
           {nowBtn}

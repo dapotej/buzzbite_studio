@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isOurFile } from "@/lib/fileHosts";
 import { z } from "zod";
 import { getBrand, getPost, setPublishing } from "@/lib/db";
+import { schedulePost } from "@/lib/publish";
 import { handle, notFound } from "@/lib/http";
 import sharp from "sharp";
 import { designKey, type PostSpec } from "@/lib/types";
@@ -34,16 +35,21 @@ const File = z.object({
   title: z.string().max(200).optional(),
   cover: z.url().refine(isOurFile, "Not a Buzzbite upload.").optional(),
 });
+/** The browser couldn't make the files: say why on the post, so it isn't tried again and again. */
+const Failed = z.object({ failed: z.string().min(1).max(300) });
 const Body = z.object({ key: z.string().max(64), files: z.object({ instagram: z.array(File).min(1).max(10), linkedin: z.array(File).min(1).max(10), tiktok: z.array(File).min(1).max(35).optional() }) });
 
 /** Saves the final files the browser made from a post, for posting. */
 export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
   const { id } = await ctx.params;
-  const { key, files } = Body.parse(await req.json());
+  const raw = await req.json();
   const post = await getPost(id);
   if (!post) return notFound();
   const brand = await getBrand(post.brand_id);
   if (!brand) return notFound();
+  const failed = Failed.safeParse(raw);
+  if (failed.success) return NextResponse.json(await setPublishing(id, { state: null, error: failed.data.failed }));
+  const { key, files } = Body.parse(raw);
   if (key !== designKey(post.spec, brand.updated_at)) {
     return NextResponse.json({ error: "The post changed while its files were being made. Try again." }, { status: 409 });
   }
@@ -51,5 +57,8 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   if (first?.type === "image" && (await photoMissing(post.spec, first.url))) {
     return NextResponse.json({ error: "The photo didn't make it into this post's image, so it wasn't saved. Try approving again." }, { status: 422 });
   }
-  return NextResponse.json(await setPublishing(id, { files, filesKey: key }));
+  const saved = (await setPublishing(id, { files, filesKey: key }))!;
+  // An approved post waiting for its files is scheduled now, whether or not its page is still open.
+  if (saved.status === "approved" && saved.publishing.state === "preparing") return NextResponse.json(await schedulePost(brand, saved));
+  return NextResponse.json(saved);
 });

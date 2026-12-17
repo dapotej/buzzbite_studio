@@ -8,7 +8,11 @@ import { explainerCover, exportExplainer } from "./explainer";
 import { designKey, isVideoPost, type Brand, type Post, type PublishFile } from "./types";
 
 const plain = (s: string) => s.replace(/\*/g, "").trim();
-const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+/** The next paint, or a short wait when the tab is in the background (browsers pause frames there). */
+const nextFrame = () => new Promise<void>((r) => {
+  const t = setTimeout(r, 60);
+  requestAnimationFrame(() => { clearTimeout(t); r(); });
+});
 /** Moves every animation in the design to its end, so a still shows the finished post. */
 function settled(node: HTMLElement): HTMLElement {
   for (const a of node.getAnimations({ subtree: true })) {

@@ -20,6 +20,7 @@ function chipFor(p: Post): [string, string] {
     if (p.publishing.state === "failed") return ["chip-fail", "Failed"];
     if (p.publishing.error) return ["chip-fail", "Not scheduled"];
     if (p.publishing.state === "scheduled") return ["chip-sched", "Scheduled"];
+    if (p.publishing.state === "preparing") return ["chip-sched", "Getting ready"];
     if (p.publishing.state === "publishing") return ["chip-sched", "Posting…"];
   }
   return STATUS[p.status];

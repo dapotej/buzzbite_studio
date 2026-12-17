@@ -54,7 +54,9 @@ export async function schedulePost(brand: Brand, post: Post, opts: { now?: boole
   const files = post.publishing.files;
   // sameFiles: re-sending the exact files already approved (e.g. after they moved storage), so skip the check.
   if (!files || (!opts.sameFiles && post.publishing.filesKey !== designKey(post.spec, brand.updated_at))) {
-    return save({ error: "The post changed since its files were made. Open it and approve it again.", state: null });
+    // Its image or video is made in the browser (any open Buzzbite page picks it up), then it's scheduled.
+    if (opts.now) return save({ error: "This post's files aren't ready yet. Wait a moment and try again.", state: "preparing" });
+    return save({ error: null, state: "preparing" });
   }
   if (!post.publish_on && !opts.now) return save({ error: "Give the post a date to schedule it.", state: null });
   const when = opts.now ? null : `${post.publish_on}T${(await postingTime(brand, post.id, post.publish_on!, targets, localNow(brand.settings.tz))).time}`;
@@ -97,7 +99,8 @@ export async function schedulePost(brand: Brand, post: Post, opts: { now?: boole
 export async function unschedulePost(post: Post): Promise<void> {
   const p = post.publishing;
   if (!p.zernioId || p.state === "published" || p.state === "partial") {
-    if (p.error) await setPublishing(post.id, { error: null });
+    // Not booked yet (still getting ready): just stop it being prepared.
+    if (p.error || p.state === "preparing") await setPublishing(post.id, { error: null, ...(p.state === "preparing" ? { state: null } : {}) });
     return;
   }
   try {
