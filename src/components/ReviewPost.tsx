@@ -393,7 +393,7 @@ export function ReviewPost({ brand, post, strip, reviewCount, tiktokUsual = null
             usual={usualFor(p)} bgPrep={bgPrep}
             onTikTok={async (choice) => { const saved = await patch({ tiktokSettings: choice }); setMessage(saved.publishing.error ?? (choice ? "TikTok settings saved." : "")); router.refresh(); }} />
           {connected.includes("instagram") && (p.publishing.targets ?? connected).includes("instagram") && p.status !== "posted" && (
-            <CommentToDm post={p} website={brand.profile.website ?? ""} disabled={making}
+            <CommentToDm post={p} website={brand.profile.website ?? ""} disabled={false}
               onSave={async (dm) => { const saved = await patch({ dm }); router.refresh(); return saved; }}
               onCaption={async (instagram) => { await patch({ instagram }); if (platform === "instagram") setCaption(instagram); router.refresh(); }} />
           )}

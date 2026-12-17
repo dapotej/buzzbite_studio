@@ -50,7 +50,10 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
 
   // A new design needs a fresh look before it goes out.
   if (body.spec && before.status === "approved" && body.status === undefined) body.status = "review";
-  let post = (await updatePost(id, body))!;
+  // Only settings (targets, TikTok, comment-to-DM): leave the post row alone, so a photo or video
+  // still being made can't have its status written back over.
+  const touchesPost = Object.values(body).some((v) => v !== undefined);
+  let post = touchesPost ? (await updatePost(id, body))! : before;
   if (targets !== undefined) post = (await setPublishing(id, { targets }))!;
   if (dm !== undefined) {
     // Keep the link to its Zernio automation; bindDm below changes or removes it.
