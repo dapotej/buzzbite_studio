@@ -28,7 +28,7 @@ export async function noteAlert(post: Post, kind: AlertKind, message: string): P
       on conflict (post_id, kind) where resolved_at is null do update set message = excluded.message
       returning (xmax = 0) as fresh, (select name from b) as brand_name, workspace_id`;
     const r = rows[0] as { fresh: boolean; brand_name: string; workspace_id: string } | undefined;
-    if (r?.fresh && kind === "publish") await emailOwners(r.workspace_id, `A ${r.brand_name} post did not go out`,
+    if (r?.fresh && kind === "publish") await emailOwners(r.workspace_id, `${r.brand_name}: a post did not go out`,
       `"${post.title}" could not be posted.\n\n${message}\n\nOpen Buzzbite to fix it: ${appUrl()}/b/${post.brand_id}/review`);
   } catch (e) {
     console.error("could not save alert", e); // never let an alert break the work it reports on
