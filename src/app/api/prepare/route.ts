@@ -13,5 +13,6 @@ export const GET = handle(async () => {
     const posts = (await listPostsByStatus(brand.id, ["approved"])).filter((p) => p.publishing.state === "preparing" && !p.publishing.error);
     for (const post of posts) out.push({ brand, post });
   }
-  return NextResponse.json({ items: out });
+  // build: a tab running older code stands down rather than make files with it.
+  return NextResponse.json({ items: out, build: process.env.BUZZBITE_BUILD ?? "" });
 });

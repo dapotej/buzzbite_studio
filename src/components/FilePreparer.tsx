@@ -9,6 +9,8 @@ export const PREPARE_EVENT = "buzzbite:prepare";
 /** Sent as each post's files are made ({ postId, fraction }) and when one is done ({ postId, done: true }). */
 export const PREPARED_EVENT = "buzzbite:prepared";
 
+/** The code this tab loaded; files made by an older build are left for a fresh tab. */
+const LOADED = process.env.BUZZBITE_BUILD ?? "";
 const PUBLIC = /^\/(p\/|login|signup|forgot|reset|logout)/;
 
 /**
@@ -32,8 +34,9 @@ export function FilePreparer() {
         again.current = false;
         const res = await fetch("/api/prepare", { cache: "no-store" }).catch(() => null);
         if (!res?.ok) break;
-        const data = (await res.json().catch(() => null)) as { items?: { brand: Brand; post: Post }[] } | null;
+        const data = (await res.json().catch(() => null)) as { items?: { brand: Brand; post: Post }[]; build?: string } | null;
         if (!data?.items) break; // signed out, or not a page with posts
+        if (data.build && LOADED && !LOADED.startsWith("dev-") && data.build !== LOADED) break; // outdated tab: the update notice offers a refresh
         const items = data.items;
         for (let i = 0; i < items.length; i++) {
           const { brand, post } = items[i];

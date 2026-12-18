@@ -186,7 +186,9 @@ export async function syncPost(post: Post): Promise<Post> {
   if (!id) return post;
   try {
     const r = await getPost(id);
-    let next = (await setPublishing(post.id, { state: r.state, urls: r.urls, error: r.error })) ?? post;
+    // The platform couldn't read the file itself: a retry must make fresh files, not re-send these.
+    const badMedia = r.state === "failed" && /process\w* (this post's )?media|new upload|media (is )?(invalid|corrupt)/i.test(r.error ?? "");
+    let next = (await setPublishing(post.id, { state: r.state, urls: r.urls, error: r.error, ...(badMedia ? { filesKey: null } : {}) })) ?? post;
     if ((r.state === "published" || r.state === "partial") && post.status !== "posted") next = (await updatePost(post.id, { status: "posted" })) ?? next;
     if (r.state !== post.publishing.state) {
       const where = (Object.keys(r.urls) as Platform[]).map((p) => PLATFORM_NAMES[p]).join(" and ");
