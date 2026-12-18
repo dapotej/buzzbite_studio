@@ -123,11 +123,12 @@ const VOICE_RULES = `Writing rules:
 const CREATIVE_RULES = `Creative bar (in order of importance):
 1. It makes sense. One point, which a stranger scrolling past gets in one read without the caption. If you can't say the point in one plain sentence, it isn't an idea yet. Every word and every field on the design serves that point; designs with fields (ticket, receipt, calendar, forecast, versus, list, timeline) need each field to say something true and relevant, never filler.
 2. It's an idea, not a topic. A hook a stranger gets in one second and an angle that makes people comment, share or save: a sharp relatable observation, a playful twist on the moment, a bold opinion people want to argue with, a POV or "when you..." moment, a before/after, a list people save, a surprising truth. Humour and tension beat information. Safe and forgettable is a failed post.
-3. It bridges to the brand in one clever turn, not a sales pitch bolted on. The call to action stays light.
+3. The brand shows up naturally. Link the idea to what the brand sells only when the link is obvious the moment you read it; a forced link (comparing a film's reviews to a product feature, a match result to a service) is worse than none. Many of the best posts just join a conversation the brand's audience is already having, in the brand's voice, with the product only in the caption's call to action.
 
 Topical posts (a film, match, trend, news story, holiday):
 - About THIS moment. Use what is specific and new to it (this film's villain, story and cast news; this match's rivalry), not older moments from the same series or past years, unless the research shows people are making that link themselves.
-- One reference, and the reference IS the point: a line, scene, ritual or meme that everyone following the moment knows, whose meaning fits the brand's point. Don't pile references up, and never use a famous line where its meaning doesn't fit.
+- One reference, and the reference IS the point: a line, scene, ritual or meme that everyone following the moment knows, whose meaning fits the point. Don't pile references up, and never use a famous line where its meaning doesn't fit.
+- Join the conversation from the audience's side: what this moment means for the brand's customers (their week, their work, their habits), a take on the debate, a poll, a relatable "when you..." moment. Don't turn the moment into a metaphor for the product unless the metaphor is instantly obvious.
 - When research is given, build on it: this week's jokes, lines and debates beat anything generic. State only the facts it supports.
 - Pictures show the moment as fans live it (the crowd, the queue, the screen in the pub, the group chat), never characters, costumes, masks, logos, stills or kit: those belong to someone. stockQuery searches for that scene, not the brand's usual customer. A graphic design often carries a topical joke better than a photo.
 - Moment colours: when the moment is known by its colours (a film's signature colour, a team's kit, a season's palette), fill moment with them; the brand's logo and fonts stay. Evoke the rest with free motifs (light, textures, smoke, a countdown).`;
@@ -158,6 +159,7 @@ const DESIGN_RULES = `Design rules:
 - When the art direction describes how the brand's product looks or is mounted (its shape, orientation, placement, camera angle), repeat that description word for word in the imagePrompt whenever the product appears. Image models get these details wrong unless they are spelled out.
 - animated: set true to post a graphic design (statement, stat, list, chat, poster, quote, versus, note, social) as a short animation where words and shapes move in. Animations get more reach than stills; use them often. False for photo designs, video, carousel, reel and motion.
 - video also needs motionPrompt (subtle, realistic camera or subject movement) and 2-3 lines.
+- Designs that compare (versus, poll, before/after) put two sides of the SAME thing against each other: myth vs fact, the usual way vs a better way, option A vs option B. Never two unrelated things.
 - Fill only the fields the chosen template uses; set unused strings to "" and unused arrays to [].
 - theme: the background of graphic designs: light, dark, brand (the main brand colour) or accent (a supporting colour). Photo designs ignore it. Vary it so neighbouring posts look different.`;
 
@@ -621,9 +623,10 @@ const check = (what: string) => z.object({
 }).describe(what);
 
 const EditorSchema = z.object({
+  reading: z.string().describe("First, read the design as a stranger scrolling past would, ignoring what the writer meant: in one sentence, what does it say to you? Then say whether that matches a point worth making, and whether any link it draws (between the moment and the brand, or between two sides of a comparison) holds up or is a stretch."),
   checks: z.object({
-    sense: check("Makes sense: one point a stranger gets in one read, without the caption. Every word and every design field serves it; no filler, nothing that needs explaining, no reference whose meaning doesn't fit."),
-    idea: check("Worth stopping for: a real hook and angle (relatable, funny, bold, useful or surprising), not a topic stated plainly or a generic post any brand could make."),
+    sense: check("Makes sense: your stranger's reading matches a clear point. Fail it when the stranger would be puzzled, when a comparison sets unrelated things against each other, when the link between the moment and the brand is a stretch, or when any field is filler or needs explaining. This check matters most: be strict."),
+    idea: check("Worth stopping for: a real hook and angle (relatable, funny, bold, useful or surprising), not a topic stated plainly, a generic post any brand could make, or a product pitch dressed up as a reference."),
     moment: check("Topical posts: about THIS moment (this film, this match, this news), using what's specific and current to it, not older moments from the same series or season unless the research shows fans making that link. Pass when the post isn't topical."),
     facts: check("True: every fact about the brand is in the brand profile; every fact about anything else is in the research or common knowledge. No invented numbers, prices, quotes, reviews or results; nothing that could embarrass the brand if wrong."),
     brand: check("On brand: the brand's voice, its do/don't lists, its headline style and its audience; the bridge to the brand is natural, not a bolted-on pitch."),
@@ -655,6 +658,7 @@ ${JSON.stringify(shown, null, 2)}`;
   const run = (async () => {
     const verdict = await structured({ action: "edit post", system: system + "\n\nCheck the draft against each point. Be specific about what fails.", prompt: context, schema: EditorSchema, effort: "medium", maxTokens: 16000 });
     const failed = Object.entries(verdict.checks).filter(([, c]) => !c.ok).map(([k, c]) => `${k}: ${c.note}`);
+    if (failed.length) failed.unshift(`how a stranger reads it: ${verdict.reading}`);
     if (!failed.length) return { notes: failed, fix: null };
     const fix = await structured({
       action: "edit post fix",
