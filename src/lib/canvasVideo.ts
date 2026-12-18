@@ -18,6 +18,43 @@ export async function pickAudioCodec(): Promise<{ codec: string; mux: "aac" | "o
   return null;
 }
 
+const AAC_RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+
+/** The AAC-LC header (AudioSpecificConfig) players need to decode the sound: object type 2, rate, channels. */
+export function aacConfig(sampleRate: number, channels: number): Uint8Array {
+  const i = AAC_RATES.indexOf(sampleRate);
+  return new Uint8Array([(2 << 3) | (i >> 1), ((i & 1) << 7) | (channels << 3)]);
+}
+
+function asBytes(d: AllowSharedBufferSource | undefined): Uint8Array | null {
+  if (!d) return null;
+  return d instanceof ArrayBuffer || d instanceof SharedArrayBuffer ? new Uint8Array(d) : new Uint8Array(d.buffer, d.byteOffset, d.byteLength);
+}
+
+/**
+ * Hands AAC from the browser's AudioEncoder to the MP4 muxer safely. Some browsers (Safari especially)
+ * leave out the AAC header or give a wrong one, or frame each chunk with ADTS headers; the MP4 then has
+ * sound nothing can decode, and Instagram refuses the upload. So the header is checked and, when it
+ * isn't plain AAC-LC at our rate and channels, replaced with the standard one; ADTS headers are stripped.
+ */
+export function aacToMuxer(muxer: Muxer<ArrayBufferTarget>, sampleRate: number, channels: number) {
+  const ours = aacConfig(sampleRate, channels);
+  let first = true;
+  return (chunk: EncodedAudioChunk, meta?: EncodedAudioChunkMetadata) => {
+    let data = new Uint8Array(chunk.byteLength);
+    chunk.copyTo(data);
+    if (data.length > 9 && data[0] === 0xff && (data[1] & 0xf6) === 0xf0) data = data.subarray(data[1] & 1 ? 7 : 9);
+    let m = meta;
+    if (first) {
+      first = false;
+      const given = asBytes(meta?.decoderConfig?.description);
+      const ok = !!given && given.length >= 2 && given[0] === ours[0] && (given[1] & 0xf8) === ours[1];
+      m = { ...meta, decoderConfig: { codec: "mp4a.40.2", sampleRate, numberOfChannels: channels, description: ok ? given : ours } };
+    }
+    muxer.addAudioChunkRaw(data, chunk.type, chunk.timestamp, chunk.duration ?? Math.round((1024 / sampleRate) * 1e6), m);
+  };
+}
+
 /**
  * `draw(ctx, t)` paints the frame at t seconds; `sound(sampleRate)` returns the mixed soundtrack.
  * Returns the MP4 and which sound codec was used ("aac" is what Instagram expects).
@@ -59,8 +96,11 @@ export async function recordCanvas(opts: {
     }
     await venc.flush();
     if (audio && mixed) {
-      const aenc = new AudioEncoder({ output: (chunk, meta) => muxer.addAudioChunk(chunk, meta), error: (e) => (failure = e) });
-      aenc.configure({ codec: audio.codec, sampleRate: audio.sampleRate, numberOfChannels: 2, bitrate: 128_000 });
+      const aenc = new AudioEncoder({
+        output: audio.mux === "aac" ? aacToMuxer(muxer, audio.sampleRate, 2) : (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+        error: (e) => (failure = e),
+      });
+      aenc.configure({ codec: audio.codec, sampleRate: audio.sampleRate, numberOfChannels: 2, bitrate: 128_000, ...(audio.mux === "aac" ? { aac: { format: "aac" as const } } : {}) });
       const [left, right] = [mixed.getChannelData(0), mixed.getChannelData(mixed.numberOfChannels > 1 ? 1 : 0)];
       for (let i = 0; i < left.length; i += 1024) {
         const n = Math.min(1024, left.length - i);

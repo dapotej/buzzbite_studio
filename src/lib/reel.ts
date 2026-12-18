@@ -1,6 +1,7 @@
 "use client";
 import { ArrayBufferTarget, Muxer } from "mp4-muxer";
 import { ensureFonts } from "./export";
+import { aacToMuxer } from "./canvasVideo";
 import { speechParts, speechSpan, timeWords, type Word } from "./explainer";
 import type { BrandProfile, PostSpec } from "./types";
 
@@ -376,8 +377,11 @@ export async function exportReel(input: ReelInput, onProgress: (f: number) => vo
     await venc.flush();
 
     if (audio && mixed) {
-      const aenc = new AudioEncoder({ output: (chunk, meta) => muxer.addAudioChunk(chunk, meta), error: (e) => (failure = e) });
-      aenc.configure({ codec: audio.codec, sampleRate: audio.sampleRate, numberOfChannels: 2, bitrate: 128_000 });
+      const aenc = new AudioEncoder({
+        output: audio.mux === "aac" ? aacToMuxer(muxer, audio.sampleRate, 2) : (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+        error: (e) => (failure = e),
+      });
+      aenc.configure({ codec: audio.codec, sampleRate: audio.sampleRate, numberOfChannels: 2, bitrate: 128_000, ...(audio.mux === "aac" ? { aac: { format: "aac" as const } } : {}) });
       const [left, right] = [mixed.getChannelData(0), mixed.getChannelData(mixed.numberOfChannels > 1 ? 1 : 0)];
       const block = 1024;
       for (let i = 0; i < left.length; i += block) {
