@@ -568,7 +568,9 @@
 .bl-cp-rings { display: flex; justify-content: space-around; width: 100%; padding: 22px 40px 0; background: var(--p); height: 70px; }
 .bl-cp-rings i { width: 26px; height: 60px; border-radius: 13px; background: #D8D5DE; box-shadow: inset 0 -6px 0 rgba(0,0,0,.12); margin-top: -40px; }
 .bl-cp-month { width: 100%; background: var(--p); color: var(--on-p); font-family: var(--display); font-size: 58px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; padding: 6px 0 26px; }
-.bl-cp-day { font-family: var(--display); font-size: 330px; font-weight: 800; line-height: .95; letter-spacing: -14px; margin-top: 20px; color: #1E1E1E; }
+.bl-cp-day { font-family: var(--display); font-size: 330px; font-weight: 800; line-height: .95; letter-spacing: -14px; margin-top: auto; padding-top: 20px; color: #1E1E1E; }
+/* The page's content sits in the middle of the space under the month, however short the note. */
+.bl-cp > :last-child { margin-bottom: auto; }
 .bl-cp-wd { font-size: 30px; font-weight: 700; letter-spacing: 6px; text-transform: uppercase; color: var(--p); margin-top: 6px; }
 .bl-cp-h { margin: 34px 60px 0; font-family: "Caveat", "Segoe Print", cursive; font-size: 66px; line-height: 1.05; font-weight: 700; text-wrap: balance; }
 .bl-cp-h .acc { background: none; color: var(--p); padding: 0; }
