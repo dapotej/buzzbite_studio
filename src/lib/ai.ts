@@ -3,7 +3,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { recordClaude } from "./usage";
-import { PLATFORMS, type Platform, AD_GOALS, AdSpecSchema, ExplainerSchema, type Explainer, BrandProfileSchema, LOOK_OPTIONS, LookSchema, PostSpecSchema, TEMPLATES, TEMPLATE_IDS, TrendReportSchema, type AdGoal, type AdSpec, type BrandProfile, type Look, type Post } from "./types";
+import { SEASONAL_DESIGNS } from "./seasons";
+import { PLATFORMS, type Platform, type TemplateId, AD_GOALS, AdSpecSchema, ExplainerSchema, type Explainer, BrandProfileSchema, LOOK_OPTIONS, LookSchema, PostSpecSchema, TEMPLATES, TEMPLATE_IDS, TrendReportSchema, type AdGoal, type AdSpec, type BrandProfile, type Look, type Post } from "./types";
 
 const MODEL = "claude-opus-5-5";
 const client = new Anthropic();
@@ -94,27 +95,42 @@ function brandStyle(b: BrandProfile): string {
 
 const VOICE_RULES = `Writing rules:
 - Plain, specific, confident. Short sentences.
-- Never invent statistics, client names, prices or results. Use only facts in the brand profile.
+- Never invent statistics, client names, prices, quotes or results. Facts about the brand come only from the brand profile; facts about anything else (a film, a match, the news) only from research given with the brief. When unsure, say less.
 - No hype words (revolutionary, game-changer, unlock, elevate, seamless), no exclamation marks.
 - The brand's own voice do/don't lists win over these rules where they conflict.
 - Make it unmistakably this brand's: use its own products, customers, places, words and moments. If another brand could post it by swapping the name, rewrite it.`;
 
 /** The bar for ideas: a post needs an idea people would share, not just a topic. */
-const CREATIVE_RULES = `Creative bar:
-- A topic is not an idea. Every post needs a hook a stranger gets in one second and an angle that makes people comment, share or save. Safe and correct but forgettable is a failed post.
-- Formats that spread: a sharp, relatable observation ("we all do this"); a playful twist on the moment (puns, parody of its famous lines, taglines and plot beats); a bold opinion people want to argue with; a POV or "when you..." moment; a before/after or versus; a list people save; a surprising truth. Humour and tension beat information.
-- Bridge to the brand in one clever turn, not a sales pitch bolted on. The call to action stays light.
-- Clarity first: a post makes one point, and a stranger scrolling past gets it in one read, without the caption. If you can't say the point in one plain sentence, or it needs explaining, it's not an idea yet: pick another.
-- Topical briefs (a film, a match, a trend, a news moment, a holiday): build the post on ONE reference to the moment that everyone knows (a famous line, a scene, a meme, the release-day ritual) and make it carry the brand's point, so the reference IS the point. Don't pile up references, and don't name-drop one that doesn't connect: a famous line used where its meaning doesn't fit reads as nonsense.
-- Every word on the design serves that one point. Designs with fields (ticket, receipt, calendar, forecast, versus, list) need each field to say something true and relevant to the point; never fill them with jokes or filler that don't connect.
-- Pictures for topical posts show the moment as fans live it: the cinema crowd, the opening-night queue, popcorn and 3D glasses, the match on a pub screen, the group chat. Never the film's or team's characters, costumes, logos, stills or kit: they're someone else's property. stockQuery then searches for that scene ("cinema audience night", "people watching football pub"), not the brand's usual customer. A graphic design (statement, chat, versus, poster, note) often carries a topical joke better than a photo.
-- When research on the moment is given, build the angles from it: this week's jokes, lines and debates beat anything generic. Never state a fact about the moment that the research doesn't support.
-- Moment colours: when the moment is known by its colours (a film's signature green, a team's kit colours, a season's palette), fill moment with them so the post looks like the moment while keeping the brand's logo and fonts. Evoke the rest with free motifs (light, textures, smoke, a countdown), never the owned ones.`;
+const CREATIVE_RULES = `Creative bar (in order of importance):
+1. It makes sense. One point, which a stranger scrolling past gets in one read without the caption. If you can't say the point in one plain sentence, it isn't an idea yet. Every word and every field on the design serves that point; designs with fields (ticket, receipt, calendar, forecast, versus, list, timeline) need each field to say something true and relevant, never filler.
+2. It's an idea, not a topic. A hook a stranger gets in one second and an angle that makes people comment, share or save: a sharp relatable observation, a playful twist on the moment, a bold opinion people want to argue with, a POV or "when you..." moment, a before/after, a list people save, a surprising truth. Humour and tension beat information. Safe and forgettable is a failed post.
+3. It bridges to the brand in one clever turn, not a sales pitch bolted on. The call to action stays light.
 
-const DESIGN_GUIDE = `Post designs (template ids):
-${TEMPLATE_IDS.map((t) => `- ${t}: ${TEMPLATES[t].guide}`).join("\n")}
+Topical posts (a film, match, trend, news story, holiday):
+- About THIS moment. Use what is specific and new to it (this film's villain, story and cast news; this match's rivalry), not older moments from the same series or past years, unless the research shows people are making that link themselves.
+- One reference, and the reference IS the point: a line, scene, ritual or meme that everyone following the moment knows, whose meaning fits the brand's point. Don't pile references up, and never use a famous line where its meaning doesn't fit.
+- When research is given, build on it: this week's jokes, lines and debates beat anything generic. State only the facts it supports.
+- Pictures show the moment as fans live it (the crowd, the queue, the screen in the pub, the group chat), never characters, costumes, masks, logos, stills or kit: those belong to someone. stockQuery searches for that scene, not the brand's usual customer. A graphic design often carries a topical joke better than a photo.
+- Moment colours: when the moment is known by its colours (a film's signature colour, a team's kit, a season's palette), fill moment with them; the brand's logo and fonts stay. Evoke the rest with free motifs (light, textures, smoke, a countdown).`;
 
-Design rules:
+/** Designs every brand may use for moving posts and carousels, whatever its own set. */
+const ALWAYS: TemplateId[] = ["carousel", "reel", "video", "motion", "explainer"];
+
+/**
+ * The design guide, listing only the designs this brand uses (plus moving posts and any in season):
+ * a list of every design pulls the planner towards ones the brand never uses.
+ */
+function designGuide(brand: BrandProfile, extra: string[] = []): string {
+  const own = brand.look.templates;
+  // Seasonal designs are offered by the season notes when they're in season, so they stay described.
+  const ids = own.length ? TEMPLATE_IDS.filter((t) => own.includes(t) || ALWAYS.includes(t) || SEASONAL_DESIGNS.has(t) || extra.includes(t)) : TEMPLATE_IDS;
+  return `Post designs (template ids):
+${ids.map((t) => `- ${t}: ${TEMPLATES[t].guide}`).join("\n")}
+
+${DESIGN_RULES}`;
+}
+
+const DESIGN_RULES = `Design rules:
 - On-image text is tiny: headlines six words or fewer; the detail goes in the captions.
 - Photo templates and video need imagePrompt: a concrete, believable scene in the brand's art direction, composed for a 4:5 portrait frame with calm space for the headline. Never ask for text, logos or signage in the image. Never depict real, identifiable people.
 - stockQuery: for photo templates and video, a short search (2-5 words) for a real stock photo of the scene ("founder packing orders", "personal trainer with client", "small team laptop"). Buzzbite uses a real photo when a good one exists and makes an AI photo from imagePrompt otherwise, so always write imagePrompt too. Leave stockQuery empty when the photo shows the brand's own product or is illustrated.
@@ -139,7 +155,7 @@ const PostDraftSchema = z.object({
   instagram: z.string(),
   tiktok: z.string(),
 });
-export type PostDraft = z.infer<typeof PostDraftSchema> & { useUpload?: string; platforms?: Platform[]; dm?: DmDraft };
+export type PostDraft = z.infer<typeof PostDraftSchema> & { useUpload?: string; platforms?: Platform[]; dm?: DmDraft; research?: string };
 
 /** A lead post's comment-to-DM offer as the planner writes it; keyword "" means none. */
 export type DmDraft = { keyword: string; message: string; button: string; reply: string };
@@ -359,13 +375,14 @@ export async function planPosts(
   context: { recentTitles: string[]; trends: string; today: string; results?: string; uploads?: UploadOption[]; allowance?: Allowance; platforms?: Platform[] },
 ): Promise<(PostDraft & { date: string })[]> {
   const leads = (context.platforms ?? []).includes("instagram");
-  const Base = PostDraftSchema.extend({ date: z.string().describe("One of the given dates, YYYY-MM-DD."), useUpload: useUploadField, platforms: platformsField });
+  // The point comes first: a post planned from a topic alone comes out generic or muddled.
+  const Base = PointFirst.extend(PostDraftSchema.shape).extend({ date: z.string().describe("One of the given dates, YYYY-MM-DD."), useUpload: useUploadField, platforms: platformsField });
   const Schema = z.object({ posts: z.array(leads ? Base.extend({ dm: dmField }) : Base) });
   const out = await structured({
     action: "plan posts",
     system:
       "You are the social media lead for a brand on Instagram, TikTok and LinkedIn. You plan and write finished posts that the owner only needs to approve.\n\n" +
-      VOICE_RULES + "\n\n" + CREATIVE_RULES + "\n\n" + DESIGN_GUIDE + "\n\n" + CAPTION_RULES + "\n\n" + platformGuide(context.platforms ?? []) + "\n\n" + brandStyle(brand),
+      VOICE_RULES + "\n\n" + CREATIVE_RULES + "\n\n" + designGuide(brand) + "\n\n" + CAPTION_RULES + "\n\n" + platformGuide(context.platforms ?? []) + "\n\n" + brandStyle(brand),
     prompt: `Brand profile:\n${brandBrief(brand)}
 
 Today is ${context.today}. Write one finished post for each of these publish dates: ${dates.join(", ")}.
@@ -386,7 +403,7 @@ ${context.trends ? `\nWhat is happening now (from today's trend research):\n${co
     maxTokens: 64000,
   });
   const allowed = new Set(dates);
-  return (out.posts as (PostDraft & { date: string })[]).filter((p) => allowed.has(p.date));
+  return (out.posts as (PostDraft & { date: string; point?: string })[]).filter((p) => allowed.has(p.date)).map(({ point: _p, ...p }) => p);
 }
 
 /** What each post in a free-post pack is for. */
@@ -415,7 +432,7 @@ export async function planPack(
     system:
       "You are the social media lead for a brand on LinkedIn and Instagram. You are making a free sample of finished posts to show the business what you would post for it every week. " +
       "This is its first impression of you: every post must be complete, specific to this business and good enough to publish today.\n\n" +
-      VOICE_RULES + "\n\n" + DESIGN_GUIDE + "\n\n" + CAPTION_RULES + "\n\n" + brandStyle(brand),
+      VOICE_RULES + "\n\n" + designGuide(brand) + "\n\n" + CAPTION_RULES + "\n\n" + brandStyle(brand),
     prompt: `Brand profile:\n${brandBrief(brand)}
 
 Today is ${context.today}. Write exactly ${slots.length} finished post${slots.length === 1 ? "" : "s"}, one for each slot, in this order:
@@ -560,6 +577,10 @@ export async function writeSeries(brand: BrandProfile): Promise<{ name: string; 
 }
 
 /** Writes one finished post from a brief (a trend idea or the owner's request). */
+const PointFirst = z.object({
+  point: z.string().describe("Before writing this post: its point in one plain sentence a stranger would understand, and the hook or angle that makes people stop. Then write the post so every line serves it."),
+});
+
 /** Several angles first, then the strongest one: a post written from the first idea is the obvious one. */
 const IdeasFirst = z.object({
   ideas: z.array(z.object({
@@ -574,7 +595,7 @@ const IdeasFirst = z.object({
 export async function draftOne(brand: BrandProfile, brief: string, date: string, avoidTemplate?: string, uploads: UploadOption[] = [], allowance?: Allowance, platforms: Platform[] = []): Promise<PostDraft> {
   return structured({
     action: "draft post",
-    system: "You are the social media lead for a brand, known for posts people actually share. Turn the brief into one finished post: first five angles, then pick the strongest and write it.\n\n" + VOICE_RULES + "\n\n" + CREATIVE_RULES + "\n\n" + DESIGN_GUIDE + "\n\n" + CAPTION_RULES + "\n\n" + platformGuide(platforms) + "\n\n" + brandStyle(brand),
+    system: "You are the social media lead for a brand, known for posts people actually share. Turn the brief into one finished post: first five angles, then pick the strongest and write it.\n\n" + VOICE_RULES + "\n\n" + CREATIVE_RULES + "\n\n" + designGuide(brand) + "\n\n" + CAPTION_RULES + "\n\n" + platformGuide(platforms) + "\n\n" + brandStyle(brand),
     prompt: `Brand profile:\n${brandBrief(brand)}\n\nPublish date: ${date}\nBrief: ${brief}${avoidTemplate ? `\nUse a different template from "${avoidTemplate}".` : ""}${uploadsBlock(uploads)}${allowanceBlock(allowance)}`,
     schema: IdeasFirst.extend(PostDraftSchema.shape).extend({ useUpload: useUploadField, platforms: platformsField }),
     // Thinking counts toward the limit, and an explainer's or reel's script is long.
@@ -586,21 +607,92 @@ const RevisionSchema = PostDraftSchema.extend({
   newPhoto: z.boolean().describe("True if the photo should be regenerated (the request asks for a new photo, or the image no longer fits)."),
 });
 
+// ---------------------------------------------------------------------------
+// The editor: a second, critical read of every drafted post before the owner sees it.
+
+const check = (what: string) => z.object({
+  ok: z.boolean(),
+  note: z.string().describe("When not ok: exactly what is wrong and where (quote it). Empty when ok."),
+}).describe(what);
+
+const EditorSchema = z.object({
+  checks: z.object({
+    sense: check("Makes sense: one point a stranger gets in one read, without the caption. Every word and every design field serves it; no filler, nothing that needs explaining, no reference whose meaning doesn't fit."),
+    idea: check("Worth stopping for: a real hook and angle (relatable, funny, bold, useful or surprising), not a topic stated plainly or a generic post any brand could make."),
+    moment: check("Topical posts: about THIS moment (this film, this match, this news), using what's specific and current to it, not older moments from the same series or season unless the research shows fans making that link. Pass when the post isn't topical."),
+    facts: check("True: every fact about the brand is in the brand profile; every fact about anything else is in the research or common knowledge. No invented numbers, prices, quotes, reviews or results; nothing that could embarrass the brand if wrong."),
+    brand: check("On brand: the brand's voice, its do/don't lists, its headline style and its audience; the bridge to the brand is natural, not a bolted-on pitch."),
+    design: check("The design fits the idea and is filled correctly: the right fields for the template, headline six words or fewer, no empty or nonsense fields, one highlighted phrase at most where the style uses them."),
+    picture: check("Photo, video and reel posts: the imagePrompt and stockQuery show what the post is about (for topical posts, the moment as fans live it), never owned characters, costumes, masks, logos or stills, never text in the image. Pass for designs without a picture."),
+    captions: check("Captions follow the platform rules, open with a hook, match the design, and keep any 'Comment KEYWORD' call to action exactly."),
+  }),
+  fixed: z.array(PostDraftSchema).describe("Empty when every check is ok. Otherwise exactly one item: the whole post with every failed check fixed and everything that was fine kept. Keep the template unless the design itself is the problem; if the idea fails, replace it with a better one on the same brief."),
+});
+
+export type EditorContext = { brief?: string; research?: string; request?: string; date?: string | null };
+
+/**
+ * The editor's pass over a drafted post: it checks the post the way a sharp social media editor would
+ * and rewrites it when something fails. Returns the post unchanged when it passes, and the notes of
+ * what it fixed. Never throws: a failed check leaves the draft as it was.
+ */
+export async function editPost<T extends PostDraft>(brand: BrandProfile, draft: T, ctx: EditorContext = {}, timeoutMs = 90_000): Promise<{ draft: T; notes: string[] }> {
+  const { useUpload: _u, platforms: _pl, dm: _d, ...shown } = draft;
+  const run = structured({
+    action: "edit post",
+    system:
+      "You are the editor of a social media team. Every post passes you before the business owner sees it. You are hard to impress: " +
+      "you'd rather fix a post now than let the owner see something muddled, generic, wrong or off-brand. Check the draft against each point, then fix what fails.\n\n" +
+      VOICE_RULES + "\n\n" + CREATIVE_RULES + "\n\n" + designGuide(brand, [draft.spec.template]) + "\n\n" + CAPTION_RULES + "\n\n" + brandStyle(brand),
+    prompt: `Brand profile:\n${brandBrief(brand)}
+${ctx.date ? `\nPublish date: ${ctx.date}` : ""}${ctx.brief ? `\nThe brief the post was written from: ${ctx.brief}` : ""}${ctx.request ? `\nThe owner just asked for this change, which the draft applies. Keep what they asked for; fix only what else is wrong: ${ctx.request}` : ""}${ctx.research ? `\n\nResearch on the moment, from the web:\n${ctx.research}` : ""}${draft.useUpload ? "\n\nThis post is built around the owner's own photo or clip: keep its template and don't rewrite the picture." : ""}
+
+Draft:
+${JSON.stringify(shown, null, 2)}`,
+    schema: EditorSchema,
+    effort: "medium",
+    maxTokens: 32000,
+  });
+  run.catch(() => {}); // a late failure after the timeout is ignored
+  try {
+    const out = await Promise.race([run, new Promise<null>((r) => setTimeout(() => r(null), timeoutMs))]);
+    if (!out) { console.error("editor: timed out, draft kept"); return { draft, notes: [] }; }
+    const notes = Object.entries(out.checks).filter(([, c]) => !c.ok).map(([k, c]) => `${k}: ${c.note}`);
+    const fix = out.fixed[0];
+    if (!notes.length || !fix) return { draft, notes };
+    const merged = { ...draft, ...fix, spec: { ...fix.spec } } as T;
+    // Moment colours the draft chose stay unless the editor picked others.
+    if (!/^#[0-9a-f]{6}$/i.test(merged.spec.moment?.primary ?? "") && draft.spec.moment) merged.spec = { ...merged.spec, moment: draft.spec.moment };
+    // The owner's photo stays in the design it was given.
+    if (draft.useUpload) merged.spec = { ...merged.spec, template: draft.spec.template, imagePrompt: draft.spec.imagePrompt, stockQuery: draft.spec.stockQuery };
+    // A comment-to-DM post must keep asking for its keyword.
+    const kw = draft.dm?.keyword;
+    if (kw && !new RegExp(`\\b${kw.replace(/[^\p{L}\p{N}]/gu, "")}\\b`, "iu").test(merged.instagram)) merged.instagram = draft.instagram;
+    console.log("editor fixed:", JSON.stringify({ title: draft.title, notes }));
+    return { draft: merged, notes };
+  } catch (e) {
+    console.error("editor failed, draft kept:", e instanceof Error ? e.message : e);
+    return { draft, notes: [] };
+  }
+}
+
 /** Applies the owner's change request to a post. */
-export async function revisePost(brand: BrandProfile, post: Pick<Post, "title" | "pillar" | "spec" | "linkedin" | "instagram" | "tiktok">, instruction: string) {
+export async function revisePost(brand: BrandProfile, post: Pick<Post, "title" | "pillar" | "spec" | "linkedin" | "instagram" | "tiktok">, instruction: string, opts: { research?: string; rethink?: boolean } = {}) {
   const { media, clip, ...spec } = post.spec;
   return structured({
     action: "revise post",
     system:
       "You revise a finished social post for a brand. Apply the owner's request and change nothing else. " +
       "If they ask for a new photo or the image no longer suits the post, write a new imagePrompt and set newPhoto true. When they ask for something more creative, funnier, more viral or more on the topic, rethink the idea itself, not just the wording. Keep the post's moment colours exactly as they are unless they ask about colours.\n\n" +
-      VOICE_RULES + "\n\n" + CREATIVE_RULES + "\n\n" + DESIGN_GUIDE + "\n\n" + CAPTION_RULES + "\n\n" + brandStyle(brand),
+      VOICE_RULES + "\n\n" + CREATIVE_RULES + "\n\n" + designGuide(brand) + "\n\n" + CAPTION_RULES + "\n\n" + brandStyle(brand),
     prompt: `Brand profile:\n${brandBrief(brand)}\n\nCurrent post:\n${JSON.stringify({ title: post.title, pillar: post.pillar, spec, linkedin: post.linkedin, instagram: post.instagram, tiktok: post.tiktok }, null, 2)}
 ${media ? "The post currently has a photo." : ""}${clip ? " It also has a video clip." : ""}
 
+${opts.research ? `\nResearch on the moment this post is about (from when it was made):\n${opts.research}\n` : ""}
 Request: ${instruction}`,
     schema: RevisionSchema,
-    effort: "low",
+    // A request in the owner's own words may need a new idea; quick fixes (shorter, new photo) don't.
+    effort: opts.rethink ? "medium" : "low",
     maxTokens: 32000,
   });
 }
@@ -655,8 +747,8 @@ export async function researchMoment(brand: BrandProfile, brief: string, today: 
     "You research a cultural moment for a brand's social post. First decide: is the brief about an outside moment people are talking about " +
     "(a film, show, game, album, sports event, celebrity or news story, viral trend or meme, holiday or awareness day)? If not, reply with exactly NONE and don't search.\n\n" +
     "If it is, search the web for what is happening with it right now and write short notes, with dates, under these headings:\n" +
-    "1. Facts: what it is, key dates (release, kick-off), names people use.\n" +
-    "2. The conversation this week: what fans and press are saying, the memes and jokes going round, quotable lines (trailer lines, catchphrases), debates and hot takes.\n" +
+    "1. Facts: what it is, key dates (release, kick-off), names people use, and what is NEW or specific to this one (for a sequel: its villain, story, cast news; not the earlier instalments).\n" +
+    "2. The conversation this week about this one: what fans and press are saying, the memes and jokes going round, quotable lines from its own trailers and promotion, debates and hot takes. Put the most talked-about first.\n" +
     "3. Visual signature: its signature colours as hex codes, and the motifs and moods people link to it. Say which belong to someone (characters, costumes, masks, logos, stills: never to be used) and which are free to evoke (colours, light, textures, generic objects, settings).\n" +
     "Only report what sources say; keep it under 350 words.";
   const { notes } = await webResearch("moment research", system, [

@@ -2,7 +2,7 @@ import { seasonNotes } from "@/lib/seasons";
 import { designNotes } from "@/lib/designs";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { draftOne, researchMoment } from "@/lib/ai";
+import { draftOne, editPost, researchMoment, type PostDraft } from "@/lib/ai";
 import { postAllowance } from "@/lib/limits";
 import { getBrand, getMediaRow, listPostsBetween } from "@/lib/db";
 import { handle, notFound } from "@/lib/http";
@@ -20,7 +20,15 @@ const Body = z.object({
 });
 
 /** Creates one finished post for a chosen day, optionally about something specific. */
+/** The editor's read of a fresh draft, within what's left of the request's time (it never blocks saving). */
+async function edited(brand: Parameters<typeof editPost>[0], draft: PostDraft, started: number, ctx: Parameters<typeof editPost>[2]): Promise<PostDraft> {
+  const left = 240_000 - (Date.now() - started);
+  if (left < 30_000) return draft;
+  return (await editPost(brand, draft, ctx, Math.min(100_000, left))).draft;
+}
+
 export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
+  const started = Date.now();
   const { id } = await ctx.params;
   const brand = await getBrand(id);
   if (!brand) return notFound();
@@ -51,12 +59,14 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     const note = chosen.kind === "video"
       ? ` Build the post around the owner's own video clip (id ${chosen.id}): use the video template and set useUpload to its id.`
       : ` Build the post around the owner's own photo (id ${chosen.id}): use a photo template and set useUpload to its id.`;
-    const draft = await draftOne(brandWithSeries.profile, `${ask}${note}${fresh ? `\n\n${fresh}` : ""}`, date, undefined, [{ id: chosen.id, kind: chosen.kind as "image" | "video", description: chosen.description }], allowance, connectedPlatforms(brand));
-    const post = await savePost(brand, draft, date, undefined, chosen);
+    const first = await draftOne(brandWithSeries.profile, `${ask}${note}${fresh ? `\n\n${fresh}` : ""}`, date, undefined, [{ id: chosen.id, kind: chosen.kind as "image" | "video", description: chosen.description }], allowance, connectedPlatforms(brand));
+    const draft = await edited(brandWithSeries.profile, { ...first, useUpload: chosen.id }, started, { brief, research, date });
+    const post = await savePost(brand, { ...draft, research: research || undefined }, date, undefined, chosen);
     return NextResponse.json({ id: post.id, date });
   }
   const uploads = await uploadOptions(id);
-  const draft = await draftOne(brandWithSeries.profile, `${ask}${fresh ? `\n\n${fresh}` : ""}`, date, undefined, uploads.options, allowance, connectedPlatforms(brand));
-  const post = await savePost(brand, draft, date, undefined, draft.useUpload ? uploads.byId.get(draft.useUpload) : undefined);
+  const first = await draftOne(brandWithSeries.profile, `${ask}${fresh ? `\n\n${fresh}` : ""}`, date, undefined, uploads.options, allowance, connectedPlatforms(brand));
+  const draft = await edited(brandWithSeries.profile, first, started, { brief, research, date });
+  const post = await savePost(brand, { ...draft, research: research || undefined }, date, undefined, draft.useUpload ? uploads.byId.get(draft.useUpload) : undefined);
   return NextResponse.json({ id: post.id, date });
 });

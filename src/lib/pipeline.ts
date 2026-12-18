@@ -2,7 +2,7 @@ import "server-only";
 import { ensureFocus } from "./focus";
 import { findStockPhoto, wantsStock } from "./stock";
 import { designInSeason, seasonNotes } from "./seasons";
-import { planPosts, writeExplainer, writeSeries, type DmDraft, type PostDraft, type UploadOption } from "./ai";
+import { editPost, planPosts, writeExplainer, writeSeries, type DmDraft, type PostDraft, type UploadOption } from "./ai";
 import {
   createPost, unusedUploads, finishMedia, getPost, insertMedia, latestTrendReport, listPendingMedia, listPostsBetween, recentPostTitles, updatePost, updateBrand, setPublishing,
 } from "./db";
@@ -68,6 +68,7 @@ export async function withSeries(brand: Brand): Promise<Brand> {
 
 /** Plans and saves posts for up to `limit` empty dates. Returns how many were made and how many remain. */
 export async function fillDates(brandIn: Brand, from: string, to: string, limit = 7): Promise<{ made: number; remaining: number }> {
+  const started = Date.now();
   const brand = await withSeries(brandIn);
   const empty = await emptyDates(brand, from, to);
   const batch = empty.slice(0, limit);
@@ -83,6 +84,12 @@ export async function fillDates(brandIn: Brand, from: string, to: string, limit 
     platforms: connectedPlatforms(brand),
     results: [await performanceNotes(brand.id), await pastPostNotes(brand.id), await designNotes(brand.id), seasonNotes(batch, brand.settings.tz)].filter(Boolean).join("\n\n"),
   });
+  // The editor reads every draft at once, in the time left (saving and explainer scripts still need ~90s).
+  const left = 200_000 - (Date.now() - started);
+  if (left > 40_000) {
+    const reviewed = await Promise.all(drafts.map((d) => editPost(brand.profile, d, { date: d.date }, Math.min(90_000, left))));
+    reviewed.forEach((r, i) => { drafts[i] = r.draft; });
+  }
   const taken = new Set<string>();
   for (const d of drafts) {
     const pick = d.useUpload && !taken.has(d.useUpload) ? uploads.byId.get(d.useUpload) : undefined;
@@ -133,6 +140,7 @@ export async function savePost(brand: Brand, draft: PostDraft, date: string | nu
   if (picked.length && picked.length < PLATFORMS.length && (!connected.length || picked.some((p) => connected.includes(p)))) {
     post = (await setPublishing(post.id, { targets: picked })) ?? post;
   }
+  if (clean.research) post = (await setPublishing(post.id, { research: clean.research })) ?? post;
   const dm = dmOffer(brand, spec, clean.dm, picked);
   if (dm) post = (await setPublishing(post.id, { dm })) ?? post;
   // An uploaded clip without a cover still is complete: it needs nothing made.

@@ -458,13 +458,14 @@ function CreateProgress({ format, brief }: { format: string; brief: string }) {
   }, []);
   // A brief may be about a film, match or trend: the server looks up what people are saying first.
   const research = brief.trim() ? 35 : 0;
-  const expected = research + (format === "explainer" ? 90 : format === "reel" || format === "talk" || format === "carousel" ? 50 : 35);
+  // Then the editor checks the draft (and fixes it if needed): about half a minute.
+  const expected = research + 30 + (format === "explainer" ? 90 : format === "reel" || format === "talk" || format === "carousel" ? 50 : 35);
   const f = Math.min(0.95, 1 - Math.exp(-2.2 * (t / expected)));
   const steps = format === "explainer"
     ? ["Writing the post", "Writing the explainer script", "Starting the voice-over"]
     : ["Writing the post", "Designing it", "Starting its photo or video"];
-  const all = research ? ["Checking what people are saying about it", ...steps] : steps;
-  const cut = research ? [0.3, 0.6, 0.85] : [0.45, 0.85];
+  const all = [...(research ? ["Checking what people are saying about it"] : []), steps[0], "Editor checking it", ...steps.slice(1)];
+  const cut = research ? [0.25, 0.5, 0.7, 0.88] : [0.35, 0.6, 0.85];
   const step = all[cut.filter((c) => f >= c).length];
   return (
     <div className="create-progress" role="status" aria-live="polite">

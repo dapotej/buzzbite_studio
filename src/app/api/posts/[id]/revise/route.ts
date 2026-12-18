@@ -1,7 +1,7 @@
 import { designInSeason, seasonalDesignsFor } from "@/lib/seasons";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { revisePost, writeExplainer } from "@/lib/ai";
+import { editPost, revisePost, writeExplainer } from "@/lib/ai";
 import { getBrand, getPost, insertMedia, setPublishing, updatePost } from "@/lib/db";
 import { handle, notFound } from "@/lib/http";
 import { LimitError, assertRemakeAllowed, countRemake } from "@/lib/limits";
@@ -82,8 +82,16 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     ? `Redesign this post as the "${TEMPLATES[design].name}" design (template ${design}). ${TEMPLATES[design].guide} Keep the topic and what the post is saying, but reimagine it for this design: don't carry over the old structure (a list can become a letter, a forecast, a single bold line or a story). Be inventive and specific to the brand. Rewrite the captions to match. Keep the photo (newPhoto false).`
     : action ? QUICK[action] : instruction;
   if (!ask || ask.length < 3) return NextResponse.json({ error: "Say what to change." }, { status: 400 });
-  const r = await revisePost(brand.profile, post, ask);
+  const research = post.publishing.research ?? undefined;
+  // The owner's own words, or a new design, can need a new idea: think harder, then let the editor check it.
+  const rethink = Boolean(design || (instruction && !action));
+  let r = await revisePost(brand.profile, post, ask, { research, rethink });
   if (design) r.spec.template = design;
+  if (rethink) {
+    const { draft } = await editPost(brand.profile, r, { request: design ? `a new design: ${TEMPLATES[design].name}` : instruction, research, date: post.publish_on }, 80_000);
+    r = { ...draft, newPhoto: r.newPhoto };
+    if (design) r.spec.template = design;
+  }
   let keepMedia = !r.newPhoto && TEMPLATES[r.spec.template].usesPhoto;
   // Throwing away a finished photo, or remaking a reel's scenes, is a re-make. Past the limit, the
   // words and design still change and the post keeps the photo it has.

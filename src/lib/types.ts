@@ -155,6 +155,8 @@ export type Publishing = {
   tiktok?: TikTokChoice | null;
   /** Comment-to-DM on Instagram: "comment GUIDE and we'll send it to you". */
   dm?: DmOffer | null;
+  /** Web research on the moment a topical post is about, kept so revisions and the editor use it too. */
+  research?: string | null;
 };
 
 /**
