@@ -48,32 +48,51 @@ async function structured<T extends z.ZodType>(opts: {
         { type: "text" as const, text: opts.prompt },
       ]
     : opts.prompt;
-  try {
+  // Strict mode compiles the schema into a grammar; a big schema can be refused as too large. Then the
+  // same schema is asked for as plain JSON and checked here instead, so the request never fails on it.
+  const ask = async (strict: boolean) => {
     const res = await client.beta.messages
       .stream({
         model: MODEL,
         max_tokens: opts.maxTokens ?? 16000,
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
-        system: opts.system,
+        system: strict ? opts.system : `${opts.system}\n\nAnswer with only one JSON object (no other text, no code fences) that matches this JSON schema exactly, with every property present:\n${JSON.stringify(format.schema)}`,
         messages: [{ role: "user", content }],
-        output_config: { effort: opts.effort ?? "medium", format: { type: "json_schema", schema: format.schema } },
+        output_config: strict
+          ? { effort: opts.effort ?? "medium", format: { type: "json_schema", schema: format.schema } }
+          : { effort: opts.effort ?? "medium" },
       })
       .finalMessage();
     await recordClaude(opts.action, res.model, res.usage);
     if (res.stop_reason === "refusal") { console.error(`${opts.action}: refused`, JSON.stringify(res.stop_details ?? null)); throw new AIError("Claude declined this request. Try rewording it."); }
     if (res.stop_reason === "max_tokens") { console.error(`${opts.action}: hit max_tokens`, res.usage.output_tokens); throw new AIError("The answer was too long. Try fewer posts at once."); }
-    const text = res.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("");
+    let text = res.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("");
+    if (!strict) text = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
     try {
       return format.parse(text) as z.infer<T>;
     } catch (err) {
-      console.error(`${opts.action}: answer did not match the schema:`, err instanceof Error ? err.message.slice(0, 1500) : err);
+      console.error(`${opts.action}: answer did not match the schema${strict ? "" : " (plain JSON)"}:`, err instanceof Error ? err.message.slice(0, 1500) : err);
       throw new AIError("Claude's answer could not be read. Try again.");
+    }
+  };
+  try {
+    if (GRAMMAR_TOO_LARGE.has(opts.action)) return await ask(false);
+    try {
+      return await ask(true);
+    } catch (e) {
+      if (!(e instanceof Anthropic.BadRequestError) || !/grammar is too large/i.test(e.message)) throw e;
+      console.error(`${opts.action}: schema too large for strict output, using plain JSON`);
+      GRAMMAR_TOO_LARGE.add(opts.action);
+      return await ask(false);
     }
   } catch (e) {
     apiError(e);
   }
 }
+
+/** Calls whose schema the API refused to compile; they go straight to plain JSON for this server's life. */
+const GRAMMAR_TOO_LARGE = new Set<string>();
 
 // The look is handled by brandStyle below, so it stays out of the profile Claude reads.
 const brandBrief = ({ look: _look, ...b }: BrandProfile) => JSON.stringify(b, null, 2);
@@ -375,8 +394,7 @@ export async function planPosts(
   context: { recentTitles: string[]; trends: string; today: string; results?: string; uploads?: UploadOption[]; allowance?: Allowance; platforms?: Platform[] },
 ): Promise<(PostDraft & { date: string })[]> {
   const leads = (context.platforms ?? []).includes("instagram");
-  // The point comes first: a post planned from a topic alone comes out generic or muddled.
-  const Base = PointFirst.extend(PostDraftSchema.shape).extend({ date: z.string().describe("One of the given dates, YYYY-MM-DD."), useUpload: useUploadField, platforms: platformsField });
+  const Base = PostDraftSchema.extend({ date: z.string().describe("One of the given dates, YYYY-MM-DD."), useUpload: useUploadField, platforms: platformsField });
   const Schema = z.object({ posts: z.array(leads ? Base.extend({ dm: dmField }) : Base) });
   const out = await structured({
     action: "plan posts",
@@ -388,6 +406,7 @@ export async function planPosts(
 Today is ${context.today}. Write one finished post for each of these publish dates: ${dates.join(", ")}.
 
 Planning rules:
+- Before writing each post, decide in your thinking its point in one plain sentence a stranger would understand, and the hook that makes people stop. A post planned from a topic alone comes out generic or muddled. Then every line serves that point.
 - Spread posts across the brand's pillars; tie posts to the season, holidays and events near their date where it fits the audience.
 - Visual mix: ${brand.look.templates.length
     ? `use only the brand's designs (${brand.look.templates.join(", ")}), varied, plus reel, video, motion and explainer for moving posts`
@@ -403,7 +422,7 @@ ${context.trends ? `\nWhat is happening now (from today's trend research):\n${co
     maxTokens: 64000,
   });
   const allowed = new Set(dates);
-  return (out.posts as (PostDraft & { date: string; point?: string })[]).filter((p) => allowed.has(p.date)).map(({ point: _p, ...p }) => p);
+  return (out.posts as (PostDraft & { date: string })[]).filter((p) => allowed.has(p.date));
 }
 
 /** What each post in a free-post pack is for. */
@@ -577,30 +596,16 @@ export async function writeSeries(brand: BrandProfile): Promise<{ name: string; 
 }
 
 /** Writes one finished post from a brief (a trend idea or the owner's request). */
-const PointFirst = z.object({
-  point: z.string().describe("Before writing this post: its point in one plain sentence a stranger would understand, and the hook or angle that makes people stop. Then write the post so every line serves it."),
-});
-
-/** Several angles first, then the strongest one: a post written from the first idea is the obvious one. */
-const IdeasFirst = z.object({
-  ideas: z.array(z.object({
-    hook: z.string().describe("The first line or on-image headline, as it would appear."),
-    angle: z.string().describe("The idea in one sentence: the twist, joke, opinion or truth, and how it bridges to the brand."),
-    shareable: z.string().describe("Why someone would comment, share or save it. Be honest: 'it's informative' is not a reason."),
-  })).describe("Five different angles on the brief, before writing. Make them genuinely different formats (see Creative bar), not five wordings of one idea."),
-  pick: z.string().describe("Which idea you'll write and why it's the one people would most likely share."),
-  point: z.string().describe("The chosen post's point in one plain sentence a stranger would understand, and how the reference makes that point. If it doesn't hold together, choose another idea. Then write the post from it, with every line serving this point."),
-});
-
 export async function draftOne(brand: BrandProfile, brief: string, date: string, avoidTemplate?: string, uploads: UploadOption[] = [], allowance?: Allowance, platforms: Platform[] = []): Promise<PostDraft> {
   return structured({
     action: "draft post",
-    system: "You are the social media lead for a brand, known for posts people actually share. Turn the brief into one finished post: first five angles, then pick the strongest and write it.\n\n" + VOICE_RULES + "\n\n" + CREATIVE_RULES + "\n\n" + designGuide(brand) + "\n\n" + CAPTION_RULES + "\n\n" + platformGuide(platforms) + "\n\n" + brandStyle(brand),
+    system: "You are the social media lead for a brand, known for posts people actually share. Turn the brief into one finished post.\n\n" +
+      "Before you answer, think it through: come up with five genuinely different angles (different formats from the Creative bar, not five wordings of one idea), say honestly why each would or wouldn't get shared, pick the strongest, and state its point in one plain sentence a stranger would understand. If the point doesn't hold together, pick another. Then write the post so every line serves that point.\n\n" + VOICE_RULES + "\n\n" + CREATIVE_RULES + "\n\n" + designGuide(brand) + "\n\n" + CAPTION_RULES + "\n\n" + platformGuide(platforms) + "\n\n" + brandStyle(brand),
     prompt: `Brand profile:\n${brandBrief(brand)}\n\nPublish date: ${date}\nBrief: ${brief}${avoidTemplate ? `\nUse a different template from "${avoidTemplate}".` : ""}${uploadsBlock(uploads)}${allowanceBlock(allowance)}`,
-    schema: IdeasFirst.extend(PostDraftSchema.shape).extend({ useUpload: useUploadField, platforms: platformsField }),
+    schema: PostDraftSchema.extend({ useUpload: useUploadField, platforms: platformsField }),
     // Thinking counts toward the limit, and an explainer's or reel's script is long.
     maxTokens: 32000,
-  }).then(({ ideas: _i, pick: _p, point: _pt, ...post }) => post);
+  }).then((post) => post);
 }
 
 const RevisionSchema = PostDraftSchema.extend({
@@ -626,7 +631,6 @@ const EditorSchema = z.object({
     picture: check("Photo, video and reel posts: the imagePrompt and stockQuery show what the post is about (for topical posts, the moment as fans live it), never owned characters, costumes, masks, logos or stills, never text in the image. Pass for designs without a picture."),
     captions: check("Captions follow the platform rules, open with a hook, match the design, and keep any 'Comment KEYWORD' call to action exactly."),
   }),
-  fixed: z.array(PostDraftSchema).describe("Empty when every check is ok. Otherwise exactly one item: the whole post with every failed check fixed and everything that was fine kept. Keep the template unless the design itself is the problem; if the idea fails, replace it with a better one on the same brief."),
 });
 
 export type EditorContext = { brief?: string; research?: string; request?: string; date?: string | null };
@@ -638,27 +642,33 @@ export type EditorContext = { brief?: string; research?: string; request?: strin
  */
 export async function editPost<T extends PostDraft>(brand: BrandProfile, draft: T, ctx: EditorContext = {}, timeoutMs = 90_000): Promise<{ draft: T; notes: string[] }> {
   const { useUpload: _u, platforms: _pl, dm: _d, ...shown } = draft;
-  const run = structured({
-    action: "edit post",
-    system:
-      "You are the editor of a social media team. Every post passes you before the business owner sees it. You are hard to impress: " +
-      "you'd rather fix a post now than let the owner see something muddled, generic, wrong or off-brand. Check the draft against each point, then fix what fails.\n\n" +
-      VOICE_RULES + "\n\n" + CREATIVE_RULES + "\n\n" + designGuide(brand, [draft.spec.template]) + "\n\n" + CAPTION_RULES + "\n\n" + brandStyle(brand),
-    prompt: `Brand profile:\n${brandBrief(brand)}
+  const system =
+    "You are the editor of a social media team. Every post passes you before the business owner sees it. You are hard to impress: " +
+    "you'd rather fix a post now than let the owner see something muddled, generic, wrong or off-brand.\n\n" +
+    VOICE_RULES + "\n\n" + CREATIVE_RULES + "\n\n" + designGuide(brand, [draft.spec.template]) + "\n\n" + CAPTION_RULES + "\n\n" + brandStyle(brand);
+  const context = `Brand profile:\n${brandBrief(brand)}
 ${ctx.date ? `\nPublish date: ${ctx.date}` : ""}${ctx.brief ? `\nThe brief the post was written from: ${ctx.brief}` : ""}${ctx.request ? `\nThe owner just asked for this change, which the draft applies. Keep what they asked for; fix only what else is wrong: ${ctx.request}` : ""}${ctx.research ? `\n\nResearch on the moment, from the web:\n${ctx.research}` : ""}${draft.useUpload ? "\n\nThis post is built around the owner's own photo or clip: keep its template and don't rewrite the picture." : ""}
 
 Draft:
-${JSON.stringify(shown, null, 2)}`,
-    schema: EditorSchema,
-    effort: "medium",
-    maxTokens: 32000,
-  });
+${JSON.stringify(shown, null, 2)}`;
+  // First a verdict only (small and quick); a rewrite only when a check fails.
+  const run = (async () => {
+    const verdict = await structured({ action: "edit post", system: system + "\n\nCheck the draft against each point. Be specific about what fails.", prompt: context, schema: EditorSchema, effort: "medium", maxTokens: 16000 });
+    const failed = Object.entries(verdict.checks).filter(([, c]) => !c.ok).map(([k, c]) => `${k}: ${c.note}`);
+    if (!failed.length) return { notes: failed, fix: null };
+    const fix = await structured({
+      action: "edit post fix",
+      system: system + "\n\nRewrite the draft so every problem listed is fixed, keeping everything that was fine. Keep the template unless the design itself is the problem; if the idea fails, replace it with a better one on the same brief. Before answering, state to yourself the post's point in one plain sentence.",
+      prompt: `${context}\n\nProblems found:\n${failed.map((f) => `- ${f}`).join("\n")}`,
+      schema: PostDraftSchema, effort: "medium", maxTokens: 32000,
+    });
+    return { notes: failed, fix };
+  })();
   run.catch(() => {}); // a late failure after the timeout is ignored
   try {
     const out = await Promise.race([run, new Promise<null>((r) => setTimeout(() => r(null), timeoutMs))]);
     if (!out) { console.error("editor: timed out, draft kept"); return { draft, notes: [] }; }
-    const notes = Object.entries(out.checks).filter(([, c]) => !c.ok).map(([k, c]) => `${k}: ${c.note}`);
-    const fix = out.fixed[0];
+    const { notes, fix } = out;
     if (!notes.length || !fix) return { draft, notes };
     const merged = { ...draft, ...fix, spec: { ...fix.spec } } as T;
     // Moment colours the draft chose stay unless the editor picked others.
